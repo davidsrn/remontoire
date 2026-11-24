@@ -114,8 +114,10 @@ Defined in `hooks/hooks.json`. All fail open: any error means no output and exit
 
 - `guard-protected-commit` (PreToolUse, Bash and PowerShell): denies `git commit` on a protected branch when it
   includes files not matched by `git.allowOnProtected` (or `git.releaseFiles` in a `chore(release)` commit).
-- `usage-context` (PreToolUse on Agent, UserPromptSubmit): adds session usage to context at the
-  `usage.contextAt` percentages and denies agent launches at or above `usage.denyAgentAt`.
+- `usage-context` (PreToolUse on Agent, UserPromptSubmit): adds the current session usage to context on every
+  Agent launch (except `web-fetch`) and on prompts that carry a task-notification or subagent hand-back. With a
+  config it appends usage rules and denies agent launches at or above `usage.denyAgentAt` (the autopilot
+  `pause5h` limit while autopilot is on).
 - `cache-keepalive` (UserPromptSubmit, Stop): wakes an idle session that has background work pending, before the
   prompt cache expires (`keepalive.seconds`).
 - `autopilot-resume` (UserPromptSubmit, Stop): when autopilot is on, resumes the session after the 5h reset.
@@ -124,7 +126,7 @@ Defined in `hooks/hooks.json`. All fail open: any error means no output and exit
 
 ## Config: .claude/remontoire.json
 
-Missing file or keys mean defaults. Written by `/workflow-init`. Hooks do nothing in a repo without this file.
+Missing file or keys mean defaults. Written by `/workflow-init`. In a repo without this file the guard, autopilot-resume, broadcast-inbox and session-brief hooks do nothing; usage-context still adds the usage line (without the rules text or autopilot notes) and cache-keepalive still runs with its default interval.
 
 ```json
 {
@@ -150,8 +152,9 @@ Missing file or keys mean defaults. Written by `/workflow-init`. Hooks do nothin
 - `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of
   files that may still be committed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.
-- `usage.contextAt`: percentages at which usage is added to context. `usage.denyAgentAt`: 5h percentage at which
-  agent launches are denied.
+- `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off
+  only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h
+  percentage at which agent launches are denied.
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold,
   extra seconds to wait after the reset.
 - `keepalive.seconds`: idle time before a keepalive wake.
