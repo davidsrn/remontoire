@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { tmpRepo } = require('./helpers');
-const { loadConfig, CONFIG_VERSION } = require('../lib/config');
+const { loadConfig, CONFIG_VERSION, EFFORT_TIERS, forcedEffort, resolveEffort, resolveModel } = require('../lib/config');
 
 function writeCfg(dir, text) {
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
@@ -120,4 +120,37 @@ test('invalid host normalizes to both', () => {
   const loaded = loadConfig(repo);
   assert.strictEqual(loaded.found, true);
   assert.strictEqual(loaded.config.host, 'both');
+});
+
+test('effort routing helpers resolve tiers and forceEffort overrides', () => {
+  assert.deepStrictEqual(EFFORT_TIERS, ['low', 'medium', 'high']);
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({
+    models: { low: 'haiku', medium: 'sonnet', high: 'opus', antigravity: { low: 'flash_lite', medium: 'flash', high: 'pro' } },
+  }));
+  const { config } = loadConfig(repo);
+  assert.strictEqual(forcedEffort(config), null);
+  assert.strictEqual(resolveEffort(config, 'high'), 'high');
+  assert.strictEqual(resolveEffort(config, 'bogus'), 'medium');
+  assert.strictEqual(resolveModel(config, 'low', 'claude'), 'haiku');
+  assert.strictEqual(resolveModel(config, 'high', 'antigravity'), 'pro');
+
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
+  const c2 = loadConfig(repo).config;
+  assert.strictEqual(forcedEffort(c2), 'low');
+  assert.strictEqual(resolveEffort(c2, 'high'), 'low');
+  assert.strictEqual(resolveModel(c2, 'high', 'claude'), 'haiku');
+  assert.strictEqual(resolveModel(c2, 'high', 'antigravity'), 'flash');
+
+  const prev = process.env.RMT_FORCE_EFFORT;
+  process.env.RMT_FORCE_EFFORT = 'high';
+  try {
+    assert.strictEqual(forcedEffort(c2), 'high');
+    assert.strictEqual(resolveModel(c2, 'low', 'claude'), 'opus');
+    process.env.RMT_FORCE_EFFORT = 'invalid';
+    assert.strictEqual(forcedEffort(c2), 'low');
+  } finally {
+    if (prev === undefined) delete process.env.RMT_FORCE_EFFORT;
+    else process.env.RMT_FORCE_EFFORT = prev;
+  }
 });

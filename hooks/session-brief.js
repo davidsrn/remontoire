@@ -10,7 +10,7 @@ readStdin(async (raw) => {
   try {
     const fs = require('fs');
     const path = require('path');
-    const { loadConfig } = require('../lib/config');
+    const { loadConfig, forcedEffort, resolveModel } = require('../lib/config');
     const { winPath, commonDir } = require('../lib/git');
     const input = JSON.parse(raw);
     if (input.agent_id) return noop();
@@ -27,6 +27,11 @@ readStdin(async (raw) => {
       return noop();
     }
     out.push('STATUS line 1: ' + lines[0]);
+    const hostKey = isAgy ? 'antigravity' : 'claude';
+    const m = isAgy ? config.models.antigravity : config.models;
+    out.push('Models: low=' + m.low + ', medium=' + m.medium + ', high=' + m.high);
+    const forced = forcedEffort(config);
+    if (forced) out.push('OVERRIDE active: forceEffort=' + forced + ' (all delegated tasks use ' + resolveModel(config, null, hostKey) + ')');
     const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF')).slice(0, 4);
     if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
     try {

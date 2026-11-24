@@ -3,7 +3,7 @@ const { isAgy, readStdin, eventName, sessionId, cwdOf, agyNoop, agyInject } = re
 readStdin((raw) => {
   let ev = '';
   const noop = () => {
-    if (isAgy) process.stdout.write(agyNoop(ev));
+    if (isAgy) process.stdout.write(agyNoop(ev, raw));
   };
   try {
     const fs = require('fs');

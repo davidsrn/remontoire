@@ -119,3 +119,29 @@ test('broadcast-inbox --antigravity delivers on PreInvocation and synchronously 
   assert.strictEqual(c.decision, 'continue');
   assert.match(c.reason, /wake agy/);
 });
+
+test('effort-override --antigravity rewrites Model when forceEffort is set and allows otherwise', () => {
+  const repo = tmpRepo();
+  const none = runAgyHook('effort-override', {
+    hookEventName: 'PreToolUse',
+    conversationId: 'c1',
+    cwd: repo,
+    toolCall: { name: 'invoke_subagent', args: { Model: 'pro', TypeName: 'research' } },
+  });
+  assert.strictEqual(none.code, 0);
+  assert.deepStrictEqual(JSON.parse(none.stdout), { decision: 'allow' });
+
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
+  const ov = runAgyHook('effort-override', {
+    hookEventName: 'PreToolUse',
+    conversationId: 'c1',
+    cwd: repo,
+    toolCall: { name: 'invoke_subagent', args: { Model: 'pro', TypeName: 'research' } },
+  });
+  assert.strictEqual(ov.code, 0);
+  assert.deepStrictEqual(JSON.parse(ov.stdout), { decision: 'allow', overwrite: { Model: 'flash' } });
+
+  const bad = runAgyHook('effort-override', 'not-json');
+  assert.strictEqual(bad.code, 0);
+  assert.deepStrictEqual(JSON.parse(bad.stdout), { decision: 'allow' });
+});

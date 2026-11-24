@@ -25,8 +25,10 @@ function commandOf(input) {
   return (input.tool_input && input.tool_input.command) || '';
 }
 
-function agyNoop(ev) {
-  return ev === 'PreToolUse' || ev === 'Stop' ? '{"decision":"allow"}' : '{}';
+function agyNoop(ev, raw) {
+  if (ev === 'PreToolUse' || ev === 'Stop') return '{"decision":"allow"}';
+  if (!ev && /"hookEventName"\s*:\s*"(PreToolUse|Stop)"/.test(raw || '')) return '{"decision":"allow"}';
+  return '{}';
 }
 
 function agyInject(text) {

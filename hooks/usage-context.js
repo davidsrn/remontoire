@@ -7,11 +7,12 @@ function line(name, w) {
 let raw = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (raw += d));
+process.stdin.on('error', () => {});
 process.stdin.on('end', async () => {
   try {
     const input = JSON.parse(raw);
     const ap = require('../lib/autopilot');
-    const { loadConfig } = require('../lib/config');
+    const { loadConfig, forcedEffort, resolveModel } = require('../lib/config');
     const { winPath } = require('../lib/git');
     const ev = input.hook_event_name;
     if (ev === 'UserPromptSubmit') {
@@ -20,7 +21,23 @@ process.stdin.on('end', async () => {
       if ((input.tool_input && input.tool_input.subagent_type) === 'web-fetch') return;
     } else return;
     const cwd = winPath(input.cwd || process.cwd());
-    const { config, found } = loadConfig(cwd);
+    const { config, found, configPath } = loadConfig(cwd);
+    if (ev === 'PreToolUse' && found) {
+      const tier = forcedEffort(config);
+      if (tier) {
+        const expected = resolveModel(config, null, 'claude');
+        if (!input.tool_input || input.tool_input.model !== expected) {
+          process.stdout.write(JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: 'deny',
+              permissionDecisionReason: 'models.forceEffort is "' + tier + '" in ' + configPath + '; pass model: "' + expected + '" when launching Agent.',
+            },
+          }));
+          return;
+        }
+      }
+    }
     const u = await ap.usage();
     const pct = ap.pct(u.five_hour);
     let msg = 'Session usage ' + line('5h', u.five_hour) + '.';

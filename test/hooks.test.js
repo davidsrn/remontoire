@@ -190,6 +190,38 @@ test('usage-context', async (t) => {
     assert.match(ctx.additionalContext, /^Session usage 5h: 95%/);
     assert.doesNotMatch(ctx.additionalContext, /Rules|Autopilot|handoff|launch nothing/);
   });
+  await t.test('usage-context: forceEffort denies mismatched Agent model even without usage', async () => {
+    const rLow = tmpRepo();
+    fs.writeFileSync(path.join(rLow, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
+    const denied = await hook('usage-context', {
+      hook_event_name: 'PreToolUse',
+      session_id: 'u1',
+      cwd: rLow,
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'implementer', model: 'opus' },
+    }, { RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', RMT_NO_KEYCHAIN: '1' });
+    const dOut = JSON.parse(denied.out).hookSpecificOutput;
+    assert.strictEqual(dOut.permissionDecision, 'deny');
+    assert.match(dOut.permissionDecisionReason, /forceEffort.*low.*haiku/);
+
+    const allowed = await hook('usage-context', {
+      hook_event_name: 'PreToolUse',
+      session_id: 'u1',
+      cwd: rLow,
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'implementer', model: 'haiku' },
+    }, env(use(20, 10)));
+    assert.strictEqual(JSON.parse(allowed.out).hookSpecificOutput.permissionDecision, undefined);
+
+    const wf = await hook('usage-context', {
+      hook_event_name: 'PreToolUse',
+      session_id: 'u1',
+      cwd: rLow,
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'web-fetch', model: 'opus' },
+    }, env(use(20, 10)));
+    assert.strictEqual(wf.out, '');
+  });
 });
 
 test('broadcast-inbox', async (t) => {
@@ -302,5 +334,13 @@ test('session-brief', async (t) => {
     const script = path.join(path.dirname(r4), 'fakegh.js');
     fs.writeFileSync(script, "console.log(JSON.stringify({state:'MERGED'}));\n");
     assert.match((await brief(r4, { RMT_GH: script })).out, /Merged PRs with worktrees: feat-x; run rmt land --cleanup/);
+  });
+  await t.test('session-brief: shows Models line and forceEffort override', async () => {
+    const r5 = tmpRepo();
+    fs.writeFileSync(path.join(r5, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
+    fs.writeFileSync(path.join(r5, 'STATUS.md'), 'IN_PROGRESS\n');
+    const out = (await brief(r5)).out;
+    assert.match(out, /Models: low=haiku, medium=sonnet, high=opus/);
+    assert.match(out, /OVERRIDE active: forceEffort=low/);
   });
 });

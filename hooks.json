@@ -10,6 +10,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/effort-override.js --antigravity",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
