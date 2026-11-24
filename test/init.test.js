@@ -155,3 +155,12 @@ test('no template contains adb, gradle, kinematics, movement or emulator', () =>
     assert.ok(!/adb|gradle|kinematics|movement|emulator/i.test(txt), f);
   }
 });
+
+test('existing remontoire.json is a conflict and is untouched', () => {
+  const { repo, file } = setup();
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), '{"git":{"mode":"local"}}');
+  assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.claude/remontoire.json']);
+  apply(repo, file);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'remontoire.json'), 'utf8'), '{"git":{"mode":"local"}}');
+});
