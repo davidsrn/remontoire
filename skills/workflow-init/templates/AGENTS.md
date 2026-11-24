@@ -54,6 +54,9 @@ specs, reviews and debugging stuck problems.
   when `.claude/remontoire.json` allows it.
 - Keep commits small, one task per commit.
 - Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.
+{{#if reReviewer}}
+- Fix rounds: route the scoped re-review of a fix round to `re-reviewer` only when the fix diff adds no new files and is under about 100 changed lines. Full task reviews and larger or risky fixes go to `reviewer`.
+{{/if}}
 {{#if coordination}}
 
 ## Coordination (shared tasks and resources)

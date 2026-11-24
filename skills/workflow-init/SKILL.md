@@ -17,8 +17,9 @@ Interview the user one question at a time, then scaffold the repo with `rmt init
 6. `coordination`: do several sessions run in parallel in this repo (include the Coordination section)? Default `false`.
 7. `plannerModel`: model for planning and review. Default `opus`.
 8. `workerModel`: model for implementation. Default `sonnet`.
-9. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? Default `true`.
-10. `docsOnProtected`: allow docs-only commits directly on the protected branch (always true for `local` mode)? Default `false`.
+9. `reReviewer`: add a Haiku re-reviewer for small fix re-reviews? Default `false`.
+10. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? Default `true`.
+11. `docsOnProtected`: allow docs-only commits directly on the protected branch (always true for `local` mode)? Default `false`.
 
 ## Steps
 

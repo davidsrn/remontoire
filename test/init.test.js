@@ -51,7 +51,7 @@ test('render substitutes and drops false if-blocks', () => {
 
 test('plan on empty repo creates every template file', () => {
   const { repo } = setup();
-  const p = plan(repo, ANSWERS);
+  const p = plan(repo, { ...ANSWERS, reReviewer: true });
   assert.deepStrictEqual(p.create.slice().sort(), walk(TEMPLATES).sort());
   assert.deepStrictEqual(p.conflicts, []);
   assert.ok(p.settingsMerge.permissions.allow.includes('Bash(rmt:*)'));
@@ -182,4 +182,35 @@ test('init writes version 1 first', () => {
   const cfg = readJson(path.join(repo, '.claude', 'remontoire.json'));
   assert.strictEqual(cfg.version, 1);
   assert.strictEqual(Object.keys(cfg)[0], 'version');
+});
+
+test('reReviewer false: no re-reviewer agent and no routing rule', () => {
+  const { repo, file } = setup({ reReviewer: false });
+  assert.ok(!plan(repo, { ...ANSWERS, reReviewer: false }).create.includes('.claude/agents/re-reviewer.md'));
+  assert.ok(!plan(repo, ANSWERS).create.includes('.claude/agents/re-reviewer.md'));
+  apply(repo, file);
+  assert.ok(!fs.existsSync(path.join(repo, '.claude', 'agents', 're-reviewer.md')));
+  assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('re-reviewer'));
+});
+
+test('reReviewer true: re-reviewer.md created with model haiku and AGENTS.md has the routing rule', () => {
+  const { repo, file } = setup({ reReviewer: true });
+  assert.ok(plan(repo, { ...ANSWERS, reReviewer: true }).create.includes('.claude/agents/re-reviewer.md'));
+  apply(repo, file);
+  const agent = fs.readFileSync(path.join(repo, '.claude', 'agents', 're-reviewer.md'), 'utf8');
+  assert.ok(agent.includes('model: haiku'));
+  assert.ok(agent.includes('tools: Read, Grep, Glob, Bash'));
+  assert.ok(agent.includes('NOT ADDRESSED'));
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('re-reviewer'));
+  assert.ok(agents.includes('under about 100 changed lines'));
+});
+
+test('reReviewer true: existing re-reviewer.md is a conflict', () => {
+  const { repo } = setup();
+  fs.mkdirSync(path.join(repo, '.claude', 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'agents', 're-reviewer.md'), 'mine');
+  const p = plan(repo, { ...ANSWERS, reReviewer: true });
+  assert.ok(p.conflicts.includes('.claude/agents/re-reviewer.md'));
+  assert.ok(!p.create.includes('.claude/agents/re-reviewer.md'));
 });
