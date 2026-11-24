@@ -164,3 +164,14 @@ test('existing remontoire.json is a conflict and is untouched', () => {
   apply(repo, file);
   assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'remontoire.json'), 'utf8'), '{"git":{"mode":"local"}}');
 });
+
+test('malformed settings.json is a conflict and is untouched', () => {
+  for (const bad of ['{not json', '[1]']) {
+    const { repo, file } = setup();
+    fs.mkdirSync(path.join(repo, '.claude'));
+    fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), bad);
+    assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.claude/settings.json']);
+    assert.strictEqual(apply(repo, file).code, 0);
+    assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'settings.json'), 'utf8'), bad);
+  }
+});
