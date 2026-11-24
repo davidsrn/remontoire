@@ -1,7 +1,10 @@
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (d) => (raw += d));
-process.stdin.on('end', () => {
+const { isAgy, readStdin, eventName, sessionId, cwdOf, agyNoop, agyInject } = require('./_io');
+
+readStdin((raw) => {
+  let ev = '';
+  const noop = () => {
+    if (isAgy) process.stdout.write(agyNoop(ev));
+  };
   try {
     const fs = require('fs');
     const os = require('os');
@@ -20,12 +23,12 @@ process.stdin.on('end', () => {
     };
     const clean = (s) => String(s || '').replace(/[^\w-]/g, '');
     const input = JSON.parse(raw);
-    const sid = clean(input.session_id);
-    if (!sid) return;
-    const cwd = winPath(input.cwd || process.cwd());
-    if (!loadConfig(cwd).found) return;
+    ev = eventName(input);
+    const sid = clean(sessionId(input));
+    if (!sid) return noop();
+    const cwd = winPath(cwdOf(input));
+    if (!loadConfig(cwd).found) return noop();
     const sub = !!input.agent_id;
-    const ev = input.hook_event_name;
     const d = bc.dir(cwd);
     const mainSeen = path.join(STATE, sid + '.seen');
     const baseF = path.join(STATE, sid + '.base');
@@ -37,7 +40,7 @@ process.stdin.on('end', () => {
       const l = bc.list(d);
       wr(mainSeen, l.length ? l[l.length - 1].id : 0);
       wr(baseF, l.length ? l[l.length - 1].id : 0);
-      return;
+      return noop();
     }
     if (rd(seenF) < 0) wr(seenF, Math.max(0, rd(sub ? baseF : mainSeen)));
     const unseen = () => {
@@ -48,14 +51,21 @@ process.stdin.on('end', () => {
       const msgs = l.map((b) => bc.message(b, sub, cwd)).filter(Boolean);
       return msgs.length ? msgs.join('\n') : null;
     };
-    if (ev === 'PostToolUse' || ev === 'UserPromptSubmit') {
+    if (ev === 'PostToolUse' || ev === 'UserPromptSubmit' || (isAgy && ev === 'PreInvocation')) {
       const m = unseen();
-      if (!m) return;
-      if (ev === 'UserPromptSubmit') process.stdout.write(m + '\n');
+      if (!m) return noop();
+      if (isAgy) process.stdout.write(agyInject(m));
+      else if (ev === 'UserPromptSubmit') process.stdout.write(m + '\n');
       else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: m } }));
       return;
     }
-    if (ev !== 'Stop' || sub) return;
+    if (ev !== 'Stop' || sub) return noop();
+    if (isAgy) {
+      if (input.continuationActive) return noop();
+      const m = unseen();
+      process.stdout.write(m ? JSON.stringify({ decision: 'continue', reason: m }) : '{"decision":"allow"}');
+      return;
+    }
     const tick = () => {
       try {
         if (rd(seqF) !== seq) { clearInterval(timer); return; }
@@ -69,5 +79,7 @@ process.stdin.on('end', () => {
     };
     const timer = setInterval(tick, POLL_MS);
     tick();
-  } catch (e) {}
+  } catch (e) {
+    noop();
+  }
 });

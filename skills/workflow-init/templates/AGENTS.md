@@ -51,7 +51,7 @@ specs, reviews and debugging stuck problems.
 - Never commit task work directly on `{{base}}`. Each task gets its own branch in a git worktree under
   `worktrees/<branch>`. Verify the gate there, then land it with `rmt land` and follow what it prints.
 - Exception: small edits to the repo rules and docs (PLAN, STATUS, DECISIONS, QUESTIONS) may be committed on `{{base}}`
-  when `.claude/remontoire.json` allows it.
+  when `.remontoire.json` allows it.
 - Keep commits small, one task per commit.
 - Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.
 {{#if reReviewer}}

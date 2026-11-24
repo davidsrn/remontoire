@@ -64,7 +64,17 @@ test('on, status and off use the session flag', () => {
 });
 
 test('on without session id fails', () => {
-  const r = runRmt(['autopilot', 'on'], { env: { CLAUDE_CODE_SESSION_ID: '' } });
+  const r = runRmt(['autopilot', 'on'], { env: { RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '' } });
   assert.strictEqual(r.code, 1);
   assert.strictEqual(r.stdout.trim(), 'no CLAUDE_CODE_SESSION_ID');
+});
+
+test('on accepts ANTIGRAVITY_CONVERSATION_ID and RMT_SESSION_ID', () => {
+  const dir = path.join(tmpRepo(), 'flags');
+  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: 'ag-1' } });
+  assert.strictEqual(r.code, 0);
+  assert.ok(fs.existsSync(path.join(dir, 'ag-1')));
+  const r2 = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', RMT_SESSION_ID: 'rmt-1' } });
+  assert.strictEqual(r2.code, 0);
+  assert.ok(fs.existsSync(path.join(dir, 'rmt-1')));
 });

@@ -83,7 +83,11 @@ test('apply writes files and config', () => {
   assert.ok(fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf8').includes('npm test'));
   assert.ok(fs.readFileSync(path.join(repo, '.claude', 'agents', 'implementer.md'), 'utf8').includes('model: sonnet'));
   assert.ok(fs.readFileSync(path.join(repo, '.claude', 'agents', 'reviewer.md'), 'utf8').includes('model: opus'));
-  const cfg = readJson(path.join(repo, '.claude', 'remontoire.json'));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'rules', 'antigravity.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 'implementer.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 'reviewer.md')));
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.strictEqual(cfg.host, 'both');
   assert.strictEqual(cfg.git.mode, 'pr');
   assert.strictEqual(cfg.git.merge, 'human');
   assert.strictEqual(cfg.git.base, 'main');
@@ -99,15 +103,15 @@ test('coordination false drops the Coordination section', () => {
 test('local mode writes docs allow list', () => {
   const { repo, file } = setup({ mode: 'local' });
   apply(repo, file);
-  const cfg = readJson(path.join(repo, '.claude', 'remontoire.json'));
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
   assert.strictEqual(cfg.git.mode, 'local');
-  assert.deepStrictEqual(cfg.git.allowOnProtected, ['**/*.md', 'docs/**', '.claude/**', '.gitignore']);
+  assert.deepStrictEqual(cfg.git.allowOnProtected, ['**/*.md', 'docs/**', '.remontoire.json', '.claude/**', '.agents/**', '.gitignore']);
 });
 
 test('docsOnProtected writes docs allow list in pr mode', () => {
   const { repo, file } = setup({ docsOnProtected: true });
   apply(repo, file);
-  assert.strictEqual(readJson(path.join(repo, '.claude', 'remontoire.json')).git.allowOnProtected.length, 4);
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).git.allowOnProtected.length, 6);
 });
 
 test('existing AGENTS.md is a conflict and is untouched', () => {
@@ -163,6 +167,37 @@ test('existing remontoire.json is a conflict and is untouched', () => {
   assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.claude/remontoire.json']);
   apply(repo, file);
   assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'remontoire.json'), 'utf8'), '{"git":{"mode":"local"}}');
+  assert.ok(!fs.existsSync(path.join(repo, '.remontoire.json')));
+});
+
+test('existing root .remontoire.json is a conflict and is untouched', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"host":"claude"}');
+  assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.remontoire.json']);
+  apply(repo, file);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.remontoire.json'), 'utf8'), '{"host":"claude"}');
+});
+
+test('host antigravity scaffolds .agents and skips CLAUDE.md and .claude', () => {
+  const { repo, file } = setup({ host: 'antigravity', reReviewer: true });
+  const p = plan(repo, { ...ANSWERS, host: 'antigravity', reReviewer: true });
+  assert.strictEqual(p.settingsMerge, null);
+  assert.strictEqual(p.conflicts.length, 0);
+  apply(repo, file);
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'rules', 'antigravity.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 're-reviewer.md')));
+  assert.ok(!fs.existsSync(path.join(repo, 'CLAUDE.md')));
+  assert.ok(!fs.existsSync(path.join(repo, '.claude')));
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).host, 'antigravity');
+});
+
+test('host claude scaffolds CLAUDE.md and .claude and skips .agents', () => {
+  const { repo, file } = setup({ host: 'claude' });
+  apply(repo, file);
+  assert.ok(fs.existsSync(path.join(repo, 'CLAUDE.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.claude', 'agents', 'implementer.md')));
+  assert.ok(!fs.existsSync(path.join(repo, '.agents')));
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).host, 'claude');
 });
 
 test('malformed settings.json is a conflict and is untouched', () => {
@@ -179,7 +214,7 @@ test('malformed settings.json is a conflict and is untouched', () => {
 test('init writes version 1 first', () => {
   const { repo, file } = setup();
   apply(repo, file);
-  const cfg = readJson(path.join(repo, '.claude', 'remontoire.json'));
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
   assert.strictEqual(cfg.version, 1);
   assert.strictEqual(Object.keys(cfg)[0], 'version');
 });

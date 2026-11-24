@@ -1,19 +1,22 @@
+const { isAgy, readStdin, cwdOf, agyInject } = require('./_io');
+
 function cut(s, n) { return s.length > n ? s.slice(0, n - 3) + '...' : s; }
 
-let raw = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (d) => (raw += d));
-process.stdin.on('end', async () => {
+const noop = () => {
+  if (isAgy) process.stdout.write('{}');
+};
+
+readStdin(async (raw) => {
   try {
     const fs = require('fs');
     const path = require('path');
     const { loadConfig } = require('../lib/config');
     const { winPath, commonDir } = require('../lib/git');
     const input = JSON.parse(raw);
-    if (input.agent_id) return;
-    const cwd = winPath(input.cwd || process.cwd());
+    if (input.agent_id) return noop();
+    const cwd = winPath(cwdOf(input));
     const loaded = loadConfig(cwd);
-    if (!loaded.found) return;
+    if (!loaded.found) return noop();
     const { config } = loaded;
     const root = path.dirname(commonDir(cwd));
     const out = ['Session brief (SessionStart hook, from the main checkout; still read what AGENTS.md "Every run" asks for the task you pick):'];
@@ -21,7 +24,7 @@ process.stdin.on('end', async () => {
     try {
       lines = fs.readFileSync(path.join(root, config.state.status), 'utf8').split(/\r?\n/);
     } catch (e) {
-      return;
+      return noop();
     }
     out.push('STATUS line 1: ' + lines[0]);
     const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF')).slice(0, 4);
@@ -45,6 +48,13 @@ process.stdin.on('end', async () => {
         }
       } catch (e) {}
     }
-    if (out.length > 1) process.stdout.write(out.join('\n') + '\n');
-  } catch (e) {}
+    if (out.length > 1) {
+      const text = out.join('\n');
+      process.stdout.write(isAgy ? agyInject(text) : text + '\n');
+    } else {
+      noop();
+    }
+  } catch (e) {
+    noop();
+  }
 });

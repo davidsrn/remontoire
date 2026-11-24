@@ -91,3 +91,33 @@ test('version 2 flags versionMismatch and still loads known keys', () => {
 test('no file means no mismatch', () => {
   assert.strictEqual(loadConfig(tmpRepo()).versionMismatch, false);
 });
+
+test('.remontoire.json takes precedence over .claude/remontoire.json and sets configPath', () => {
+  const repo = tmpRepo();
+  writeCfg(repo, '{"git":{"mode":"local"}}');
+  assert.strictEqual(loadConfig(repo).configPath, '.claude/remontoire.json');
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"host":"antigravity","git":{"mode":"gitflow"}}');
+  const loaded = loadConfig(repo);
+  assert.strictEqual(loaded.found, true);
+  assert.strictEqual(loaded.configPath, '.remontoire.json');
+  assert.strictEqual(loaded.config.host, 'antigravity');
+  assert.strictEqual(loaded.config.git.mode, 'gitflow');
+});
+
+test('invalid .remontoire.json does not fall back to .claude/remontoire.json', () => {
+  const repo = tmpRepo();
+  writeCfg(repo, '{"git":{"mode":"local"}}');
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{broken');
+  const loaded = loadConfig(repo);
+  assert.strictEqual(loaded.found, false);
+  assert.strictEqual(loaded.configPath, null);
+  assert.strictEqual(loaded.config.git.mode, 'pr');
+});
+
+test('invalid host normalizes to both', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"host":"other"}');
+  const loaded = loadConfig(repo);
+  assert.strictEqual(loaded.found, true);
+  assert.strictEqual(loaded.config.host, 'both');
+});

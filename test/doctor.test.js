@@ -73,3 +73,11 @@ test('outside git: git repo FAIL, exit 1, no throw', () => {
   assert.match(r.stdout, /FAIL coord dir: /);
   assert.strictEqual(r.stderr, '');
 });
+
+test('host antigravity skips usage check', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, host: 'antigravity', git: { mode: 'local' } }));
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.ok(!/usage:/.test(r.stdout));
+});
