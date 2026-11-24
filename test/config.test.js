@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { tmpRepo } = require('./helpers');
-const { loadConfig } = require('../lib/config');
+const { loadConfig, CONFIG_VERSION } = require('../lib/config');
 
 function writeCfg(dir, text) {
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
@@ -60,4 +60,34 @@ test('resolves from a subdirectory and from a worktree', () => {
   writeCfg(wt, '{"git":{"mode":"gitflow"}}');
   assert.strictEqual(loadConfig(wt).config.git.mode, 'gitflow');
   assert.strictEqual(loadConfig(repo).config.git.mode, 'local');
+});
+
+test('missing version reads as 1, no mismatch', () => {
+  const repo = tmpRepo();
+  writeCfg(repo, '{"git":{"mode":"local"}}');
+  const { config, versionMismatch } = loadConfig(repo);
+  assert.strictEqual(CONFIG_VERSION, 1);
+  assert.strictEqual(config.version, 1);
+  assert.strictEqual(versionMismatch, false);
+});
+
+test('non-numeric version counts as 1, no mismatch', () => {
+  const repo = tmpRepo();
+  writeCfg(repo, '{"version":"2"}');
+  const { config, versionMismatch } = loadConfig(repo);
+  assert.strictEqual(config.version, 1);
+  assert.strictEqual(versionMismatch, false);
+});
+
+test('version 2 flags versionMismatch and still loads known keys', () => {
+  const repo = tmpRepo();
+  writeCfg(repo, '{"version":2,"git":{"mode":"local"},"future":true}');
+  const { config, versionMismatch, found } = loadConfig(repo);
+  assert.strictEqual(found, true);
+  assert.strictEqual(versionMismatch, true);
+  assert.strictEqual(config.git.mode, 'local');
+});
+
+test('no file means no mismatch', () => {
+  assert.strictEqual(loadConfig(tmpRepo()).versionMismatch, false);
 });

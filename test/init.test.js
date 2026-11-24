@@ -175,3 +175,11 @@ test('malformed settings.json is a conflict and is untouched', () => {
     assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'settings.json'), 'utf8'), bad);
   }
 });
+
+test('init writes version 1 first', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.claude', 'remontoire.json'));
+  assert.strictEqual(cfg.version, 1);
+  assert.strictEqual(Object.keys(cfg)[0], 'version');
+});
