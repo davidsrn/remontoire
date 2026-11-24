@@ -11,6 +11,7 @@ function count(t) {
 let raw = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (raw += d));
+process.stdin.on('error', () => {});
 process.stdin.on('end', () => {
   try {
     const fs = require('fs');

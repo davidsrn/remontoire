@@ -1,15 +1,25 @@
 # remontoire
 
-A Claude Code plugin for agent workflow: plain-file state (STATUS, PLAN, QUESTIONS), one orchestrating main
-session that delegates to cheaper workers with self-contained briefs, hook-enforced rules, usage-paced autopilot
-and multi-session coordination. It is meant to sit next to the superpowers plugin, not replace it. A remontoire
-is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage
-limits.
+A dual-host workflow plugin for **Claude Code** and **Antigravity**: plain-file state (`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`), design-first specs and rubrics, 3-tier effort-routed delegation, hook-enforced branch protection, usage-paced autopilot, and multi-session coordination. It is meant to sit next to the superpowers plugin, not replace it. A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
 
-Requires Node >= 18 (standard library only, no npm install) and git. `gh` is needed for the `pr` and `gitflow`
-modes.
+Requires Node >= 18 (standard library only, no npm install) and git. `gh` is needed for the `pr` and `gitflow` modes.
+
+## Where things live
+
+| Area | Path | Purpose |
+|---|---|---|
+| Decisions | `docs/DECISIONS.md` | Spike findings and logged calls |
+| Core CLI & libs | `lib/`, `bin/` | Tool-neutral `rmt` implementation |
+| Hooks | `hooks/` | Claude Code and `--antigravity` lifecycle adapters |
+| Host manifests | `.claude-plugin/`, `hooks/hooks.json`, `plugin.json`, `hooks.json` | Claude Code and Antigravity plugin definitions |
+| Skills & templates | `skills/`, `commands/` | `/workflow-init`, `/broadcast`, `/welcome`, scaffold templates |
+| Tests | `test/`, `scripts/run-tests.js` | `node:test` suites and zero-warning runner |
+
+Whoever adds or moves a spec or plan updates this table.
 
 ## Install
+
+### Claude Code
 
 From a local checkout used as a marketplace:
 
@@ -20,34 +30,41 @@ From a local checkout used as a marketplace:
 
 The `rmt` CLI lives in `bin/`; Claude Code adds an installed plugin's `bin/` to the PATH of its Bash tool.
 
-Recommended: also install the superpowers plugin (brainstorming, plans, TDD, reviews). remontoire does not
-bundle or copy it. `/workflow-init` prints a reminder if `claude plugin list` does not show it.
+Recommended: also install the superpowers plugin (brainstorming, plans, TDD, reviews). remontoire does not bundle or copy it. `/workflow-init` prints a reminder if `claude plugin list` does not show it.
+
+### Antigravity
+
+Load or symlink this repository as a plugin (e.g. `~/.gemini/config/plugins/remontoire` or in `.agents/plugins.json`). Root `plugin.json`, `hooks.json`, `assets/logo.svg`, and `skills/` are native Antigravity entries.
+
+To put `rmt` on your shell `PATH`, run once inside the plugin checkout:
+
+```
+npm link
+```
 
 ## /workflow-init
 
 Run it in a git repository. It interviews you one question at a time:
 
 1. `project`: one-line description
-2. `testCommand`: the test or build command (used in AGENTS.md gates and CI)
-3. `mode`: `pr` (default), `local` or `gitflow`
-4. `base`: base branch (default `main`)
-5. `merge`: `human` (default) or `auto`
-6. `coordination`: several parallel sessions in this repo? (default false)
-7. `plannerModel` (default `opus`)
-8. `workerModel` (default `sonnet`)
-9. `reReviewer`: opt-in Haiku re-reviewer agent for small fix re-reviews (default false)
-10. `ci`: write `.github/workflows/ci.yml` (default true)
-11. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
+2. `host`: `both` (default), `claude`, or `antigravity`
+3. `testCommand`: the test or build command (used in AGENTS.md gates and CI)
+4. `mode`: `pr` (default), `local` or `gitflow`
+5. `base`: base branch (default `main`)
+6. `merge`: `human` (default) or `auto`
+7. `coordination`: several parallel sessions in this repo? (default false)
+8. `plannerModel` (default `opus`)
+9. `workerModel` (default `sonnet`)
+10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? (default false)
+11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true)
+12. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
 
-It then runs `rmt init`, which scaffolds, from `skills/workflow-init/templates`: `AGENTS.md`, `CLAUDE.md`,
-`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`,
-`.claude/agents/` (implementer, reviewer, and re-reviewer if opted in) and optionally the CI workflow. It also
-writes `.claude/remontoire.json`, adds `Bash(rmt:*)` to the permissions in `.claude/settings.json`, and adds
-`worktrees/` and `.coord/` to `.gitignore`.
+It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`. Depending on `host`:
 
-Existing files are never overwritten. Conflicts are listed, shown to you as diffs, and left untouched; apply any
-agreed edits by hand. A dry run (`rmt init <answers.json>`) lists what would be created; `--apply` writes it.
-Afterwards it prints manual steps (branch protection, `gh auth login`) and runs `rmt doctor`.
+- `claude` or `both`: scaffolds `CLAUDE.md` and `.claude/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in), and merges `Bash(rmt:*)` into `.claude/settings.json`.
+- `antigravity` or `both`: scaffolds `.agents/rules/antigravity.md` and `.agents/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in).
+
+Existing files are never overwritten. Conflicts are listed, shown to you as diffs, and left untouched; apply any agreed edits by hand. A dry run (`rmt init <answers.json>`) lists what would be created; `--apply` writes it. Afterwards it prints manual steps (branch protection, `gh auth login`) and runs `rmt doctor`.
 
 ## rmt reference
 
@@ -59,8 +76,7 @@ Prints `5h: ...` and `7d: ...` session usage. `--json` prints the raw JSON. Exit
 
 ### rmt coord
 
-Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout>/.coord`. The session name is
-`$COORD_WHO` or the branch name; on main it is required.
+Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout>/.coord`. The session name is `$COORD_WHO` or the branch name; on main it is required.
 
 - `hello "<what>"`: register this session
 - `bye`: drop this session, its locks and tickets
@@ -74,15 +90,14 @@ Resources: `task-<M>` never expires; `phone`, `watch`, `emu-<port>` expire after
 
 ### rmt autopilot
 
-- `on`, `off`, `status`: per-session flag, keyed by `CLAUDE_CODE_SESSION_ID`
+- `on`, `off`, `status`: per-session flag, keyed by `RMT_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, or `ANTIGRAVITY_CONVERSATION_ID`
 - `gate`: print the current usage gate result
 
-While on, the Stop hook pauses at 5h usage >= `autopilot.pause5h` and wakes the session after the 5h reset,
-unless 7d usage is >= `autopilot.stop7d`.
+While on, the Claude Code Stop hook pauses at 5h usage >= `autopilot.pause5h` and wakes the session after the 5h reset, unless 7d usage is >= `autopilot.stop7d`.
 
 ### rmt broadcast
 
-Messages to every session in the repo. Also available as the `/broadcast` command; `/welcome` runs `welcome`.
+Messages to every session in the repo. Also available via `/broadcast`; `/welcome` runs `welcome`.
 
 - `byebye [minutes]`, `pause`, `resume`, `report`, `sync`, `say <text>`: send
 - `status [id] [--wait [s]]`: show acks
@@ -94,8 +109,7 @@ Messages to every session in the repo. Also available as the `/broadcast` comman
 
 Run from a task branch worktree.
 
-- `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the
-  existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
+- `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
 - `local` mode: prints the `git merge --no-ff`, push and worktree-remove steps; `--run` executes them.
 - `--cleanup`: remove worktrees and branches that are already merged.
 
@@ -105,32 +119,28 @@ Run from a task branch worktree.
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, usage readability, `gh` auth (pr and gitflow
-modes), coord dir writability, plugin version. Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, plugin version. Exits 1 if any check fails.
 
 ## Hooks
 
-Defined in `hooks/hooks.json`. All fail open: any error means no output and exit 0.
+Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are registered in root `hooks.json` passing `--antigravity`. All hooks fail open: any error means exit 0 with no output (Claude Code) or safe allow/`{}` JSON (Antigravity).
 
-- `guard-protected-commit` (PreToolUse, Bash and PowerShell): denies `git commit` on a protected branch when it
-  includes files not matched by `git.allowOnProtected` (or `git.releaseFiles` in a `chore(release)` commit).
-- `usage-context` (PreToolUse on Agent, UserPromptSubmit): adds the current session usage to context on every
-  Agent launch (except `web-fetch`) and on prompts that carry a task-notification or subagent hand-back. With a
-  config it appends usage rules and denies agent launches at or above `usage.denyAgentAt` (the autopilot
-  `pause5h` limit while autopilot is on).
-- `cache-keepalive` (UserPromptSubmit, Stop): wakes an idle session that has background work pending, before the
-  prompt cache expires (`keepalive.seconds`).
-- `autopilot-resume` (UserPromptSubmit, Stop): when autopilot is on, resumes the session after the 5h reset.
-- `broadcast-inbox` (SessionStart, UserPromptSubmit, PostToolUse, Stop): delivers `rmt broadcast` messages.
-- `session-brief` (SessionStart): prints STATUS line 1, recent handoffs and the coord board.
+- `guard-protected-commit` (Claude `PreToolUse(Bash|PowerShell)`; Antigravity `PreToolUse(run_command)`): denies `git commit` on a protected branch when it includes files not matched by `git.allowOnProtected` (or `git.releaseFiles` in a `chore(release)` commit).
+- `session-brief` (both hosts, `SessionStart`): prints STATUS line 1, configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
+- `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous): delivers `rmt broadcast` messages.
+- `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
+- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on).
+- `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work pending before the prompt cache expires (`keepalive.seconds`).
+- `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset.
 
-## Config: .claude/remontoire.json
+## Config: .remontoire.json
 
-Missing file or keys mean defaults. Written by `/workflow-init`. In a repo without this file the guard, autopilot-resume, broadcast-inbox and session-brief hooks do nothing; usage-context still adds the usage line (without the rules text or autopilot notes) and cache-keepalive still runs with its default interval.
+Missing file or keys mean defaults. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `broadcast-inbox` and `session-brief` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
 
 ```json
 {
   "version": 1,
+  "host": "both",
   "git": {
     "mode": "pr",
     "base": "main",
@@ -143,50 +153,49 @@ Missing file or keys mean defaults. Written by `/workflow-init`. In a repo witho
   "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90 },
   "autopilot": { "pause5h": 80, "stop7d": 90, "padSeconds": 120 },
   "keepalive": { "seconds": 3300 },
+  "models": {
+    "low": "haiku",
+    "medium": "sonnet",
+    "high": "opus",
+    "forceEffort": "",
+    "antigravity": { "low": "flash", "medium": "inherit", "high": "pro" }
+  },
   "state": { "status": "STATUS.md", "questions": "QUESTIONS.md", "plan": "PLAN.md" }
 }
 ```
 
 - `version`: config schema version. A file newer than the plugin makes `rmt doctor` fail.
+- `host`: `"both"`, `"claude"`, or `"antigravity"`.
 - `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`.
-- `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of
-  files that may still be committed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
+- `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of files allowed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.
-- `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off
-  only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h
-  percentage at which agent launches are denied.
-- `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold,
-  extra seconds to wait after the reset.
+- `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h percentage at which agent launches are denied.
+- `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
 - `keepalive.seconds`: idle time before a keepalive wake.
+- `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
 - `state`: file names of the status, questions and plan files.
 
 ## Environment variables
 
 Read by `lib/` and `hooks/`:
 
+- `RMT_FORCE_EFFORT`: override `models.forceEffort` (`low`, `medium`, or `high`).
+- `RMT_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`: session identifier for autopilot and default broadcast name.
 - `RMT_NO_KEYCHAIN`: on macOS, skip the Keychain fallback for usage credentials.
 - `RMT_USAGE_JSON` (also `AUTOPILOT_USAGE_JSON`): fixed usage JSON instead of a network call (testing).
 - `RMT_GH`, `RMT_GH_TIMEOUT_MS`: `gh` executable (default `gh`) and timeout (default 8000).
-- `COORD_DIR`, `COORD_WHO`, `COORD_TTL`, `COORD_POLL`: coordination state dir, session name, lock TTL in
-  seconds, wait poll interval in seconds (default 10).
-- `AUTOPILOT`: set to `1` to force autopilot on. `AUTOPILOT_DIR`, `AUTOPILOT_5H`, `AUTOPILOT_7D`,
-  `AUTOPILOT_PAD_SECONDS`: override the flag directory and the config limits.
-- `CLAUDE_CODE_SESSION_ID`: set by Claude Code; keys the autopilot flag and the default broadcast name.
-- `BROADCAST_DIR`, `BROADCAST_STATE`, `BROADCAST_POLL_SECONDS`: broadcast storage, hook state and poll
-  interval (default 5).
+- `COORD_DIR`, `COORD_WHO`, `COORD_TTL`, `COORD_POLL`: coordination state dir, session name, lock TTL in seconds, wait poll interval in seconds (default 10).
+- `AUTOPILOT`: set to `1` to force autopilot on. `AUTOPILOT_DIR`, `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS`: override the flag directory and the config limits.
+- `BROADCAST_DIR`, `BROADCAST_STATE`, `BROADCAST_POLL_SECONDS`: broadcast storage, hook state and poll interval (default 5).
 - `KEEPALIVE_DIR`, `KEEPALIVE_SECONDS`, `KEEPALIVE_DEBUG`: keepalive state dir, interval override, debug log.
 
 ## macOS Keychain note
 
-`rmt usage` reads your Claude Code OAuth token from `~/.claude/.credentials.json`. On macOS Claude Code keeps
-credentials in the Keychain instead, so when that file is missing `rmt` runs
-`security find-generic-password -s "Claude Code-credentials" -w` and reads `claudeAiOauth.accessToken` from the
-result. macOS may show a Keychain access prompt. Set `RMT_NO_KEYCHAIN=1` to disable the lookup; usage then
-reports no data and the usage-based hooks stay silent.
+`rmt usage` reads your Claude Code OAuth token from `~/.claude/.credentials.json`. On macOS Claude Code keeps credentials in the Keychain instead, so when that file is missing `rmt` runs `security find-generic-password -s "Claude Code-credentials" -w` and reads `claudeAiOauth.accessToken` from the result. macOS may show a Keychain access prompt. Set `RMT_NO_KEYCHAIN=1` to disable the lookup; usage then reports no data and the usage-based hooks stay silent.
 
 ## Development
 
-`node --test` runs the test suite.
+`npm test` (`node scripts/run-tests.js`) runs `node --test` and fails on any Node warning.
 
 ## License
 

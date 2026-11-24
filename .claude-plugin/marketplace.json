@@ -1,7 +1,12 @@
 {
   "name": "remontoire",
+  "description": "Private marketplace for the remontoire agent workflow plugin.",
   "owner": { "name": "davidsrn" },
   "plugins": [
-    { "name": "remontoire", "source": "./", "description": "Agent workflow plugin: state files, hooks, autopilot, coordination" }
+    {
+      "name": "remontoire",
+      "source": "./",
+      "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination."
+    }
   ]
 }

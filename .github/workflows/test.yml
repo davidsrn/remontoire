@@ -22,4 +22,4 @@ jobs:
           git config --global user.email ci@example.com
           git config --global user.name ci
       - name: Run tests
-        run: node --test
+        run: node scripts/run-tests.js

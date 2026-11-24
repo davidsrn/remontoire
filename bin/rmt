@@ -1,2 +1,8 @@
 #!/usr/bin/env node
-require('../lib/cli').run(process.argv.slice(2)).then((c) => process.exit(c));
+require('../lib/cli').run(process.argv.slice(2)).then(
+  (c) => process.exit(c),
+  (e) => {
+    console.error(e && e.message ? e.message : String(e));
+    process.exit(1);
+  }
+);

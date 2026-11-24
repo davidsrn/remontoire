@@ -4,6 +4,7 @@ const MSG = MARK + ' The 5h usage window has reset. Continue the plan unattended
 let raw = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (raw += d));
+process.stdin.on('error', () => {});
 process.stdin.on('end', async () => {
   try {
     const fs = require('fs');

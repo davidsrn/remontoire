@@ -1,1 +1,1 @@
-{"name":"remontoire","version":"0.1.0","private":true,"license":"MIT","bin":{"rmt":"./bin/rmt"},"engines":{"node":">=18"},"scripts":{"test":"node --test"}}
+{"name":"remontoire","version":"0.1.0","private":true,"license":"MIT","bin":{"rmt":"./bin/rmt"},"engines":{"node":">=18"},"scripts":{"test":"node scripts/run-tests.js"}}
