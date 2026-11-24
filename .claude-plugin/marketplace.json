@@ -1,0 +1,7 @@
+{
+  "name": "remontoire",
+  "owner": { "name": "davidsrn" },
+  "plugins": [
+    { "name": "remontoire", "source": "./", "description": "Agent workflow plugin: state files, hooks, autopilot, coordination" }
+  ]
+}

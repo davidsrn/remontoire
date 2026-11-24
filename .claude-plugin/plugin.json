@@ -1,0 +1,6 @@
+{
+  "name": "remontoire",
+  "version": "0.1.0",
+  "description": "Agent workflow: plain-file state, delegation rules, usage-paced autopilot, multi-session coordination",
+  "license": "MIT"
+}
