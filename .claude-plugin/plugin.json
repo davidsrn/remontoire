@@ -1,0 +1,11 @@
+{
+  "name": "remontoire",
+  "version": "0.1.0",
+  "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+  "author": {
+    "name": "davidsrn",
+    "url": "https://github.com/davidsrn"
+  },
+  "repository": "https://github.com/davidsrn/remontoire",
+  "license": "MIT"
+}

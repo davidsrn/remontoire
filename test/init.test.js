@@ -1,0 +1,277 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { tmpRepo, runRmt } = require('./helpers');
+const { render, plan } = require('../lib/init');
+
+const TEMPLATES = path.join(__dirname, '..', 'skills', 'workflow-init', 'templates');
+
+const ANSWERS = {
+  project: 'Demo project',
+  testCommand: 'npm test',
+  mode: 'pr',
+  base: 'main',
+  merge: 'human',
+  coordination: true,
+  plannerModel: 'opus',
+  workerModel: 'sonnet',
+  ci: true,
+  docsOnProtected: false,
+};
+
+function walk(dir, rel = '') {
+  const out = [];
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? rel + '/' + e.name : e.name;
+    if (e.isDirectory()) out.push(...walk(dir, r));
+    else out.push(r);
+  }
+  return out;
+}
+
+function setup(answers = {}) {
+  const repo = tmpRepo();
+  const file = path.join(path.dirname(repo), 'answers.json');
+  fs.writeFileSync(file, JSON.stringify({ ...ANSWERS, ...answers }));
+  return { repo, file };
+}
+
+function apply(repo, file) {
+  return runRmt(['init', file, '--apply'], { cwd: repo });
+}
+
+const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+
+test('render substitutes and drops false if-blocks', () => {
+  const t = 'a {{project}} b\n{{#if coordination}}coord\n{{/if}}{{#if ci}}ci{{/if}}end';
+  assert.strictEqual(render(t, { project: 'X', coordination: false, ci: true }), 'a X b\nciend');
+  assert.strictEqual(render('{{#if a}}1{{/if}}', { a: true }), '1');
+});
+
+test('plan on empty repo creates every template file', () => {
+  const { repo } = setup();
+  const p = plan(repo, { ...ANSWERS, reReviewer: true });
+  assert.deepStrictEqual(p.create.slice().sort(), walk(TEMPLATES).sort());
+  assert.deepStrictEqual(p.conflicts, []);
+  assert.ok(p.settingsMerge.permissions.allow.includes('Bash(rmt:*)'));
+});
+
+test('plan omits ci.yml when ci is false', () => {
+  const { repo } = setup();
+  assert.ok(!plan(repo, { ...ANSWERS, ci: false }).create.includes('.github/workflows/ci.yml'));
+});
+
+test('without --apply prints the plan and writes nothing', () => {
+  const { repo, file } = setup();
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.strictEqual(r.code, 0);
+  assert.ok(r.stdout.includes('AGENTS.md'));
+  assert.ok(!fs.existsSync(path.join(repo, 'AGENTS.md')));
+});
+
+test('apply writes files and config', () => {
+  const { repo, file } = setup();
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0);
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('Demo project'));
+  assert.ok(agents.includes('rmt land'));
+  assert.ok(agents.includes('Coordination'));
+  assert.ok(!agents.includes('{{'));
+  assert.ok(fs.readFileSync(path.join(repo, 'CLAUDE.md'), 'utf8').startsWith('@AGENTS.md'));
+  assert.ok(fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf8').includes('npm test'));
+  assert.ok(fs.readFileSync(path.join(repo, '.claude', 'agents', 'implementer.md'), 'utf8').includes('model: sonnet'));
+  assert.ok(fs.readFileSync(path.join(repo, '.claude', 'agents', 'reviewer.md'), 'utf8').includes('model: opus'));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'rules', 'antigravity.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 'implementer.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 'reviewer.md')));
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.strictEqual(cfg.host, 'both');
+  assert.strictEqual(cfg.git.mode, 'pr');
+  assert.strictEqual(cfg.git.merge, 'human');
+  assert.strictEqual(cfg.git.base, 'main');
+  assert.deepStrictEqual(cfg.git.allowOnProtected, []);
+});
+
+test('coordination false drops the Coordination section', () => {
+  const { repo, file } = setup({ coordination: false });
+  apply(repo, file);
+  assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('rmt coord'));
+});
+
+test('local mode writes docs allow list', () => {
+  const { repo, file } = setup({ mode: 'local' });
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.strictEqual(cfg.git.mode, 'local');
+  assert.deepStrictEqual(cfg.git.allowOnProtected, ['**/*.md', 'docs/**', '.remontoire.json', '.claude/**', '.agents/**', '.gitignore']);
+});
+
+test('docsOnProtected writes docs allow list in pr mode', () => {
+  const { repo, file } = setup({ docsOnProtected: true });
+  apply(repo, file);
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).git.allowOnProtected.length, 6);
+});
+
+test('existing AGENTS.md is a conflict and is untouched', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'mine\n');
+  const p = plan(repo, ANSWERS);
+  assert.deepStrictEqual(p.conflicts, ['AGENTS.md']);
+  assert.ok(!p.create.includes('AGENTS.md'));
+  apply(repo, file);
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+  assert.ok(fs.existsSync(path.join(repo, 'STATUS.md')));
+});
+
+test('settings merge keeps existing allow entries and adds Bash(rmt:*) once', () => {
+  const { repo, file } = setup();
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(
+    path.join(repo, '.claude', 'settings.json'),
+    JSON.stringify({ model: 'x', permissions: { allow: ['Bash(ls:*)'], deny: ['Bash(rm:*)'] } })
+  );
+  apply(repo, file);
+  apply(repo, file);
+  const s = readJson(path.join(repo, '.claude', 'settings.json'));
+  assert.deepStrictEqual(s.permissions.allow, ['Bash(ls:*)', 'Bash(rmt:*)']);
+  assert.deepStrictEqual(s.permissions.deny, ['Bash(rm:*)']);
+  assert.strictEqual(s.model, 'x');
+});
+
+test('gitignore lines appended once', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules/');
+  apply(repo, file);
+  apply(repo, file);
+  const lines = fs.readFileSync(path.join(repo, '.gitignore'), 'utf8').split('\n');
+  assert.strictEqual(lines.filter((l) => l === 'worktrees/').length, 1);
+  assert.strictEqual(lines.filter((l) => l === '.coord/').length, 1);
+  assert.ok(lines.includes('node_modules/'));
+});
+
+test('no template contains adb, gradle, kinematics, movement or emulator', () => {
+  const files = walk(TEMPLATES);
+  assert.ok(files.length > 0);
+  for (const f of files) {
+    const txt = fs.readFileSync(path.join(TEMPLATES, f), 'utf8');
+    assert.ok(!/adb|gradle|kinematics|movement|emulator/i.test(txt), f);
+  }
+});
+
+test('existing remontoire.json is a conflict and is untouched', () => {
+  const { repo, file } = setup();
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), '{"git":{"mode":"local"}}');
+  assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.claude/remontoire.json']);
+  apply(repo, file);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'remontoire.json'), 'utf8'), '{"git":{"mode":"local"}}');
+  assert.ok(!fs.existsSync(path.join(repo, '.remontoire.json')));
+});
+
+test('existing root .remontoire.json is a conflict and is untouched', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"host":"claude"}');
+  assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.remontoire.json']);
+  apply(repo, file);
+  assert.strictEqual(fs.readFileSync(path.join(repo, '.remontoire.json'), 'utf8'), '{"host":"claude"}');
+});
+
+test('host antigravity scaffolds .agents and skips CLAUDE.md and .claude', () => {
+  const { repo, file } = setup({ host: 'antigravity', reReviewer: true });
+  const p = plan(repo, { ...ANSWERS, host: 'antigravity', reReviewer: true });
+  assert.strictEqual(p.settingsMerge, null);
+  assert.strictEqual(p.conflicts.length, 0);
+  apply(repo, file);
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'rules', 'antigravity.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 're-reviewer.md')));
+  assert.ok(!fs.existsSync(path.join(repo, 'CLAUDE.md')));
+  assert.ok(!fs.existsSync(path.join(repo, '.claude')));
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).host, 'antigravity');
+});
+
+test('host claude scaffolds CLAUDE.md and .claude and skips .agents', () => {
+  const { repo, file } = setup({ host: 'claude' });
+  apply(repo, file);
+  assert.ok(fs.existsSync(path.join(repo, 'CLAUDE.md')));
+  assert.ok(fs.existsSync(path.join(repo, '.claude', 'agents', 'implementer.md')));
+  assert.ok(!fs.existsSync(path.join(repo, '.agents')));
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).host, 'claude');
+});
+
+test('malformed settings.json is a conflict and is untouched', () => {
+  for (const bad of ['{not json', '[1]']) {
+    const { repo, file } = setup();
+    fs.mkdirSync(path.join(repo, '.claude'));
+    fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), bad);
+    assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.claude/settings.json']);
+    assert.strictEqual(apply(repo, file).code, 0);
+    assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'settings.json'), 'utf8'), bad);
+  }
+});
+
+test('init writes version 1 first', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.strictEqual(cfg.version, 1);
+  assert.strictEqual(Object.keys(cfg)[0], 'version');
+});
+
+test('reReviewer false: no re-reviewer agent and no routing rule', () => {
+  const { repo, file } = setup({ reReviewer: false });
+  assert.ok(!plan(repo, { ...ANSWERS, reReviewer: false }).create.includes('.claude/agents/re-reviewer.md'));
+  assert.ok(!plan(repo, ANSWERS).create.includes('.claude/agents/re-reviewer.md'));
+  apply(repo, file);
+  assert.ok(!fs.existsSync(path.join(repo, '.claude', 'agents', 're-reviewer.md')));
+  assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('re-reviewer'));
+});
+
+test('reReviewer true: re-reviewer.md created with model haiku and AGENTS.md has the routing rule', () => {
+  const { repo, file } = setup({ reReviewer: true });
+  assert.ok(plan(repo, { ...ANSWERS, reReviewer: true }).create.includes('.claude/agents/re-reviewer.md'));
+  apply(repo, file);
+  const agent = fs.readFileSync(path.join(repo, '.claude', 'agents', 're-reviewer.md'), 'utf8');
+  assert.ok(agent.includes('model: haiku'));
+  assert.ok(agent.includes('tools: Read, Grep, Glob, Bash'));
+  assert.ok(agent.includes('NOT ADDRESSED'));
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('re-reviewer'));
+  assert.ok(agents.includes('under about 100 changed lines'));
+});
+
+test('reReviewer true: existing re-reviewer.md is a conflict', () => {
+  const { repo } = setup();
+  fs.mkdirSync(path.join(repo, '.claude', 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'agents', 're-reviewer.md'), 'mine');
+  const p = plan(repo, { ...ANSWERS, reReviewer: true });
+  assert.ok(p.conflicts.includes('.claude/agents/re-reviewer.md'));
+  assert.ok(!p.create.includes('.claude/agents/re-reviewer.md'));
+});
+
+test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rules', () => {
+  const { repo, file } = setup();
+  assert.ok(plan(repo, ANSWERS).create.includes('docs/specs/_TEMPLATE.md'));
+  apply(repo, file);
+  const specTpl = fs.readFileSync(path.join(repo, 'docs', 'specs', '_TEMPLATE.md'), 'utf8');
+  for (const h of ['## Intent', '## Design', '## Rubric', '## Edge cases', '## Open questions']) {
+    assert.ok(specTpl.includes(h), h);
+  }
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('Where things live'));
+  assert.match(agents, /0 warnings/i);
+  assert.ok(agents.includes('When you agree with me, you are not being helpful.'));
+  assert.ok(agents.includes('READY') && agents.includes('NOT READY'));
+  const ctx = fs.readFileSync(path.join(repo, 'docs', 'AGENT_CONTEXT.md'), 'utf8');
+  assert.ok(ctx.includes('Where things live'));
+  assert.match(ctx, /0 warnings/i);
+  for (const rev of [
+    path.join(repo, '.claude', 'agents', 'reviewer.md'),
+    path.join(repo, '.agents', 'agents', 'reviewer.md'),
+  ]) {
+    const txt = fs.readFileSync(rev, 'utf8');
+    assert.match(txt, /Design check/i);
+    assert.ok(txt.includes('READY') && txt.includes('NOT READY'));
+  }
+});

@@ -1,0 +1,67 @@
+function line(name, w) {
+  if (!w || w.utilization == null) return name + ': n/a';
+  const t = w.resets_at ? new Date(w.resets_at) : null;
+  return name + ': ' + Math.round(w.utilization) + '%' + (t && !isNaN(t) ? ' (resets ' + t.toLocaleString('sv').slice(5, 16) + ')' : '');
+}
+
+let raw = '';
+process.stdout.on('error', () => {});
+process.stderr.on('error', () => {});
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => (raw += d));
+process.stdin.on('error', () => {});
+process.stdin.on('end', async () => {
+  try {
+    const input = JSON.parse(raw);
+    const ap = require('../lib/autopilot');
+    const { loadConfig, forcedEffort, resolveModel } = require('../lib/config');
+    const { winPath } = require('../lib/git');
+    const ev = input.hook_event_name;
+    if (ev === 'UserPromptSubmit') {
+      if (!/<task-notification>|Subagent hand-back/.test(input.prompt || '')) return;
+    } else if (ev === 'PreToolUse') {
+      if ((input.tool_input && input.tool_input.subagent_type) === 'web-fetch') return;
+    } else return;
+    const cwd = winPath(input.cwd || process.cwd());
+    const { config, found, configPath } = loadConfig(cwd);
+    if (ev === 'PreToolUse' && found) {
+      const tier = forcedEffort(config);
+      if (tier) {
+        const expected = resolveModel(config, null, 'claude');
+        if (!input.tool_input || input.tool_input.model !== expected) {
+          process.stdout.write(JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: 'deny',
+              permissionDecisionReason: 'models.forceEffort is "' + tier + '" in ' + configPath + '; pass model: "' + expected + '" when launching Agent.',
+            },
+          }));
+          return;
+        }
+      }
+    }
+    const u = await ap.usage();
+    const pct = ap.pct(u.five_hour);
+    let msg = 'Session usage ' + line('5h', u.five_hour) + '.';
+    let limit = Infinity;
+    if (found) {
+      const c = config.usage.contextAt;
+      const L = ap.limits(cwd);
+      msg += ' Rules: >' + (c[1] ?? 80) + '% hand off only ~5 min tasks, >=' + (c[2] ?? 90) + '% launch nothing new, >=95% wrap up (commit, STATUS handoff, continuation prompt).';
+      limit = config.usage.denyAgentAt;
+      if (ap.isOn(input.session_id)) {
+        limit = L.limit5h;
+        msg += ' Autopilot is on (' + line('7d', u.seven_day) + ').';
+        if (ap.pct(u.seven_day) >= L.limit7d) msg += ' Weekly usage >= ' + L.limit7d + '%: there will be no resume. Let running workers finish, commit, write the STATUS handoff, run `rmt autopilot off`, send the user a one-line push notification (PushNotification tool) that autopilot stopped at the weekly limit, and end.';
+        else if (pct >= L.limit5h) msg += ' 5h >= ' + L.limit5h + '%: pause. Launch nothing new, let running workers finish, commit, write the STATUS handoff, send the user a one-line push notification (PushNotification tool) that you paused until ' + line('5h', u.five_hour).replace(/^.*resets /, '').replace(')', '') + ', and end the turn; a hook wakes you after the 5h reset to continue.';
+      }
+    }
+    if (ev === 'UserPromptSubmit') {
+      process.stdout.write(msg + '\n');
+    } else if (pct >= limit) {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: msg } }));
+    } else {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: msg } }));
+    }
+  } catch (e) {}
+});

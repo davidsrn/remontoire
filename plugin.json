@@ -1,0 +1,17 @@
+{
+  "name": "remontoire",
+  "displayName": "Remontoire",
+  "version": "0.1.0",
+  "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "davidsrn",
+    "url": "https://github.com/davidsrn"
+  },
+  "repository": "https://github.com/davidsrn/remontoire",
+  "suggestedPrompts": [
+    "Initialize the remontoire workflow in this repository with /workflow-init",
+    "Check repository workflow health with rmt doctor",
+    "Check active sessions and locks with rmt coord status"
+  ]
+}

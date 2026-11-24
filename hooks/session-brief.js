@@ -1,0 +1,65 @@
+const { isAgy, readStdin, cwdOf, agyInject } = require('./_io');
+
+function cut(s, n) { return s.length > n ? s.slice(0, n - 3) + '...' : s; }
+
+const noop = () => {
+  if (isAgy) process.stdout.write('{}');
+};
+
+readStdin(async (raw) => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const { loadConfig, forcedEffort, tierModels, resolveModel } = require('../lib/config');
+    const { winPath, commonDir } = require('../lib/git');
+    const input = JSON.parse(raw);
+    if (input.agent_id) return noop();
+    const cwd = winPath(cwdOf(input));
+    const loaded = loadConfig(cwd);
+    if (!loaded.found) return noop();
+    const { config } = loaded;
+    const root = path.dirname(commonDir(cwd));
+    const out = ['Session brief (SessionStart hook, from the main checkout; still read what AGENTS.md "Every run" asks for the task you pick):'];
+    let lines;
+    try {
+      lines = fs.readFileSync(path.join(root, config.state.status), 'utf8').split(/\r?\n/);
+    } catch (e) {
+      return noop();
+    }
+    out.push('STATUS line 1: ' + lines[0]);
+    const hostKey = isAgy ? 'antigravity' : 'claude';
+    const m = tierModels(config, hostKey);
+    out.push('Models: low=' + m.low + ', medium=' + m.medium + ', high=' + m.high);
+    const forced = forcedEffort(config);
+    if (forced) out.push('OVERRIDE active: forceEffort=' + forced + ' (all delegated tasks use ' + resolveModel(config, null, hostKey) + ')');
+    const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF')).slice(0, 4);
+    if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
+    try {
+      const st = require('../lib/coord').status(cwd).filter(Boolean);
+      if (st.length) out.push('Coord board (sessions and locks):', ...st.slice(0, 12).map((l) => '- ' + cut(l, 160)));
+    } catch (e) {}
+    try {
+      const bc = require('../lib/broadcast');
+      const l = bc.list(bc.dir(cwd));
+      const b = l[l.length - 1];
+      if (b && Date.now() < b.expires) out.push('Last broadcast: ' + b.cmd + ' ' + Math.round((Date.now() - b.id) / 60000) + ' min ago (sent before this session started; it is not addressed to you).');
+    } catch (e) {}
+    if (config.git.mode === 'pr' || config.git.mode === 'gitflow') {
+      try {
+        const land = require('../lib/land');
+        if (typeof land.mergedWorktrees === 'function') {
+          const m = await land.mergedWorktrees(root);
+          if (Array.isArray(m) && m.length) out.push('Merged PRs with worktrees: ' + m.join(', ') + '; run rmt land --cleanup');
+        }
+      } catch (e) {}
+    }
+    if (out.length > 1) {
+      const text = out.join('\n');
+      process.stdout.write(isAgy ? agyInject(text) : text + '\n');
+    } else {
+      noop();
+    }
+  } catch (e) {
+    noop();
+  }
+});

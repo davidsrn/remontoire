@@ -1,0 +1,92 @@
+# AGENTS.md - shared repo rules (all agents)
+
+{{project}}
+
+You are the orchestrator for this repo. The user picks the tasks; you plan, delegate and verify. Delegate
+implementation to a cheaper/faster model when your tool supports it; keep the strongest model for planning,
+specs, reviews and debugging stuck problems.
+
+## Where things live
+| Area | Path | Purpose |
+|---|---|---|
+| Specs | `docs/specs/` | Design docs and rubrics (template: `docs/specs/_TEMPLATE.md`) |
+| Plan | `PLAN.md` | Task checklist and effort tags |
+| State | `STATUS.md`, `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
+| Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema |
+| Config | `.remontoire.json` | Git mode, effort routing, thresholds |
+
+Whoever adds or moves a spec or plan updates this table.
+
+## Design before code
+- Start non-trivial work with interrogation: ask clarifying questions and challenge assumptions with no code.
+  When you agree with me, you are not being helpful. Where `superpowers` is installed, use
+  `superpowers:brainstorming` and `superpowers:writing-plans` instead of duplicating them.
+- Record the agreed design and grading rubric in `docs/specs/` using `docs/specs/_TEMPLATE.md` before coding.
+- Before implementation, run `reviewer` in design-check mode in a fresh context: it explains the system back,
+  lists edge cases and gaps, and outputs `READY` or `NOT READY`.
+- Judgement belongs to the human: agents surface decisions and trade-offs and never rubber-stamp.
+
+## Every run
+1. Read STATUS.md (line 1 + current handoff only) and the Open section of
+   QUESTIONS.md. In PLAN.md read only unchecked items (`grep -n "\- \[ \]" PLAN.md`) and the lines around the
+   one you pick. Never read DECISIONS.md or NICE_TO_HAVE.md whole; grep them.
+2. If STATUS.md line 1 is `ALL_DONE` or `BLOCKED`, stop.
+3. List candidate tasks (small ones first) and wait for the user to pick. Do not start a task the user has not
+   picked; work through PLAN.md unattended only when the user says so. When they do in an interactive session, run
+   `rmt autopilot on` (`off` once the plan is ALL_DONE/BLOCKED or the user takes over): hooks then pause you
+   at 5h usage >= 80% and wake you after the 5h reset, unless weekly usage is >= 90%.
+   Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
+   cannot spawn workers; all delegation happens from the main session.
+4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
+   code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
+   lint output; warnings count as FAIL.
+5. Tick the box in PLAN.md, append a dated one-sentence line to STATUS.md, commit, then land the branch: run `rmt land` and follow it.
+6. When the picked tasks are done, report and wait. Before ending a session or switching topics, write a handoff of at most 5 lines
+   at the top of STATUS.md (below line 1) and end.
+
+## Decide vs escalate
+- Decide yourself and log in DECISIONS.md (one line: date, decision, why) for anything reversible:
+  library choices, file layout, test thresholds that turn out unrealistic (justify).
+- Escalate (write to QUESTIONS.md) only for: taste calls PLAN.md marks as blocking, anything needing
+  accounts/payments/credentials, legal/licensing questions.
+  - Non-blocking question: write it, keep working on other tasks.
+  - Blocking: write it, set STATUS.md line 1 to `BLOCKED`, end the run.
+- Never implement anything from NICE_TO_HAVE.md; if a task tempts you there, note it in that file instead.
+- Never publish anything or push to a remote other than `origin`.
+
+## Context hygiene
+- Worker briefs start with "Read docs/AGENT_CONTEXT.md first" and give exact files, commands and the gate;
+  ask for a report of at most ~15 lines.
+- Send build, test and log output to a file; bring back only `tail -30`, the error lines, or a grep.
+  Never paste full build or log output into context.
+- One topic per session. When switching topics or after a break of more than an hour, write the handoff and
+  start a new session instead of continuing a large one.
+
+## Iteration limits
+- Max 3 fix rounds per gate. After that, try one different approach (log it). If that fails too,
+  treat as blocking.
+- If the same build/test error repeats twice, stop delegating and debug it yourself.
+
+## Engineering rules
+- Git mode: `{{mode}}`. Base branch: `{{base}}`. Merge policy: `{{merge}}`.
+- Never commit task work directly on `{{base}}`. Each task gets its own branch in a git worktree under
+  `worktrees/<branch>`. Verify the gate there, then land it with `rmt land` and follow what it prints.
+- Exception: small edits to the repo rules and docs (PLAN, STATUS, DECISIONS, QUESTIONS) may be committed on `{{base}}`
+  when `.remontoire.json` allows it.
+- Keep commits small, one task per commit.
+- Effort routing (3 tiers): tasks in `PLAN.md` may tag `[low]`, `[medium]`, or `[high]`. When untagged, classify before delegating without spawning a separate classifier: `low` for single-file doc/config/mechanical edits or small fix re-reviews (<100 lines); `medium` for standard 1-4 file tasks with clear specs; `high` for cross-cutting architecture, subtle invariants, whole-branch reviews, or debugging after 2 failed gate rounds. Set `models.forceEffort` (`"low"`, `"medium"`, or `"high"`) in `.remontoire.json` to override all delegated tiers; hooks enforce it.
+- Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.
+{{#if reReviewer}}
+- Fix rounds: route the scoped re-review of a fix round to `re-reviewer` only when the fix diff adds no new files and is under about 100 changed lines. Full task reviews and larger or risky fixes go to `reviewer`.
+{{/if}}
+{{#if coordination}}
+
+## Coordination (shared tasks and resources)
+- Session start: `rmt coord hello "<what>"`; session end: `rmt coord bye`. Your name is your branch;
+  on the base branch prefix every call with a fixed unique `COORD_WHO=<tool>-<topic>` (shell state does not persist).
+- Before starting a PLAN task: `rmt coord claim task-<id> "<why>"`; if held, pick another task.
+- Before using a shared resource (a device, a port, a test environment): `claim` it, and `release` right after.
+- To get a busy resource, use `rmt coord wait <res> "<why>"` (in the background if your tool supports it); do not poll or message.
+- Run `beat <res>` during runs longer than 10 min (locks expire after 15 min without a heartbeat).
+- Check `rmt coord status` instead of asking other sessions what they are doing.
+{{/if}}

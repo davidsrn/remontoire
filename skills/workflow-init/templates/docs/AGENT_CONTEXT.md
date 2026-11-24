@@ -1,0 +1,23 @@
+# Agent context
+
+{{project}}
+
+Read this first. Then read only the files named in your brief.
+
+## Where things live
+- Specs: `docs/specs/` (template: `docs/specs/_TEMPLATE.md`)
+- Plan and state: `PLAN.md`, `STATUS.md`, `QUESTIONS.md`, `DECISIONS.md`
+- Config: `.remontoire.json`
+
+## Rules
+- Do the one task in your brief. Do not spawn subagents.
+- Test command: `{{testCommand}}` (gate passes only with 0 failures and 0 warnings; warnings count as FAIL).
+- Send long output to a file; report only the tail or the error lines.
+- Commit only on your task branch, never on `{{base}}`.
+
+## Report schema
+Reply with at most ~15 lines:
+- Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
+- Commits: short SHA and subject
+- Gate: the command you ran and the one-line result
+- Concerns: anything you doubt

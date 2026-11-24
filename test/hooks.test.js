@@ -1,0 +1,346 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+
+const ROOT = path.resolve(__dirname, '..');
+const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief'];
+
+function hook(name, input, env = {}) {
+  return new Promise((resolve) => {
+    const p = spawn('node', [path.join(ROOT, 'hooks', name + '.js')], { env: { ...process.env, ...env } });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (out += d));
+    p.on('close', (code) => resolve({ out, code }));
+    p.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
+  });
+}
+
+function repoWithConfig(cfg = {}) {
+  const repo = tmpRepo();
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify(cfg));
+  return repo;
+}
+
+function use(five, seven, secs = 3) {
+  const soon = (s) => new Date(Date.now() + s * 1000).toISOString();
+  return JSON.stringify({
+    five_hour: { utilization: five, resets_at: soon(secs) },
+    seven_day: { utilization: seven, resets_at: soon(3) },
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('malformed input silent', async () => {
+  for (const name of HOOKS) {
+    const r = await hook(name, 'not json');
+    assert.strictEqual(r.out, '', name);
+    assert.strictEqual(r.code, 0, name);
+  }
+});
+
+test('keepalive', async (t) => {
+  const repo = repoWithConfig();
+  const env = { KEEPALIVE_DIR: path.join(tmpRoot(), 'ka'), KEEPALIVE_SECONDS: '1' };
+  const ka = (ev, x = {}, sid = 's1') => hook('cache-keepalive', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, env);
+  const BG = { background_tasks: [{ id: 'a1', type: 'agent', status: 'running' }] };
+
+  await t.test('keepalive: stop with no background tasks stays quiet', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [] })).code, 0);
+  });
+  await t.test('keepalive: finished tasks do not count', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [{ id: 'b', status: 'completed' }] })).code, 0);
+  });
+  await t.test('keepalive: running task wakes after idle', async () => {
+    const r = await ka('Stop', BG);
+    assert.strictEqual(r.code, 2);
+    assert.match(r.out, /\[cache-keepalive\]/);
+  });
+  await t.test('keepalive: prompt during sleep cancels wake', async () => {
+    const bg = ka('Stop', BG);
+    await sleep(300);
+    await ka('UserPromptSubmit', { prompt: 'hi' });
+    assert.strictEqual((await bg).code, 0);
+  });
+  await t.test('keepalive: subagent activity does not cancel wake', async () => {
+    const bg = ka('Stop', BG);
+    await sleep(300);
+    await ka('PostToolUse', { agent_id: 'x', tool_name: 'Bash' });
+    assert.strictEqual((await bg).code, 2);
+  });
+  await t.test('keepalive: second idle wake', async () => {
+    assert.strictEqual((await ka('Stop', BG)).code, 2);
+  });
+  await t.test('keepalive: third idle wake', async () => {
+    assert.strictEqual((await ka('Stop', BG)).code, 2);
+  });
+  await t.test('keepalive: cap stops a fourth wake', async () => {
+    assert.strictEqual((await ka('Stop', BG)).code, 0);
+  });
+  await t.test('keepalive: own wake message keeps the cap', async () => {
+    await ka('UserPromptSubmit', { prompt: '[cache-keepalive] wake' });
+    assert.strictEqual((await ka('Stop', BG)).code, 0);
+  });
+  await t.test('keepalive: real prompt resets the cap', async () => {
+    await ka('UserPromptSubmit', { prompt: 'real prompt' });
+    assert.strictEqual((await ka('Stop', BG)).code, 2);
+  });
+  await t.test('keepalive: runs without config', async () => {
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'nc', cwd: tmpRepo(), ...BG }, env);
+    assert.strictEqual(r.code, 2);
+  });
+  await t.test('keepalive: config seconds sets the delay, env overrides', async () => {
+    const slow = repoWithConfig({ keepalive: { seconds: 6 } });
+    const e = { KEEPALIVE_DIR: env.KEEPALIVE_DIR };
+    const p = hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'cs', cwd: slow, ...BG }, e);
+    const winner = await Promise.race([p.then(() => 'done'), sleep(2000).then(() => 'pending')]);
+    assert.strictEqual(winner, 'pending');
+    await hook('cache-keepalive', { hook_event_name: 'UserPromptSubmit', session_id: 'cs', cwd: slow, prompt: 'x' }, e);
+    assert.strictEqual((await p).code, 0);
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'cs2', cwd: slow, ...BG }, env);
+    assert.strictEqual(r.code, 2);
+  });
+});
+
+test('autopilot-resume', async (t) => {
+  const repo = repoWithConfig();
+  const dir = path.join(tmpRoot(), 'ap');
+  const env = (u) => ({ AUTOPILOT_DIR: dir, AUTOPILOT_PAD_SECONDS: '0', RMT_USAGE_JSON: u, AUTOPILOT: '' });
+  const apr = (ev, sid, u, x = {}, e = {}) => hook('autopilot-resume', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, { ...env(u), ...e });
+
+  await t.test('autopilot: no flag, no wake', async () => {
+    assert.strictEqual((await apr('Stop', 'p1', use(85, 10))).code, 0);
+  });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'p1'), '');
+  await t.test('autopilot: below 5h limit, no wake', async () => {
+    assert.strictEqual((await apr('Stop', 'p1', use(50, 10))).code, 0);
+  });
+  await t.test('autopilot: at 5h limit wakes after reset', async () => {
+    const r = await apr('Stop', 'p1', use(85, 10));
+    assert.match(r.out, /\[autopilot-resume\]/);
+    assert.strictEqual(r.code, 2);
+  });
+  await t.test('autopilot: weekly limit blocks resume', async () => {
+    assert.strictEqual((await apr('Stop', 'p1', use(85, 95))).code, 0);
+  });
+  await t.test('autopilot: prompt during sleep cancels resume', async () => {
+    const bg = apr('Stop', 'p1', use(85, 10, 6));
+    await sleep(1500);
+    await apr('UserPromptSubmit', 'p1', use(85, 10), { prompt: 'user here' });
+    assert.strictEqual((await bg).code, 0);
+  });
+  await t.test('autopilot: subagent stop ignored', async () => {
+    assert.strictEqual((await apr('Stop', 'p1', use(85, 10), { agent_id: 'x' })).code, 0);
+  });
+  await t.test('autopilot: AUTOPILOT=1 counts as flagged', async () => {
+    assert.strictEqual((await apr('Stop', 'p2', use(85, 10), {}, { AUTOPILOT: '1' })).code, 2);
+  });
+  await t.test('autopilot-resume without config silent', async () => {
+    const r = await hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'p1', cwd: tmpRepo() }, env(use(85, 10)));
+    assert.strictEqual(r.out, '');
+    assert.strictEqual(r.code, 0);
+  });
+});
+
+test('usage-context', async (t) => {
+  const repo = repoWithConfig();
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'u2'), '');
+  const env = (u) => ({ AUTOPILOT_DIR: dir, RMT_USAGE_JSON: u, AUTOPILOT: '' });
+  const uc = (sid, u, cwd = repo, x = {}) =>
+    hook('usage-context', { hook_event_name: 'PreToolUse', session_id: sid, cwd, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' }, ...x }, env(u));
+
+  await t.test('usage-context: 85% allowed without autopilot', async () => {
+    assert.match((await uc('u1', use(85, 10))).out, /additionalContext/);
+  });
+  await t.test('usage-context: autopilot denies at 80%', async () => {
+    assert.match((await uc('u2', use(81, 10))).out, /deny/);
+  });
+  await t.test('usage-context: autopilot weekly message', async () => {
+    assert.match((await uc('u2', use(20, 92))).out, /no resume/);
+  });
+  await t.test('usage-context: autopilot pause asks for a push notification', async () => {
+    assert.match((await uc('u2', use(81, 10))).out, /push notification/);
+  });
+  await t.test('usage-context: config denyAgentAt', async () => {
+    const r70 = repoWithConfig({ usage: { denyAgentAt: 70 } });
+    assert.match((await uc('u1', use(75, 10), r70)).out, /deny/);
+    assert.doesNotMatch((await uc('u1', use(75, 10))).out, /deny/);
+  });
+  await t.test('usage-context: web-fetch ignored', async () => {
+    assert.strictEqual((await uc('u1', use(85, 10), repo, { tool_input: { subagent_type: 'web-fetch' } })).out, '');
+  });
+  await t.test('usage-context: prompt submit only on hand-back', async () => {
+    const e = env(use(30, 10));
+    assert.strictEqual((await hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: 'u1', cwd: repo, prompt: 'hi' }, e)).out, '');
+    const r = await hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: 'u1', cwd: repo, prompt: '<task-notification>' }, e);
+    assert.match(r.out, /^Session usage 5h: 30%/);
+  });
+  await t.test('usage-context without config prints numbers only', async () => {
+    const r = await uc('u2', use(95, 95), tmpRepo());
+    const ctx = JSON.parse(r.out).hookSpecificOutput;
+    assert.strictEqual(ctx.permissionDecision, undefined);
+    assert.match(ctx.additionalContext, /^Session usage 5h: 95%/);
+    assert.doesNotMatch(ctx.additionalContext, /Rules|Autopilot|handoff|launch nothing/);
+  });
+  await t.test('usage-context: forceEffort denies mismatched Agent model even without usage', async () => {
+    const rLow = tmpRepo();
+    fs.writeFileSync(path.join(rLow, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
+    const denied = await hook('usage-context', {
+      hook_event_name: 'PreToolUse',
+      session_id: 'u1',
+      cwd: rLow,
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'implementer', model: 'opus' },
+    }, { RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', RMT_NO_KEYCHAIN: '1' });
+    const dOut = JSON.parse(denied.out).hookSpecificOutput;
+    assert.strictEqual(dOut.permissionDecision, 'deny');
+    assert.match(dOut.permissionDecisionReason, /forceEffort.*low.*haiku/);
+
+    const allowed = await hook('usage-context', {
+      hook_event_name: 'PreToolUse',
+      session_id: 'u1',
+      cwd: rLow,
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'implementer', model: 'haiku' },
+    }, env(use(20, 10)));
+    assert.strictEqual(JSON.parse(allowed.out).hookSpecificOutput.permissionDecision, undefined);
+
+    const wf = await hook('usage-context', {
+      hook_event_name: 'PreToolUse',
+      session_id: 'u1',
+      cwd: rLow,
+      tool_name: 'Agent',
+      tool_input: { subagent_type: 'web-fetch', model: 'opus' },
+    }, env(use(20, 10)));
+    assert.strictEqual(wf.out, '');
+  });
+});
+
+test('broadcast-inbox', async (t) => {
+  const repo = repoWithConfig();
+  const T = tmpRoot();
+  const env = { BROADCAST_DIR: path.join(T, 'bc'), BROADCAST_STATE: path.join(T, 'bcs'), BROADCAST_POLL_SECONDS: '1', COORD_DIR: path.join(T, 'coord') };
+  const inbox = (ev, sid, x = {}) => hook('broadcast-inbox', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, env);
+  const rmt = (args, extra = {}) => runRmt(['broadcast', ...args], { cwd: repo, env: { ...env, ...extra } });
+  const lastId = () => fs.readdirSync(env.BROADCAST_DIR).filter((f) => /^\d+\.json$/.test(f)).map((f) => f.replace('.json', '')).pop();
+
+  rmt(['say', 'old', 'news']);
+  await sleep(20);
+  await inbox('SessionStart', 'b1');
+
+  await t.test('broadcast: older broadcasts not delivered to new session', async () => {
+    assert.strictEqual((await inbox('PostToolUse', 'b1')).out, '');
+  });
+  rmt(['byebye', '10']);
+  await t.test('broadcast: byebye delivered on tool call', async () => {
+    assert.match((await inbox('PostToolUse', 'b1')).out, /broadcast byebye/);
+  });
+  await t.test('broadcast: delivered once', async () => {
+    assert.strictEqual((await inbox('PostToolUse', 'b1')).out, '');
+  });
+  await t.test('broadcast: subagent gets short version', async () => {
+    assert.match((await inbox('PostToolUse', 'b1', { agent_id: 'w1' })).out, /end now with your report/);
+  });
+  rmt(['report']);
+  await t.test('broadcast: report skipped for subagents', async () => {
+    assert.strictEqual((await inbox('PostToolUse', 'b1', { agent_id: 'w1' })).out, '');
+  });
+  await t.test('broadcast: report on prompt submit', async () => {
+    assert.match((await inbox('UserPromptSubmit', 'b1')).out, /Status request/);
+  });
+  await t.test('broadcast: idle session woken by Stop listener', async () => {
+    const bg = inbox('Stop', 'b1');
+    await sleep(300);
+    rmt(['say', 'phone unplugged']);
+    const r = await bg;
+    assert.match(r.out, /phone unplugged/);
+    assert.strictEqual(r.code, 2);
+  });
+  await t.test('broadcast: activity ends the listener', async () => {
+    const bg = inbox('Stop', 'b1');
+    await sleep(300);
+    await inbox('UserPromptSubmit', 'b1', { prompt: 'hi' });
+    const r = await bg;
+    assert.strictEqual(r.out, '');
+    assert.strictEqual(r.code, 0);
+  });
+  await t.test('broadcast: BROADCAST_STATE holds per-session seen state', async () => {
+    assert.ok(fs.existsSync(path.join(env.BROADCAST_STATE, 'b1.seen')));
+    assert.ok(lastId());
+  });
+  await t.test('broadcast-inbox without config silent', async () => {
+    const r = await hook('broadcast-inbox', { hook_event_name: 'UserPromptSubmit', session_id: 'b9', cwd: tmpRepo() }, env);
+    assert.strictEqual(r.out, '');
+    assert.strictEqual(r.code, 0);
+    assert.ok(!fs.existsSync(path.join(env.BROADCAST_STATE, 'b9.seq')));
+  });
+});
+
+test('session-brief', async (t) => {
+  const env = { COORD_DIR: '', BROADCAST_DIR: '' };
+  const brief = (cwd, e = {}) => hook('session-brief', { hook_event_name: 'SessionStart', session_id: 's9', cwd }, { ...env, ...e });
+
+  await t.test('session-brief without STATUS.md silent', async () => {
+    const r = await brief(repoWithConfig());
+    assert.strictEqual(r.out, '');
+    assert.strictEqual(r.code, 0);
+  });
+
+  const repo = repoWithConfig();
+  fs.writeFileSync(path.join(repo, 'STATUS.md'), 'IN_PROGRESS\nHANDOFF 2026-11-24 (x): brief me\n');
+  const coord = path.join(repo, '.coord');
+  fs.mkdirSync(path.join(coord, 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(coord, 'sessions', 'tester'), 'tester | t\n');
+
+  await t.test('session-brief: STATUS line 1', async () => {
+    assert.match((await brief(repo)).out, /STATUS line 1: IN_PROGRESS/);
+  });
+  await t.test('session-brief: latest handoff', async () => {
+    assert.match((await brief(repo)).out, /brief me/);
+  });
+  await t.test('session-brief: coord board', async () => {
+    assert.match((await brief(repo)).out, /tester/);
+  });
+  await t.test('session-brief: custom state.status file', async () => {
+    const r2 = repoWithConfig({ state: { status: 'docs/STATE.md' } });
+    fs.mkdirSync(path.join(r2, 'docs'));
+    fs.writeFileSync(path.join(r2, 'docs', 'STATE.md'), 'BLOCKED\n');
+    assert.match((await brief(r2)).out, /STATUS line 1: BLOCKED/);
+  });
+  await t.test('session-brief: subagent silent', async () => {
+    const r = await hook('session-brief', { hook_event_name: 'SessionStart', session_id: 's9', cwd: repo, agent_id: 'w' }, env);
+    assert.strictEqual(r.out, '');
+  });
+  await t.test('session-brief: without config silent', async () => {
+    const r3 = tmpRepo();
+    fs.writeFileSync(path.join(r3, 'STATUS.md'), 'IN_PROGRESS\n');
+    assert.strictEqual((await brief(r3)).out, '');
+  });
+  await t.test('session-brief: land without mergedWorktrees adds nothing', async () => {
+    assert.doesNotMatch((await brief(repo)).out, /Merged PRs/);
+  });
+  await t.test('session-brief: lists merged worktrees', async () => {
+    const r4 = repoWithConfig();
+    fs.writeFileSync(path.join(r4, 'STATUS.md'), 'IN_PROGRESS\n');
+    execFileSync('git', ['-C', r4, 'worktree', 'add', '-b', 'feat-x', path.join(r4, 'worktrees', 'feat-x')], { stdio: 'ignore' });
+    const script = path.join(path.dirname(r4), 'fakegh.js');
+    fs.writeFileSync(script, "console.log(JSON.stringify({state:'MERGED'}));\n");
+    assert.match((await brief(r4, { RMT_GH: script })).out, /Merged PRs with worktrees: feat-x; run rmt land --cleanup/);
+  });
+  await t.test('session-brief: shows Models line and forceEffort override', async () => {
+    const r5 = tmpRepo();
+    fs.writeFileSync(path.join(r5, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
+    fs.writeFileSync(path.join(r5, 'STATUS.md'), 'IN_PROGRESS\n');
+    const out = (await brief(r5)).out;
+    assert.match(out, /Models: low=haiku, medium=sonnet, high=opus/);
+    assert.match(out, /OVERRIDE active: forceEffort=low/);
+  });
+});
