@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -294,5 +294,13 @@ test('session-brief', async (t) => {
   });
   await t.test('session-brief: land without mergedWorktrees adds nothing', async () => {
     assert.doesNotMatch((await brief(repo)).out, /Merged PRs/);
+  });
+  await t.test('session-brief: lists merged worktrees', async () => {
+    const r4 = repoWithConfig();
+    fs.writeFileSync(path.join(r4, 'STATUS.md'), 'IN_PROGRESS\n');
+    execFileSync('git', ['-C', r4, 'worktree', 'add', '-b', 'feat-x', path.join(r4, 'worktrees', 'feat-x')], { stdio: 'ignore' });
+    const script = path.join(path.dirname(r4), 'fakegh.js');
+    fs.writeFileSync(script, "console.log(JSON.stringify({state:'MERGED'}));\n");
+    assert.match((await brief(r4, { RMT_GH: script })).out, /Merged PRs with worktrees: feat-x; run rmt land --cleanup/);
   });
 });

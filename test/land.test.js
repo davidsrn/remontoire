@@ -1,0 +1,123 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { tmpRepo, runRmt } = require('./helpers');
+
+function g(dir, ...args) {
+  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+}
+
+function setup({ git = {}, origin = true } = {}) {
+  const repo = tmpRepo();
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ git }));
+  g(repo, 'add', '-A');
+  g(repo, 'commit', '-m', 'config');
+  if (origin) {
+    const bare = path.join(path.dirname(repo), 'origin.git');
+    execFileSync('git', ['init', '--bare', '-b', 'main', bare], { stdio: 'ignore' });
+    g(repo, 'remote', 'add', 'origin', bare);
+  }
+  const wt = path.join(repo, 'worktrees', 'feat');
+  g(repo, 'worktree', 'add', '-b', 'feat', wt);
+  fs.writeFileSync(path.join(wt, 'f.txt'), 'x\n');
+  g(wt, 'add', '-A');
+  g(wt, 'commit', '-m', 'feat work');
+  const log = path.join(path.dirname(repo), 'gh.log');
+  const script = path.join(path.dirname(repo), 'fakegh.js');
+  fs.writeFileSync(
+    script,
+    "const fs=require('fs');const a=process.argv.slice(2);fs.appendFileSync(process.env.FAKE_GH_LOG,a.join(' ')+'\\n');" +
+      "if(a[0]==='pr'&&a[1]==='view'){if(a.includes('state')){console.log(JSON.stringify({state:process.env.FAKE_GH_STATE||'OPEN'}));}" +
+      "else if(process.env.FAKE_GH_PR_EXISTS){console.log('{\"number\":1}');}else{process.exit(1);}}\n"
+  );
+  const env = { RMT_GH: script, FAKE_GH_LOG: log };
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+  return { repo, wt, env, calls };
+}
+
+test('rmt land', async (t) => {
+  await t.test('local prints merge steps', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /merge --no-ff feat/);
+    assert.match(r.stdout, /push origin main/);
+    assert.match(r.stdout, /worktree remove/);
+    assert.strictEqual(g(s.repo, 'branch', '--merged', 'main').includes('feat'), false);
+  });
+
+  await t.test('local on base branch refuses', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const r = runRmt(['land'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 1);
+  });
+
+  await t.test('local --run merges into base', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.ok(g(s.repo, 'log', 'main', '--format=%s').includes('feat work'));
+    assert.ok(g(s.repo, 'log', 'origin/main', '--format=%s').includes('feat work'));
+    assert.ok(!fs.existsSync(s.wt));
+  });
+
+  await t.test('pr creates PR via gh', () => {
+    const s = setup();
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.ok(s.calls().includes('pr create --base main --fill'), s.calls().join('|'));
+    assert.ok(g(s.repo, 'branch', '-r').includes('origin/feat'));
+  });
+
+  await t.test('pr skips create when PR exists', () => {
+    const s = setup();
+    const r = runRmt(['land'], { cwd: s.wt, env: { ...s.env, FAKE_GH_PR_EXISTS: '1' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.ok(s.calls().some((c) => c.startsWith('pr view')));
+    assert.ok(!s.calls().some((c) => c.startsWith('pr create')));
+  });
+
+  await t.test('pr without origin exits 1 with steps', () => {
+    const s = setup({ origin: false });
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stdout, /git push -u origin feat/);
+    assert.match(r.stdout, /gh pr create --base main --fill/);
+  });
+
+  await t.test('auto prints review-then-merge steps and does not call gh pr merge', () => {
+    const s = setup({ git: { merge: 'auto' } });
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /gh pr comment/);
+    assert.match(r.stdout, /gh pr checks/);
+    assert.match(r.stdout, /gh pr merge --merge --delete-branch/);
+    assert.ok(!s.calls().some((c) => c.startsWith('pr merge')));
+  });
+
+  await t.test('cleanup removes merged worktree', () => {
+    const s = setup();
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feat');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_STATE: 'MERGED' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /removed feat/);
+    assert.ok(!fs.existsSync(s.wt));
+    assert.strictEqual(g(s.repo, 'branch', '--list', 'feat'), '');
+  });
+
+  await t.test('cleanup leaves open worktrees alone', () => {
+    const s = setup();
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /removed/);
+    assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('outside git exits 3', () => {
+    const r = runRmt(['land'], { cwd: path.dirname(tmpRepo()) });
+    assert.strictEqual(r.code, 3);
+  });
+});
