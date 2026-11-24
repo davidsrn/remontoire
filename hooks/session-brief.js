@@ -1,0 +1,50 @@
+function cut(s, n) { return s.length > n ? s.slice(0, n - 3) + '...' : s; }
+
+let raw = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => (raw += d));
+process.stdin.on('end', async () => {
+  try {
+    const fs = require('fs');
+    const path = require('path');
+    const { loadConfig } = require('../lib/config');
+    const { winPath, commonDir } = require('../lib/git');
+    const input = JSON.parse(raw);
+    if (input.agent_id) return;
+    const cwd = winPath(input.cwd || process.cwd());
+    const loaded = loadConfig(cwd);
+    if (!loaded.found) return;
+    const { config } = loaded;
+    const root = path.dirname(commonDir(cwd));
+    const out = ['Session brief (SessionStart hook, from the main checkout; still read what AGENTS.md "Every run" asks for the task you pick):'];
+    let lines;
+    try {
+      lines = fs.readFileSync(path.join(root, config.state.status), 'utf8').split(/\r?\n/);
+    } catch (e) {
+      return;
+    }
+    out.push('STATUS line 1: ' + lines[0]);
+    const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF')).slice(0, 4);
+    if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
+    try {
+      const st = require('../lib/coord').status(cwd).filter(Boolean);
+      if (st.length) out.push('Coord board (sessions and locks):', ...st.slice(0, 12).map((l) => '- ' + cut(l, 160)));
+    } catch (e) {}
+    try {
+      const bc = require('../lib/broadcast');
+      const l = bc.list(bc.dir(cwd));
+      const b = l[l.length - 1];
+      if (b && Date.now() < b.expires) out.push('Last broadcast: ' + b.cmd + ' ' + Math.round((Date.now() - b.id) / 60000) + ' min ago (sent before this session started; it is not addressed to you).');
+    } catch (e) {}
+    if (config.git.mode === 'pr' || config.git.mode === 'gitflow') {
+      try {
+        const land = require('../lib/land');
+        if (typeof land.mergedWorktrees === 'function') {
+          const m = await land.mergedWorktrees(root);
+          if (Array.isArray(m) && m.length) out.push('Merged PRs with worktrees: ' + m.join(', ') + '; run rmt land --cleanup');
+        }
+      } catch (e) {}
+    }
+    if (out.length > 1) process.stdout.write(out.join('\n') + '\n');
+  } catch (e) {}
+});
