@@ -64,6 +64,33 @@ test('rmt land', async (t) => {
     assert.ok(!fs.existsSync(s.wt));
   });
 
+  await t.test('local --run refuses when main checkout is not on base', () => {
+    const s = setup({ git: { mode: 'local' } });
+    g(s.repo, 'checkout', '-b', 'other');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stderr, /main checkout is on other, not main; check out main first/);
+    assert.ok(fs.existsSync(s.wt));
+    assert.ok(!g(s.repo, 'log', 'other', '--format=%s').includes('feat work'));
+  });
+
+  await t.test('gh timeout counts as not merged', () => {
+    const s = setup();
+    const slow = path.join(path.dirname(s.repo), 'slowgh.js');
+    fs.writeFileSync(slow, "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5000);console.log(JSON.stringify({state:'MERGED'}));\n");
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { RMT_GH: slow, RMT_GH_TIMEOUT_MS: '300' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /removed/);
+    assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('missing gh exits 1 with steps', () => {
+    const s = setup();
+    const r = runRmt(['land'], { cwd: s.wt, env: { RMT_GH: path.join(path.dirname(s.repo), 'no-such-gh') } });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stdout, /gh pr create --base main --fill/);
+  });
+
   await t.test('pr creates PR via gh', () => {
     const s = setup();
     const r = runRmt(['land'], { cwd: s.wt, env: s.env });
