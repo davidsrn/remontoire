@@ -5,8 +5,8 @@ const { loadConfig } = require('../lib/config');
 const { match } = require('../lib/glob');
 const { isAgy, readStdin, cwdOf, commandOf } = require('./_io');
 
-function lines(s) {
-  return s.split(/\r?\n/).filter(Boolean);
+function nulLines(s) {
+  return s.split('\0').filter(Boolean);
 }
 
 const allow = () => {
@@ -31,8 +31,8 @@ readStdin((raw) => {
     if (fs.existsSync(path.resolve(dir, mh))) return allow();
     const args = (hit[2] || '').replace(/"[^"]*"|'[^']*'/g, '');
     const all = /(?:^|\s)--all\b/.test(args) || /(?:^|\s)-[a-zA-Z]*a[a-zA-Z]*(?=\s|$)/.test(args);
-    let files = lines(git(dir, ['diff', '--cached', '--name-only']));
-    if (all) files = files.concat(lines(git(dir, ['diff', '--name-only'])));
+    let files = nulLines(git(dir, ['-c', 'core.quotepath=false', 'diff', '--cached', '--name-only', '-z']));
+    if (all) files = files.concat(nulLines(git(dir, ['-c', 'core.quotepath=false', 'diff', '--name-only', '-z'])));
     const release = cmd.includes('chore(release)');
     const bad = [...new Set(files)].filter((f) => {
       if (config.git.allowOnProtected.some((p) => match(p, f))) return false;

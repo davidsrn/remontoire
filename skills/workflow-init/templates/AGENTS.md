@@ -27,9 +27,9 @@ Whoever adds or moves a spec or plan updates this table.
 - Judgement belongs to the human: agents surface decisions and trade-offs and never rubber-stamp.
 
 ## Every run
-1. Read STATUS.md (line 1 + current handoff only; history goes in STATUS_ARCHIVE.md) and the Open section of
+1. Read STATUS.md (line 1 + current handoff only) and the Open section of
    QUESTIONS.md. In PLAN.md read only unchecked items (`grep -n "\- \[ \]" PLAN.md`) and the lines around the
-   one you pick. Never read DECISIONS.md, STATUS_ARCHIVE.md or NICE_TO_HAVE.md whole; grep them.
+   one you pick. Never read DECISIONS.md or NICE_TO_HAVE.md whole; grep them.
 2. If STATUS.md line 1 is `ALL_DONE` or `BLOCKED`, stop.
 3. List candidate tasks (small ones first) and wait for the user to pick. Do not start a task the user has not
    picked; work through PLAN.md unattended only when the user says so. When they do in an interactive session, run

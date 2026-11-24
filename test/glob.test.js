@@ -4,6 +4,7 @@ const { match } = require('../lib/glob');
 
 test('**/*.md matches root and nested markdown', () => {
   assert.ok(match('**/*.md', 'README.md'));
+  assert.ok(match('**/*.md', 'README.MD'));
   assert.ok(match('**/*.md', 'a/b.md'));
 });
 

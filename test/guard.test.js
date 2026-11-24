@@ -59,6 +59,13 @@ test('docs-only on main allows', () => {
   assert.strictEqual(run(dir, 'git commit -m x').stdout, '');
 });
 
+test('non-ASCII allowed path on main is not broken by quotepath', () => {
+  const { dir, g } = setup(LOCAL);
+  write(dir, 'docs/tést.md');
+  g('add', 'docs/tést.md');
+  assert.strictEqual(run(dir, 'git commit -m x').stdout, '');
+});
+
 test('code on main denies with configured reason', () => {
   const { dir, g } = setup(LOCAL);
   write(dir, 'app/Foo.kt');

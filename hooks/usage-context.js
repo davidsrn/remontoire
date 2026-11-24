@@ -5,6 +5,8 @@ function line(name, w) {
 }
 
 let raw = '';
+process.stdout.on('error', () => {});
+process.stderr.on('error', () => {});
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (raw += d));
 process.stdin.on('error', () => {});

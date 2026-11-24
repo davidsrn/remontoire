@@ -2,6 +2,8 @@ const MARK = '[autopilot-resume]';
 const MSG = MARK + ' The 5h usage window has reset. Continue the plan unattended: check git status and running workers, re-read STATUS.md and PLAN.md as in AGENTS.md "Every run", then pick up where the handoff left off.\n';
 
 let raw = '';
+process.stdout.on('error', () => {});
+process.stderr.on('error', () => {});
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => (raw += d));
 process.stdin.on('error', () => {});
