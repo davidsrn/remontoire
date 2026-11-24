@@ -1,0 +1,75 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+
+const USAGE = JSON.stringify({ five_hour: { utilization: 10 }, seven_day: { utilization: 20 } });
+
+function fakeGh(dir, code) {
+  const p = path.join(dir, 'fakegh.js');
+  fs.writeFileSync(p, 'process.exit(' + code + ');\n');
+  return p;
+}
+
+function configure(repo, mode) {
+  fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ version: 1, git: { mode } }));
+}
+
+function env(extra = {}) {
+  const home = tmpRoot();
+  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, COORD_DIR: '', ...extra };
+}
+
+test('all ok in a configured pr repo', () => {
+  const repo = tmpRepo();
+  configure(repo, 'pr');
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
+  assert.strictEqual(r.code, 0, r.stdout);
+  const lines = r.stdout.trim().split('\n');
+  assert.strictEqual(lines.length, 7);
+  for (const l of lines) assert.match(l, /^OK   /);
+  assert.match(lines[0], /^OK   node: /);
+  assert.match(lines[6], /^OK   plugin version: 0\.1\.0/);
+});
+
+test('missing config fails with run /workflow-init', () => {
+  const repo = tmpRepo();
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /FAIL config: .*run \/workflow-init/);
+});
+
+test('bad gh auth fails only in pr mode', () => {
+  const repo = tmpRepo();
+  configure(repo, 'pr');
+  const gh = fakeGh(path.dirname(repo), 1);
+  const bad = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: gh }) });
+  assert.strictEqual(bad.code, 1);
+  assert.match(bad.stdout, /FAIL gh: /);
+  configure(repo, 'local');
+  const ok = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: gh }) });
+  assert.strictEqual(ok.code, 0, ok.stdout);
+  assert.ok(!/gh:/.test(ok.stdout));
+});
+
+test('no usage fails with credentials path', () => {
+  const repo = tmpRepo();
+  configure(repo, 'local');
+  const e = env({ RMT_USAGE_JSON: '' });
+  const r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /FAIL usage: .*\.credentials\.json/);
+  assert.ok(r.stdout.includes(path.join(e.HOME, '.claude', '.credentials.json')));
+});
+
+test('outside git: git repo FAIL, exit 1, no throw', () => {
+  const dir = tmpRoot();
+  const r = runRmt(['doctor'], { cwd: dir, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /FAIL git repo: /);
+  assert.match(r.stdout, /FAIL coord dir: /);
+  assert.strictEqual(r.stderr, '');
+});

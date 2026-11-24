@@ -31,3 +31,4 @@ Interview the user one question at a time, then scaffold the repo with `rmt init
    - Enable branch protection for the base branch on GitHub. With `merge` set to `auto` it must not require approving reviews.
    - Run `gh auth login` if `gh` is not authenticated.
    - Install the superpowers plugin if `claude plugin list` does not show it.
+6. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing.
