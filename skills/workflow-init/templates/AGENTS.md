@@ -6,6 +6,26 @@ You are the orchestrator for this repo. The user picks the tasks; you plan, dele
 implementation to a cheaper/faster model when your tool supports it; keep the strongest model for planning,
 specs, reviews and debugging stuck problems.
 
+## Where things live
+| Area | Path | Purpose |
+|---|---|---|
+| Specs | `docs/specs/` | Design docs and rubrics (template: `docs/specs/_TEMPLATE.md`) |
+| Plan | `PLAN.md` | Task checklist and effort tags |
+| State | `STATUS.md`, `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
+| Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema |
+| Config | `.remontoire.json` | Git mode, effort routing, thresholds |
+
+Whoever adds or moves a spec or plan updates this table.
+
+## Design before code
+- Start non-trivial work with interrogation: ask clarifying questions and challenge assumptions with no code.
+  When you agree with me, you are not being helpful. Where `superpowers` is installed, use
+  `superpowers:brainstorming` and `superpowers:writing-plans` instead of duplicating them.
+- Record the agreed design and grading rubric in `docs/specs/` using `docs/specs/_TEMPLATE.md` before coding.
+- Before implementation, run `reviewer` in design-check mode in a fresh context: it explains the system back,
+  lists edge cases and gaps, and outputs `READY` or `NOT READY`.
+- Judgement belongs to the human: agents surface decisions and trade-offs and never rubber-stamp.
+
 ## Every run
 1. Read STATUS.md (line 1 + current handoff only; history goes in STATUS_ARCHIVE.md) and the Open section of
    QUESTIONS.md. In PLAN.md read only unchecked items (`grep -n "\- \[ \]" PLAN.md`) and the lines around the
@@ -18,7 +38,8 @@ specs, reviews and debugging stuck problems.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
    cannot spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
-   code changes is: `{{testCommand}}`.
+   code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
+   lint output; warnings count as FAIL.
 5. Tick the box in PLAN.md, append a dated one-sentence line to STATUS.md, commit, then land the branch: run `rmt land` and follow it.
 6. When the picked tasks are done, report and wait. Before ending a session or switching topics, write a handoff of at most 5 lines
    at the top of STATUS.md (below line 1) and end.

@@ -249,3 +249,29 @@ test('reReviewer true: existing re-reviewer.md is a conflict', () => {
   assert.ok(p.conflicts.includes('.claude/agents/re-reviewer.md'));
   assert.ok(!p.create.includes('.claude/agents/re-reviewer.md'));
 });
+
+test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rules', () => {
+  const { repo, file } = setup();
+  assert.ok(plan(repo, ANSWERS).create.includes('docs/specs/_TEMPLATE.md'));
+  apply(repo, file);
+  const specTpl = fs.readFileSync(path.join(repo, 'docs', 'specs', '_TEMPLATE.md'), 'utf8');
+  for (const h of ['## Intent', '## Design', '## Rubric', '## Edge cases', '## Open questions']) {
+    assert.ok(specTpl.includes(h), h);
+  }
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('Where things live'));
+  assert.match(agents, /0 warnings/i);
+  assert.ok(agents.includes('When you agree with me, you are not being helpful.'));
+  assert.ok(agents.includes('READY') && agents.includes('NOT READY'));
+  const ctx = fs.readFileSync(path.join(repo, 'docs', 'AGENT_CONTEXT.md'), 'utf8');
+  assert.ok(ctx.includes('Where things live'));
+  assert.match(ctx, /0 warnings/i);
+  for (const rev of [
+    path.join(repo, '.claude', 'agents', 'reviewer.md'),
+    path.join(repo, '.agents', 'agents', 'reviewer.md'),
+  ]) {
+    const txt = fs.readFileSync(rev, 'utf8');
+    assert.match(txt, /Design check/i);
+    assert.ok(txt.includes('READY') && txt.includes('NOT READY'));
+  }
+});
