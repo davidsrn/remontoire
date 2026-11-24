@@ -10,7 +10,7 @@ readStdin(async (raw) => {
   try {
     const fs = require('fs');
     const path = require('path');
-    const { loadConfig, forcedEffort, resolveModel } = require('../lib/config');
+    const { loadConfig, forcedEffort, tierModels, resolveModel } = require('../lib/config');
     const { winPath, commonDir } = require('../lib/git');
     const input = JSON.parse(raw);
     if (input.agent_id) return noop();
@@ -28,7 +28,7 @@ readStdin(async (raw) => {
     }
     out.push('STATUS line 1: ' + lines[0]);
     const hostKey = isAgy ? 'antigravity' : 'claude';
-    const m = isAgy ? config.models.antigravity : config.models;
+    const m = tierModels(config, hostKey);
     out.push('Models: low=' + m.low + ', medium=' + m.medium + ', high=' + m.high);
     const forced = forcedEffort(config);
     if (forced) out.push('OVERRIDE active: forceEffort=' + forced + ' (all delegated tasks use ' + resolveModel(config, null, hostKey) + ')');

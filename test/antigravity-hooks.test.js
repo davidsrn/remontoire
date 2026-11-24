@@ -83,10 +83,13 @@ test('session-brief --antigravity injects systemMessage or returns {}', () => {
   assert.deepStrictEqual(JSON.parse(empty.stdout), {});
 
   fs.writeFileSync(path.join(repo, 'STATUS.md'), 'IN_PROGRESS\nHANDOFF 2026-11-24: hi\n');
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, host: 'both', git: { mode: 'local' }, models: { forceEffort: 'low' } }));
   const brief = runAgyHook('session-brief', { hookEventName: 'SessionStart', conversationId: 'c1', workspacePaths: [repo] }, { COORD_DIR: '', BROADCAST_DIR: '' });
   assert.strictEqual(brief.code, 0);
-  const parsed = JSON.parse(brief.stdout);
-  assert.match(parsed.injectSteps[0].systemMessage.systemMessage, /STATUS line 1: IN_PROGRESS/);
+  const msg = JSON.parse(brief.stdout).injectSteps[0].systemMessage.systemMessage;
+  assert.match(msg, /STATUS line 1: IN_PROGRESS/);
+  assert.match(msg, /Models: low=flash, medium=inherit, high=pro/);
+  assert.match(msg, /OVERRIDE active: forceEffort=low \(all delegated tasks use flash\)/);
 });
 
 test('broadcast-inbox --antigravity delivers on PreInvocation and synchronously on Stop without looping', () => {
