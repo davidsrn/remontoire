@@ -1,0 +1,157 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { tmpRepo, runRmt } = require('./helpers');
+const { render, plan } = require('../lib/init');
+
+const TEMPLATES = path.join(__dirname, '..', 'skills', 'workflow-init', 'templates');
+
+const ANSWERS = {
+  project: 'Demo project',
+  testCommand: 'npm test',
+  mode: 'pr',
+  base: 'main',
+  merge: 'human',
+  coordination: true,
+  plannerModel: 'opus',
+  workerModel: 'sonnet',
+  ci: true,
+  docsOnProtected: false,
+};
+
+function walk(dir, rel = '') {
+  const out = [];
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? rel + '/' + e.name : e.name;
+    if (e.isDirectory()) out.push(...walk(dir, r));
+    else out.push(r);
+  }
+  return out;
+}
+
+function setup(answers = {}) {
+  const repo = tmpRepo();
+  const file = path.join(path.dirname(repo), 'answers.json');
+  fs.writeFileSync(file, JSON.stringify({ ...ANSWERS, ...answers }));
+  return { repo, file };
+}
+
+function apply(repo, file) {
+  return runRmt(['init', file, '--apply'], { cwd: repo });
+}
+
+const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+
+test('render substitutes and drops false if-blocks', () => {
+  const t = 'a {{project}} b\n{{#if coordination}}coord\n{{/if}}{{#if ci}}ci{{/if}}end';
+  assert.strictEqual(render(t, { project: 'X', coordination: false, ci: true }), 'a X b\nciend');
+  assert.strictEqual(render('{{#if a}}1{{/if}}', { a: true }), '1');
+});
+
+test('plan on empty repo creates every template file', () => {
+  const { repo } = setup();
+  const p = plan(repo, ANSWERS);
+  assert.deepStrictEqual(p.create.slice().sort(), walk(TEMPLATES).sort());
+  assert.deepStrictEqual(p.conflicts, []);
+  assert.ok(p.settingsMerge.permissions.allow.includes('Bash(rmt:*)'));
+});
+
+test('plan omits ci.yml when ci is false', () => {
+  const { repo } = setup();
+  assert.ok(!plan(repo, { ...ANSWERS, ci: false }).create.includes('.github/workflows/ci.yml'));
+});
+
+test('without --apply prints the plan and writes nothing', () => {
+  const { repo, file } = setup();
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.strictEqual(r.code, 0);
+  assert.ok(r.stdout.includes('AGENTS.md'));
+  assert.ok(!fs.existsSync(path.join(repo, 'AGENTS.md')));
+});
+
+test('apply writes files and config', () => {
+  const { repo, file } = setup();
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0);
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('Demo project'));
+  assert.ok(agents.includes('rmt land'));
+  assert.ok(agents.includes('Coordination'));
+  assert.ok(!agents.includes('{{'));
+  assert.ok(fs.readFileSync(path.join(repo, 'CLAUDE.md'), 'utf8').startsWith('@AGENTS.md'));
+  assert.ok(fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf8').includes('npm test'));
+  assert.ok(fs.readFileSync(path.join(repo, '.claude', 'agents', 'implementer.md'), 'utf8').includes('model: sonnet'));
+  assert.ok(fs.readFileSync(path.join(repo, '.claude', 'agents', 'reviewer.md'), 'utf8').includes('model: opus'));
+  const cfg = readJson(path.join(repo, '.claude', 'remontoire.json'));
+  assert.strictEqual(cfg.git.mode, 'pr');
+  assert.strictEqual(cfg.git.merge, 'human');
+  assert.strictEqual(cfg.git.base, 'main');
+  assert.deepStrictEqual(cfg.git.allowOnProtected, []);
+});
+
+test('coordination false drops the Coordination section', () => {
+  const { repo, file } = setup({ coordination: false });
+  apply(repo, file);
+  assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('rmt coord'));
+});
+
+test('local mode writes docs allow list', () => {
+  const { repo, file } = setup({ mode: 'local' });
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.claude', 'remontoire.json'));
+  assert.strictEqual(cfg.git.mode, 'local');
+  assert.deepStrictEqual(cfg.git.allowOnProtected, ['**/*.md', 'docs/**', '.claude/**', '.gitignore']);
+});
+
+test('docsOnProtected writes docs allow list in pr mode', () => {
+  const { repo, file } = setup({ docsOnProtected: true });
+  apply(repo, file);
+  assert.strictEqual(readJson(path.join(repo, '.claude', 'remontoire.json')).git.allowOnProtected.length, 4);
+});
+
+test('existing AGENTS.md is a conflict and is untouched', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'mine\n');
+  const p = plan(repo, ANSWERS);
+  assert.deepStrictEqual(p.conflicts, ['AGENTS.md']);
+  assert.ok(!p.create.includes('AGENTS.md'));
+  apply(repo, file);
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+  assert.ok(fs.existsSync(path.join(repo, 'STATUS.md')));
+});
+
+test('settings merge keeps existing allow entries and adds Bash(rmt:*) once', () => {
+  const { repo, file } = setup();
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(
+    path.join(repo, '.claude', 'settings.json'),
+    JSON.stringify({ model: 'x', permissions: { allow: ['Bash(ls:*)'], deny: ['Bash(rm:*)'] } })
+  );
+  apply(repo, file);
+  apply(repo, file);
+  const s = readJson(path.join(repo, '.claude', 'settings.json'));
+  assert.deepStrictEqual(s.permissions.allow, ['Bash(ls:*)', 'Bash(rmt:*)']);
+  assert.deepStrictEqual(s.permissions.deny, ['Bash(rm:*)']);
+  assert.strictEqual(s.model, 'x');
+});
+
+test('gitignore lines appended once', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules/');
+  apply(repo, file);
+  apply(repo, file);
+  const lines = fs.readFileSync(path.join(repo, '.gitignore'), 'utf8').split('\n');
+  assert.strictEqual(lines.filter((l) => l === 'worktrees/').length, 1);
+  assert.strictEqual(lines.filter((l) => l === '.coord/').length, 1);
+  assert.ok(lines.includes('node_modules/'));
+});
+
+test('no template contains adb, gradle, kinematics, movement or emulator', () => {
+  const files = walk(TEMPLATES);
+  assert.ok(files.length > 0);
+  for (const f of files) {
+    const txt = fs.readFileSync(path.join(TEMPLATES, f), 'utf8');
+    assert.ok(!/adb|gradle|kinematics|movement|emulator/i.test(txt), f);
+  }
+});
