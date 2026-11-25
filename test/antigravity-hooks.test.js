@@ -148,3 +148,34 @@ test('effort-override --antigravity rewrites Model when forceEffort is set and a
   assert.strictEqual(bad.code, 0);
   assert.deepStrictEqual(JSON.parse(bad.stdout), { decision: 'allow' });
 });
+
+test('session-goal --antigravity injects the goal line or returns {}', () => {
+  const dir = tmpRoot();
+  const env = { AUTOPILOT_DIR: dir, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', CLAUDE_CODE_USE_FOUNDRY: '' };
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{}');
+  const input = (ev) => ({ hookEventName: ev, conversationId: 'c1', workspacePaths: [repo] });
+
+  const none = runAgyHook('session-goal', input('PreInvocation'), env);
+  assert.strictEqual(none.code, 0);
+  assert.deepStrictEqual(JSON.parse(none.stdout), {});
+
+  const start = runAgyHook('session-goal', input('SessionStart'), env);
+  assert.match(JSON.parse(start.stdout).injectSteps[0].systemMessage.systemMessage, /^No session goal set\./);
+
+  fs.writeFileSync(path.join(dir, 'c1.goal.json'), JSON.stringify({ text: 'fix login', task: 'Task 3', setAt: 1 }));
+  const pre = runAgyHook('session-goal', input('PreInvocation'), env);
+  assert.match(JSON.parse(pre.stdout).injectSteps[0].systemMessage.systemMessage, /^Session goal: fix login \(task: Task 3\)\./);
+
+  const bad = runAgyHook('session-goal', 'not-json', env);
+  assert.deepStrictEqual(JSON.parse(bad.stdout), {});
+});
+
+test('root hooks.json registers session-goal on SessionStart and PreInvocation', () => {
+  const block = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8')).remontoire;
+  for (const ev of ['SessionStart', 'PreInvocation']) {
+    const h = block[ev].find((x) => x.command === 'node hooks/session-goal.js --antigravity');
+    assert.ok(h, ev);
+    assert.strictEqual(h.timeout, 10);
+  }
+});

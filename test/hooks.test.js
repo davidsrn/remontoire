@@ -6,7 +6,7 @@ const { spawn, execFileSync } = require('child_process');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..');
-const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief'];
+const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief', 'session-goal'];
 
 function hook(name, input, env = {}) {
   return new Promise((resolve) => {
@@ -354,5 +354,47 @@ test('session-brief', async (t) => {
     const out = (await brief(r5)).out;
     assert.match(out, /Models: low=haiku, medium=sonnet, high=opus/);
     assert.match(out, /OVERRIDE active: forceEffort=low/);
+  });
+});
+
+test('session-goal', async (t) => {
+  const dir = tmpRoot();
+  const env = { AUTOPILOT_DIR: dir, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', CLAUDE_CODE_USE_FOUNDRY: '' };
+  const repo = repoWithConfig();
+  const put = (sid, g) => fs.writeFileSync(path.join(dir, sid + '.goal.json'), typeof g === 'string' ? g : JSON.stringify(g));
+  const run = (ev, sid, cwd = repo, x = {}) => hook('session-goal', { hook_event_name: ev, session_id: sid, cwd, ...x }, env);
+
+  await t.test('session-goal: set goal on UserPromptSubmit', async () => {
+    put('g1', { text: 'fix login', task: 'Task 3', check: 'npm test', setAt: 1, doneAt: null });
+    const r = await run('UserPromptSubmit', 'g1');
+    assert.strictEqual(r.out.trim(), 'Session goal: fix login (task: Task 3) (check: npm test). Stay on it; for unrelated requests, suggest a new session.');
+  });
+  await t.test('session-goal: text only', async () => {
+    put('g1b', { text: 'fix login', setAt: 1 });
+    assert.strictEqual((await run('UserPromptSubmit', 'g1b')).out.trim(), 'Session goal: fix login. Stay on it; for unrelated requests, suggest a new session.');
+  });
+  await t.test('session-goal: done goal', async () => {
+    put('g2', { text: 'fix login', setAt: 1, doneAt: 2 });
+    assert.strictEqual((await run('UserPromptSubmit', 'g2')).out.trim(), 'Session goal done: fix login. Wrap up: commit, STATUS line and handoff, suggest the next session, and end.');
+  });
+  await t.test('session-goal: no goal on UserPromptSubmit silent', async () => {
+    assert.strictEqual((await run('UserPromptSubmit', 'none')).out, '');
+  });
+  await t.test('session-goal: no goal on SessionStart', async () => {
+    assert.match((await run('SessionStart', 'none')).out, /^No session goal set\. Set one with rmt goal set "<text>" \[--task \.\.\.\] \[--check \.\.\.\] once the task is picked\./);
+  });
+  await t.test('session-goal: goal on SessionStart', async () => {
+    assert.match((await run('SessionStart', 'g1')).out, /^Session goal: fix login/);
+  });
+  await t.test('session-goal: subagent silent', async () => {
+    assert.strictEqual((await run('UserPromptSubmit', 'g1', repo, { agent_id: 'w' })).out, '');
+  });
+  await t.test('session-goal: without config silent', async () => {
+    assert.strictEqual((await run('UserPromptSubmit', 'g1', tmpRepo())).out, '');
+  });
+  await t.test('session-goal: corrupt goal file treated as none', async () => {
+    put('bad', '{nope');
+    assert.strictEqual((await run('UserPromptSubmit', 'bad')).out, '');
+    assert.match((await run('SessionStart', 'bad')).out, /No session goal set/);
   });
 });

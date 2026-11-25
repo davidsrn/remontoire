@@ -32,12 +32,22 @@
         "type": "command",
         "command": "node hooks/session-brief.js --antigravity",
         "timeout": 15
+      },
+      {
+        "type": "command",
+        "command": "node hooks/session-goal.js --antigravity",
+        "timeout": 10
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
         "command": "node hooks/broadcast-inbox.js --antigravity",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "node hooks/session-goal.js --antigravity",
         "timeout": 10
       }
     ],
