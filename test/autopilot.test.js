@@ -85,6 +85,21 @@ test('gate stops on a spent session budget', () => {
   assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir, RMT_SESSION_ID: 'g-2' }, repo), '0');
 });
 
+test('gate stops on a done goal, open or corrupt goal proceeds', () => {
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  const u = use(10, 10);
+  const goal = (sid, doneAt) => fs.writeFileSync(path.join(dir, sid + '.goal.json'), JSON.stringify({ text: 'x', task: null, check: null, setAt: 't', doneAt }));
+  goal('d-1', '2030-01-01T00:00:00Z');
+  goal('d-2', null);
+  fs.writeFileSync(path.join(dir, 'd-3.goal.json'), '{not json');
+  assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir, RMT_SESSION_ID: 'd-1' }), 'stop');
+  assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir, RMT_SESSION_ID: 'd-2' }), '0');
+  assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir, RMT_SESSION_ID: 'd-3' }), '0');
+  // No session id: the goal is not checked.
+  assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir }), '0');
+});
+
 test('on, status and off use the session flag', () => {
   const dir = path.join(tmpRepo(), 'flags');
   const env = { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-1', RMT_USAGE_JSON: use(10, 10) };

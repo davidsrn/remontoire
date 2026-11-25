@@ -257,6 +257,17 @@ test('usage-context', async (t) => {
     }, env(use(20, 10)));
     assert.strictEqual(wf.out, '');
   });
+
+  await t.test('goal: autopilot-resume skips the wake when the goal is done', async () => {
+    fs.writeFileSync(path.join(dir, 'gd1'), '');
+    fs.writeFileSync(path.join(dir, 'gd1.goal.json'), JSON.stringify({ text: 'x', task: null, check: null, setAt: 't', doneAt: '2030-01-01T00:00:00Z' }));
+    const soon = new Date(Date.now() + 2000).toISOString();
+    const u = JSON.stringify({ five_hour: { utilization: 85, resets_at: soon }, seven_day: { utilization: 10, resets_at: soon } });
+    // Without the goal check this would sleep ~32 s and hit the timeout.
+    const r = await hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'gd1', cwd: repo }, { ...env(u), AUTOPILOT_PAD_SECONDS: '30' }, 20000);
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /autopilot-resume/);
+  });
 });
 
 test('session budget', async (t) => {
