@@ -34,8 +34,8 @@ test('autopilot gate: legacy AUTOPILOT_USAGE_JSON', () => {
   assert.strictEqual(gate('', { AUTOPILOT_USAGE_JSON: use(85, 95) }), 'stop');
 });
 
-test('autopilot gate: unreadable usage proceeds', () => {
-  assert.strictEqual(gate('not json'), '0');
+test('autopilot gate: unreadable usage stops', () => {
+  assert.strictEqual(gate('not json', { RMT_NO_KEYCHAIN: '1', HOME: tmpRepo(), USERPROFILE: tmpRepo() }), 'stop');
 });
 
 test('config pause5h 70 pauses at 72%', () => {
@@ -55,7 +55,7 @@ test('env overrides config', () => {
 
 test('on, status and off use the session flag', () => {
   const dir = path.join(tmpRepo(), 'flags');
-  const env = { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-1' };
+  const env = { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-1', RMT_USAGE_JSON: use(10, 10) };
   assert.match(runRmt(['autopilot', 'on'], { env }).stdout, /^autopilot on \(pause at 5h >= 80%, no resume at 7d >= 90%\)/);
   assert.ok(fs.existsSync(path.join(dir, 's-1')));
   assert.match(runRmt(['autopilot', 'status'], { env }).stdout, /^autopilot on/);
@@ -71,10 +71,19 @@ test('on without session id fails', () => {
 
 test('on accepts ANTIGRAVITY_CONVERSATION_ID and RMT_SESSION_ID', () => {
   const dir = path.join(tmpRepo(), 'flags');
-  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: 'ag-1' } });
+  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: 'ag-1', RMT_USAGE_JSON: use(10, 10) } });
   assert.strictEqual(r.code, 0);
   assert.ok(fs.existsSync(path.join(dir, 'ag-1')));
   const r2 = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', RMT_SESSION_ID: 'rmt-1' } });
   assert.strictEqual(r2.code, 0);
   assert.ok(fs.existsSync(path.join(dir, 'rmt-1')));
+});
+
+test('on refuses when usage is unavailable', () => {
+  const dir = path.join(tmpRepo(), 'flags');
+  const home = tmpRepo();
+  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-2', RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home } });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /usage unavailable/);
+  assert.ok(!fs.existsSync(path.join(dir, 's-2')));
 });

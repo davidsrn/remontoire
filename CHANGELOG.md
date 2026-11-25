@@ -2,6 +2,11 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## [Unreleased]
+
+### Changed
+- Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added

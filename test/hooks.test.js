@@ -190,6 +190,18 @@ test('usage-context', async (t) => {
     assert.match(ctx.additionalContext, /^Session usage 5h: 95%/);
     assert.doesNotMatch(ctx.additionalContext, /Rules|Autopilot|handoff|launch nothing/);
   });
+  await t.test('usage-context: autopilot without usage denies and asks to stop', async () => {
+    const home = tmpRoot();
+    const r = await hook('usage-context', { hook_event_name: 'PreToolUse', session_id: 'u2', cwd: repo, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, { AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
+    const o = JSON.parse(r.out).hookSpecificOutput;
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /usage unavailable.*rmt autopilot off/);
+  });
+  await t.test('usage-context: no usage and no autopilot stays silent', async () => {
+    const home = tmpRoot();
+    const r = await hook('usage-context', { hook_event_name: 'PreToolUse', session_id: 'u1', cwd: repo, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, { AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
+    assert.strictEqual(r.out, '');
+  });
   await t.test('usage-context: forceEffort denies mismatched Agent model even without usage', async () => {
     const rLow = tmpRepo();
     fs.writeFileSync(path.join(rLow, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));

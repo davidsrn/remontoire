@@ -95,6 +95,8 @@ Resources: `task-<M>` never expires; `phone`, `watch`, `emu-<port>` expire after
 
 While on, the Claude Code Stop hook pauses at 5h usage >= `autopilot.pause5h` and wakes the session after the 5h reset, unless 7d usage is >= `autopilot.stop7d`.
 
+Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, Bedrock or Vertex, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds.
+
 ### rmt broadcast
 
 Messages to every session in the repo. Also available via `/broadcast`; `/welcome` runs `welcome`.
@@ -129,7 +131,7 @@ Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are re
 - `session-brief` (both hosts, `SessionStart`): prints STATUS line 1, configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
 - `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous): delivers `rmt broadcast` messages.
 - `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
-- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on).
+- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage unreadable it denies every launch.
 - `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work pending before the prompt cache expires (`keepalive.seconds`).
 - `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset.
 

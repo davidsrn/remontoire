@@ -40,7 +40,16 @@ process.stdin.on('end', async () => {
         }
       }
     }
-    const u = await ap.usage();
+    let u;
+    try {
+      u = await ap.usage();
+    } catch (e) {
+      if (!found || !ap.isOn(input.session_id)) return;
+      const stop = 'Session usage unavailable (API billing or no Claude OAuth credentials), so autopilot cannot pace itself. Stop: launch nothing new, let running workers finish, commit, write the STATUS handoff, run `rmt autopilot off`, and end.';
+      if (ev === 'UserPromptSubmit') process.stdout.write(stop + '\n');
+      else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: stop } }));
+      return;
+    }
     const pct = ap.pct(u.five_hour);
     let msg = 'Session usage ' + line('5h', u.five_hour) + '.';
     let limit = Infinity;
