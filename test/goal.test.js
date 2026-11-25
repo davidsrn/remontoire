@@ -74,12 +74,46 @@ test('check timeout returns promptly', () => {
   assert.match(r.stdout, /check timed out after 1s/);
 });
 
-test('runCheck kills a hung check within the timeout', () => {
+test('runCheck kills a hung check within the timeout', async () => {
   const { runCheck } = require('../lib/goal');
   const start = Date.now();
-  const r = runCheck('node -e "setInterval(()=>{},1000)"', os.tmpdir(), 1000);
+  const r = await runCheck('node -e "setInterval(()=>{},1000)"', os.tmpdir(), 1000);
   assert.ok(Date.now() - start < 5000, 'took ' + (Date.now() - start));
   assert.deepStrictEqual(r, { ok: false, tail: 'check timed out after 1s' });
+});
+
+test('runCheck kills the whole process tree on timeout', async () => {
+  const { runCheck } = require('../lib/goal');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmt-pid-'));
+  const pidFile = path.join(dir, 'pid').split(path.sep).join('/');
+  let pid = null;
+  try {
+    const r = await runCheck(`node -e "require('fs').writeFileSync('${pidFile}', String(process.pid)); setInterval(()=>{},1000)"`, dir, 2000);
+    assert.deepStrictEqual(r, { ok: false, tail: 'check timed out after 2s' });
+    pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    assert.ok(pid > 0);
+    let alive = true;
+    for (let i = 0; i < 20 && alive; i++) {
+      try {
+        process.kill(pid, 0);
+        await new Promise((res) => setTimeout(res, 100));
+      } catch (e) {
+        alive = false;
+      }
+    }
+    assert.strictEqual(alive, false, 'check process ' + pid + ' still alive');
+  } finally {
+    if (!pid) {
+      try {
+        pid = Number(fs.readFileSync(pidFile, 'utf8'));
+      } catch (e) {}
+    }
+    if (pid) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (e) {}
+    }
+  }
 });
 
 test('check runs in topLevel', () => {
@@ -89,6 +123,15 @@ test('check runs in topLevel', () => {
   t.goal(['set', 'x', '--check', `node -e "require('fs').writeFileSync('ran','')"`], { cwd: sub });
   assert.strictEqual(t.goal(['done'], { cwd: sub }).code, 0);
   assert.ok(fs.existsSync(path.join(t.repo, 'ran')));
+});
+
+test('check runs in cwd outside a git repo', () => {
+  const t = setup();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmt-norepo-'));
+  t.goal(['set', 'x', '--check', `node -e "require('fs').writeFileSync('ran','')"`], { cwd: dir });
+  const r = t.goal(['done'], { cwd: dir });
+  assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+  assert.ok(fs.existsSync(path.join(dir, 'ran')));
 });
 
 test('wrapUp prompt line round-trips through bash', (ctx) => {
