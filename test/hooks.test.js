@@ -500,6 +500,14 @@ test('session-goal', async (t) => {
   await t.test('session-goal: goal on SessionStart', async () => {
     assert.match((await run('SessionStart', 'g1')).out, /^Session goal: fix login/);
   });
+  await t.test('session-goal: whitespace collapsed and fields cut to 200 chars', async () => {
+    put('g3', { text: 'line one\n\n  line two\tend', task: 'T'.repeat(300), check: 'npm\ntest', setAt: 1, doneAt: null });
+    const out = (await run('UserPromptSubmit', 'g3')).out.trim();
+    assert.strictEqual(out.split('\n').length, 1, out);
+    assert.ok(out.startsWith('Session goal: line one line two end (task: ' + 'T'.repeat(197) + '...) (check: npm test).'), out);
+    put('g4', { text: 'a\nb', setAt: 1, doneAt: 2 });
+    assert.match((await run('UserPromptSubmit', 'g4')).out.trim(), /^Session goal done: a b\. Wrap up/);
+  });
   await t.test('session-goal: subagent silent', async () => {
     assert.strictEqual((await run('UserPromptSubmit', 'g1', repo, { agent_id: 'w' })).out, '');
   });
