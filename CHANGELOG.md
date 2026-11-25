@@ -2,6 +2,12 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+- `/workflow-init` offers to initialise a git repository (optionally with a remote) when run outside one, and ends with a commit of the files it wrote (on `chore/remontoire-init` plus `rmt land` in `pr` and `gitflow` modes).
+- `/workflow-init` reads a `dev` branch as a gitflow signal like `develop`; without a remote it stays `local` and protects `main` too. `rmt init` accepts an explicit `protected` list.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added

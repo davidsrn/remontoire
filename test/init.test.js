@@ -124,6 +124,12 @@ test('no antigravity model answers leaves models.antigravity unset', () => {
   assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('Antigravity tiers'));
 });
 
+test('explicit protected answer overrides the computed list', () => {
+  const { repo, file } = setup({ mode: 'local', base: 'dev', protected: ['dev', 'main'] });
+  apply(repo, file);
+  assert.deepStrictEqual(readJson(path.join(repo, '.remontoire.json')).git.protected, ['dev', 'main']);
+});
+
 test('gitflow protects base and main', () => {
   const { repo, file } = setup({ mode: 'gitflow', base: 'develop' });
   apply(repo, file);
