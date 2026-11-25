@@ -1,6 +1,7 @@
 ---
 name: workflow-init
 description: Scaffold the remontoire agent workflow (AGENTS.md, STATUS/PLAN files, worker agents, config, optional CI) into the current repo. Use when the user asks to set up or initialise the workflow in a repository.
+argument-hint: "[auto]"
 ---
 
 # workflow-init
@@ -11,9 +12,22 @@ Discover what the repo already answers, ask only the rest, then scaffold the rep
 
 Use the host's structured question tool when it has one (`AskUserQuestion` in Claude Code): up to 4 questions per call, the default or discovered value first and marked `(Recommended)`, each option with a one-line description. Free text is always available through "Other". If the host has no such tool, ask in plain text, batching the same groups and stating the default for each. Never make the user type a value that can be offered as an option.
 
+## Auto mode
+
+Auto mode runs when the arguments contain `auto` (for example `/workflow-init auto`), or when the user asks for no questions or the recommended defaults (the only trigger on hosts without `argument-hint`, such as Antigravity). Do not ask anything: run discovery, take each question's recommended or discovered value, and print one summary at the end. Without `auto`, ignore this section.
+
+- Answers: every question with a default or recommendation takes it. `statusLine` follows its rule: `set` or `wrap` only when `rmtOnPath` is true, otherwise `skip` and a manual step. `project` uses the discovered value; only when nothing is discovered, the repository folder name.
+- Fallbacks where there is no recommendation: `agyHigh` is the current session model when `agy models` lists it, else `inherit`; `agyLow` is `inherit`; `workerModel` and `lowModel` are the `plannerModel` value when no model list is in context.
+- Not a git repository: `git init -b main`, no remote, so `mode` is `local`. Missing base branch on a repository with commits: `git branch <base>`.
+- Conflicts (including `.claude/settings.json`): never edit or overwrite an existing file. Leave each one untouched and list it with `git diff --no-index <file> <rendered>` or the `rmt init` conflict list.
+- Commit: always, staging only what init wrote. A repository created in this run commits only init's files. `pr` and `gitflow` with existing commits commit on `chore/remontoire-init`, never on the protected base, because the guard hook blocks it.
+- Never push, add a remote or run `rmt land`; put them in the manual steps.
+- Finish with `rmt doctor`; report any `FAIL` line in the summary instead of fixing it interactively.
+- Summary: every value chosen with its source (`discovered`, `recommended` or `fallback`), files created, conflicts left untouched, the commit SHA, the manual steps and the `rmt doctor` output.
+
 ## Not a git repository
 
-If `git rev-parse --is-inside-work-tree` fails, ask before anything else: initialise a local repository (`git init -b main`, recommended), initialise one and add a remote (ask for the URL, then `git remote add origin <url>`), or stop. The repository has no commits until the final commit step, so discovery treats it as new: base is `main`, and mode is `local` without a remote or `pr` with one.
+If `git rev-parse --is-inside-work-tree` fails, ask before anything else: initialise a local repository (`git init -b main`, recommended), initialise one and add a remote (ask for the URL, then `git remote add origin <url>`), or stop. In auto mode do not ask: run `git init -b main` with no remote. The repository has no commits until the final commit step, so discovery treats it as new: base is `main`, and mode is `local` without a remote or `pr` with one.
 
 ## Discovery (before asking anything)
 
@@ -50,11 +64,11 @@ Read the repo and fill in what it answers; note the source of each value.
 ## Flow
 
 1. Run discovery.
-2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in two calls of at most 4 questions: one question per value with the discovered value as the recommended option. If `project` was not discovered, ask it as plain text first. Skip a question only when it has a single sensible answer, and list it in the summary instead.
-3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended.
-4. Ask the budget questions (`sessionUsd`, `sessionPct` and, when `sessionUsd` > 0 and the host is `claude` or `both`, `statusLine`) in one call, recommended values first. Offer `set` and `wrap` for `statusLine` only when `rmtOnPath` is true; otherwise write `"statusLine":"skip"` and list the status line in the manual steps.
-5. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list.
-6. If the repository has commits and `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
+2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in two calls of at most 4 questions: one question per value with the discovered value as the recommended option. If `project` was not discovered, ask it as plain text first. Skip a question only when it has a single sensible answer, and list it in the summary instead. In auto mode skip this step and use the discovered values.
+3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended. In auto mode skip this step and use the defaults.
+4. Ask the budget questions (`sessionUsd`, `sessionPct` and, when `sessionUsd` > 0 and the host is `claude` or `both`, `statusLine`) in one call, recommended values first. Offer `set` and `wrap` for `statusLine` only when `rmtOnPath` is true; otherwise write `"statusLine":"skip"` and list the status line in the manual steps. In auto mode skip this step and use the recommended values.
+5. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list. In auto mode skip this step: use the recommended models and the Auto mode fallbacks.
+6. If the repository has commits and `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps. In auto mode create it without asking.
 
 ## Steps
 
@@ -62,16 +76,17 @@ Read the repo and fill in what it answers; note the source of each value.
    `{"project":"...","host":"both","testCommand":"...","mode":"pr","base":"main","merge":"human","coordination":false,"plannerModel":"opus","workerModel":"sonnet","lowModel":"haiku","agyHigh":"<id>","agyMedium":"inherit","agyLow":"<id>","reReviewer":false,"ci":true,"docsOnProtected":false,"sessionUsd":5,"sessionPct":0,"statusLine":"set","statusLineExisting":""}`
    Omit `statusLine` and `statusLineExisting` for host `antigravity`. Omit the model keys for a host that is not selected. Add `"protected":[...]` only when discovery set it; otherwise `rmt init` derives it from `mode` and `base`.
 2. Run `rmt init <file>` from the repo root. Show the user the create list, the conflicts and any settings merge.
-3. For each conflict, show a diff between the existing file and what the template would render, and ask the user per file what to do. Conflicting files are never touched by `rmt init`; apply any agreed edits by hand.
+3. For each conflict, show a diff between the existing file and what the template would render, and ask the user per file what to do. Conflicting files are never touched by `rmt init`; apply any agreed edits by hand. In auto mode skip the questions and the edits: leave each conflict untouched and list it in the summary.
 4. Run `rmt init <file> --apply`.
 5. Commit the scaffold. Ask first (commit recommended, or leave uncommitted). Stage only what init wrote: the create list, `.remontoire.json`, `.gitignore`, `.claude/settings.json` when merged, and conflict files edited by hand; never `git add -A`, except for the first commit of a repository created in this run, where you show `git status` and ask whether to include the existing files. The message is `chore: add remontoire workflow`.
    - `local` mode, or a repository with no commits: commit on the current branch.
    - `pr` or `gitflow` with existing commits: the guard blocks this commit on the protected base, so create `chore/remontoire-init` from `base`, commit there, and offer `rmt land` (push and open the PR).
    - A remote added in this run: after the first commit, ask whether to push (`git push -u origin <base>`, recommended). Never push without asking.
+   - In auto mode do not ask: commit as above (only what init wrote, `chore/remontoire-init` for `pr` and `gitflow` with commits), never push and do not run `rmt land`; add `git push` and `rmt land` to the manual steps.
 6. Print the manual steps:
    - Enable branch protection for the base branch on GitHub. With `merge` set to `auto` it must not require approving reviews.
    - Run `gh auth login` if `gh` is not authenticated.
    - If using Claude Code, install the superpowers plugin if `claude plugin list` does not show it.
    - If using Antigravity and `rmt` is not on PATH, run `npm link` from a remontoire git checkout (not from the installed plugin copy, which a reinstall replaces).
    - If using Claude Code with `sessionUsd` > 0 and `rmtOnPath` was false: run `npm link` in a remontoire checkout so the status line can find `rmt`, then re-run `/workflow-init` or set `statusLine` to `{"type":"command","command":"rmt statusline"}` in `.claude/settings.json` by hand. Until then `rmt doctor` reports the budget as unmeasured.
-7. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing.
+7. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing. In auto mode report `FAIL` lines in the summary instead.
