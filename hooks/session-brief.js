@@ -18,6 +18,13 @@ readStdin(async (raw) => {
     const loaded = loadConfig(cwd);
     if (!loaded.found) return noop();
     const { config } = loaded;
+    if (!isAgy && input.session_id && config.usage.sessionPct > 0) {
+      // Baseline for the pct budget at the session's start (best effort, before any early return).
+      try {
+        const u = await require('../lib/usage').readUsage();
+        if (u && u.five_hour) require('../lib/budget').observe(input.session_id, u.five_hour);
+      } catch (e) {}
+    }
     const root = path.dirname(commonDir(cwd));
     const out = ['Session brief (SessionStart hook, from the main checkout; still read what AGENTS.md "Every run" asks for the task you pick):'];
     let lines;

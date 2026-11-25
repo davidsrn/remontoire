@@ -9,6 +9,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `/workflow-init` offers to initialise a git repository (optionally with a remote) when run outside one, and ends with a commit of the files it wrote (on `chore/remontoire-init` plus `rmt land` in `pr` and `gitflow` modes).
 - `/workflow-init` reads a `dev` branch as a gitflow signal like `develop`; without a remote it stays `local` and protects `main` too. `rmt init` accepts an explicit `protected` list.
 - `/workflow-init` scaffolds an empty `docs/STATUS_ARCHIVE.md`; AGENTS.md moves the oldest dated STATUS.md lines there once STATUS.md has more than 30.
+- `/workflow-init` asks for the session budgets (`sessionUsd`, `sessionPct`) and offers to set or wrap the Claude Code status line with `rmt statusline`; an existing project `statusLine` is kept and `rmt init` prints the manual wrap command. AGENTS.md tells agents to run `rmt budget` before a long task.
 
 ### Changed
 - Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
