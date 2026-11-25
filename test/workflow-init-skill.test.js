@@ -59,6 +59,14 @@ test('every asking place names its auto behaviour', () => {
   for (const n of [3, 5]) assert.match(item(section(SKILL, '## Steps'), n), /auto/i, `Steps ${n} lacks auto`);
 });
 
+test('the first-commit exception in Steps 5 skips its question in auto mode', () => {
+  const five = item(section(SKILL, '## Steps'), 5);
+  const at = five.indexOf('except for the first commit');
+  assert.ok(at >= 0);
+  assert.match(five.slice(at, at + 300), /in auto mode skip this question/);
+  assert.match(five, /In auto mode, overriding the questions and offers above/);
+});
+
 test('README and CHANGELOG mention auto mode', () => {
   assert.ok(read('README.md').includes('/workflow-init auto'));
   const unreleased = read('CHANGELOG.md').split(/\n## \[/)[1];

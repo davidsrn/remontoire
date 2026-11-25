@@ -78,11 +78,11 @@ Read the repo and fill in what it answers; note the source of each value.
 2. Run `rmt init <file>` from the repo root. Show the user the create list, the conflicts and any settings merge.
 3. For each conflict, show a diff between the existing file and what the template would render, and ask the user per file what to do. Conflicting files are never touched by `rmt init`; apply any agreed edits by hand. In auto mode skip the questions and the edits: leave each conflict untouched and list it in the summary.
 4. Run `rmt init <file> --apply`.
-5. Commit the scaffold. Ask first (commit recommended, or leave uncommitted). Stage only what init wrote: the create list, `.remontoire.json`, `.gitignore`, `.claude/settings.json` when merged, and conflict files edited by hand; never `git add -A`, except for the first commit of a repository created in this run, where you show `git status` and ask whether to include the existing files. The message is `chore: add remontoire workflow`.
+5. Commit the scaffold. Ask first (commit recommended, or leave uncommitted). Stage only what init wrote: the create list, `.remontoire.json`, `.gitignore`, `.claude/settings.json` when merged, and conflict files edited by hand; never `git add -A`, except for the first commit of a repository created in this run, where you show `git status` and ask whether to include the existing files (in auto mode skip this question and commit only init's files). The message is `chore: add remontoire workflow`.
    - `local` mode, or a repository with no commits: commit on the current branch.
    - `pr` or `gitflow` with existing commits: the guard blocks this commit on the protected base, so create `chore/remontoire-init` from `base`, commit there, and offer `rmt land` (push and open the PR).
    - A remote added in this run: after the first commit, ask whether to push (`git push -u origin <base>`, recommended). Never push without asking.
-   - In auto mode do not ask: commit as above (only what init wrote, `chore/remontoire-init` for `pr` and `gitflow` with commits), never push and do not run `rmt land`; add `git push` and `rmt land` to the manual steps.
+   - In auto mode, overriding the questions and offers above: do not ask; commit as above (only what init wrote, `chore/remontoire-init` for `pr` and `gitflow` with commits), never push and do not run `rmt land`; add `git push` and `rmt land` to the manual steps.
 6. Print the manual steps:
    - Enable branch protection for the base branch on GitHub. With `merge` set to `auto` it must not require approving reviews.
    - Run `gh auth login` if `gh` is not authenticated.
