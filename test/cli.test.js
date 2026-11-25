@@ -7,10 +7,10 @@ const { tmpRoot, runRmt } = require('./helpers');
 
 const RUNNER = path.resolve(__dirname, '..', 'scripts', 'run-tests.js');
 
-test('rmt help exits 0 and lists usage coord autopilot broadcast land init doctor', () => {
+test('rmt help exits 0 and lists every command, goal budget statusline included', () => {
   const r = runRmt(['help']);
   assert.strictEqual(r.code, 0);
-  for (const n of ['usage', 'coord', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget']) assert.ok(r.stdout.includes(n), n);
+  for (const n of ['usage', 'coord', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal']) assert.ok(r.stdout.includes(n), n);
 });
 
 test('rmt bogus exits 3', () => {
