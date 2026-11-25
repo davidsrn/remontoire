@@ -62,6 +62,7 @@ Whoever adds or moves a spec or plan updates this table.
   Never paste full build or log output into context.
 - One topic per session. When switching topics or after a break of more than an hour, write the handoff and
   start a new session instead of continuing a large one.
+- Run `rmt budget` (an estimate) before picking a long task; if little of the session budget is left, pick a short one.
 
 ## Iteration limits
 - Max 3 fix rounds per gate. After that, try one different approach (log it). If that fails too,

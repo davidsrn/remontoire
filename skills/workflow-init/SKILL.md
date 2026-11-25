@@ -25,6 +25,7 @@ Read the repo and fill in what it answers; note the source of each value.
 - `base` and `mode`: `git remote` and `git branch -a`. A `develop` or `dev` branch is a gitflow signal: with a remote it means `gitflow` with that branch as base; without a remote it means `local` with that branch as base, and when `main` also exists `protected` is `[<base>, "main"]`. Otherwise a remote means `pr` with the default branch as base, and no remote means `local` with the current branch as base.
 - `ci`: `true` when the remote is on GitHub or `.github/` exists, else `false`.
 - Claude models (host `claude` or `both`): never use a hardcoded list. Take the available models from your own context (the model family your environment lists) and offer them in alias form (`fable`, `opus`, ...) so agent files track new releases. The recommended `plannerModel` is `model` from `.claude/settings.json`, else `~/.claude/settings.json`, else the current session model; the recommended `workerModel` is the next model below it, and `lowModel` the smallest. When the list is not in your context (for example, running in Antigravity), recommend only `plannerModel` from `model` in settings and ask `workerModel` and `lowModel` with no recommendation. Never infer a ranking from `modelSettings`, effort levels or names.
+- `statusLineExisting`: `statusLine.command` from `.claude/settings.json`, else `~/.claude/settings.json` (host `claude` or `both`). Empty when neither sets one.
 - Antigravity models (host `antigravity` or `both`): run `agy models` and use its IDs; never use a hardcoded list and do not rank them.
 
 ## Questions
@@ -41,20 +42,24 @@ Read the repo and fill in what it answers; note the source of each value.
 10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? Default `false`.
 11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? Default `true`.
 12. `docsOnProtected`: allow docs-only commits directly on the protected branch (always true for `local` mode)? Default `false`.
+13. `sessionUsd`: per-session spend limit in USD under API billing, an estimate from Claude Code's list prices (`0` = off). Recommended `5`.
+14. `sessionPct`: per-session limit as a percent of the 5h window for subscription use, an estimate (account-wide; `0` = no budget). Recommended `0`.
+15. `statusLine` (host `claude` or `both`, only when `sessionUsd` > 0): `set` (show `rmt statusline`), `wrap` (keep the existing status line and add the estimate; recommended when `statusLineExisting` is set), or `skip`. Recommended `set` when none exists. A `statusLine` already in the project `.claude/settings.json` is never replaced.
 
 ## Flow
 
 1. Run discovery.
 2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in two calls of at most 4 questions: one question per value with the discovered value as the recommended option. If `project` was not discovered, ask it as plain text first. Skip a question only when it has a single sensible answer, and list it in the summary instead.
 3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended.
-4. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list.
-5. If the repository has commits and `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
+4. Ask the budget questions (`sessionUsd`, `sessionPct` and, when `sessionUsd` > 0 and the host is `claude` or `both`, `statusLine`) in one call, recommended values first.
+5. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list.
+6. If the repository has commits and `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
 
 ## Steps
 
 1. Write the answers as JSON to the scratchpad, for example:
-   `{"project":"...","host":"both","testCommand":"...","mode":"pr","base":"main","merge":"human","coordination":false,"plannerModel":"opus","workerModel":"sonnet","lowModel":"haiku","agyHigh":"<id>","agyMedium":"inherit","agyLow":"<id>","reReviewer":false,"ci":true,"docsOnProtected":false}`
-   Omit the model keys for a host that is not selected. Add `"protected":[...]` only when discovery set it; otherwise `rmt init` derives it from `mode` and `base`.
+   `{"project":"...","host":"both","testCommand":"...","mode":"pr","base":"main","merge":"human","coordination":false,"plannerModel":"opus","workerModel":"sonnet","lowModel":"haiku","agyHigh":"<id>","agyMedium":"inherit","agyLow":"<id>","reReviewer":false,"ci":true,"docsOnProtected":false,"sessionUsd":5,"sessionPct":0,"statusLine":"set","statusLineExisting":""}`
+   Omit `statusLine` and `statusLineExisting` for host `antigravity`. Omit the model keys for a host that is not selected. Add `"protected":[...]` only when discovery set it; otherwise `rmt init` derives it from `mode` and `base`.
 2. Run `rmt init <file>` from the repo root. Show the user the create list, the conflicts and any settings merge.
 3. For each conflict, show a diff between the existing file and what the template would render, and ask the user per file what to do. Conflicting files are never touched by `rmt init`; apply any agreed edits by hand.
 4. Run `rmt init <file> --apply`.
