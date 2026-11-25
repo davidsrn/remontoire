@@ -39,7 +39,7 @@ Read the repo and fill in what it answers; note the source of each value.
 ## Flow
 
 1. Run discovery.
-2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in one call: one question per value with the discovered value as the recommended option, grouping as needed to stay within 4 per call. Skip a question only when it has a single sensible answer, and list it in the summary instead.
+2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in two calls of at most 4 questions: one question per value with the discovered value as the recommended option. If `project` was not discovered, ask it as plain text first. Skip a question only when it has a single sensible answer, and list it in the summary instead.
 3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended.
 4. Ask the model questions (`plannerModel`, `workerModel`) in one call, defaults recommended.
 5. If `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.

@@ -166,7 +166,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 
 - `version`: config schema version. A file newer than the plugin makes `rmt doctor` fail.
 - `host`: `"both"`, `"claude"`, or `"antigravity"`.
-- `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`.
+- `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`. `/workflow-init` sets `git.protected` to the base branch, plus `main` in `gitflow`.
 - `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of files allowed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.
 - `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h percentage at which agent launches are denied.

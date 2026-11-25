@@ -108,6 +108,12 @@ test('local mode writes docs allow list', () => {
   assert.deepStrictEqual(cfg.git.allowOnProtected, ['**/*.md', 'docs/**', '.remontoire.json', '.claude/**', '.agents/**', '.gitignore']);
 });
 
+test('gitflow protects base and main', () => {
+  const { repo, file } = setup({ mode: 'gitflow', base: 'develop' });
+  apply(repo, file);
+  assert.deepStrictEqual(readJson(path.join(repo, '.remontoire.json')).git.protected, ['develop', 'main']);
+});
+
 test('docsOnProtected writes docs allow list in pr mode', () => {
   const { repo, file } = setup({ docsOnProtected: true });
   apply(repo, file);
