@@ -310,3 +310,11 @@ test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rul
     assert.ok(txt.includes('READY') && txt.includes('NOT READY'));
   }
 });
+
+test('AGENTS.md template step 3 sets a session goal with the test command', () => {
+  const tpl = fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8');
+  const out = render(tpl, { project: 'X', testCommand: 'npm test' });
+  assert.ok(out.includes('rmt goal set'));
+  assert.ok(out.includes('--check "npm test"'));
+  assert.ok(out.includes('rmt goal done'));
+});

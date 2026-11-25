@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Session goal: `rmt goal set|status|done|clear` keeps one goal per session with an optional check command. `rmt goal done` runs the check and prints the wrap-up steps (commit, STATUS line, handoff, next task prompt). A hook shows the goal on every prompt and nudges to set one at session start, and autopilot treats a done goal as stop. AGENTS.md "Every run" sets the goal from the picked task.
 - `/workflow-init` offers to initialise a git repository (optionally with a remote) when run outside one, and ends with a commit of the files it wrote (on `chore/remontoire-init` plus `rmt land` in `pr` and `gitflow` modes).
 - `/workflow-init` reads a `dev` branch as a gitflow signal like `develop`; without a remote it stays `local` and protects `main` too. `rmt init` accepts an explicit `protected` list.
 - `/workflow-init` scaffolds an empty `docs/STATUS_ARCHIVE.md`; AGENTS.md moves the oldest dated STATUS.md lines there once STATUS.md has more than 30.

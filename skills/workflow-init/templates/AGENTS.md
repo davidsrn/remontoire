@@ -35,6 +35,8 @@ Whoever adds or moves a spec or plan updates this table.
    picked; work through PLAN.md unattended only when the user says so. When they do in an interactive session, run
    `rmt autopilot on` (`off` once the plan is ALL_DONE/BLOCKED or the user takes over): hooks then pause you
    at 5h usage >= 80% and wake you after the 5h reset, unless weekly usage is >= 90%.
+   If `rmt goal status` prints `no goal`, run `rmt goal set "<task>" --task "<task>" --check "{{testCommand}}"`
+   (omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
    cannot spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
