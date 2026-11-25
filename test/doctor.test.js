@@ -29,10 +29,19 @@ test('all ok in a configured pr repo', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
   assert.strictEqual(r.code, 0, r.stdout);
   const lines = r.stdout.trim().split('\n');
-  assert.strictEqual(lines.length, 7);
+  assert.strictEqual(lines.length, 8);
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
-  assert.match(lines[6], /^OK   plugin version: 0\.1\.0/);
+  assert.match(r.stdout, /^OK   base branch: main$/m);
+  assert.match(lines[7], /^OK   plugin version: 0\.1\.0/);
+});
+
+test('missing base branch fails with create hint', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, git: { mode: 'gitflow', base: 'develop' } }));
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL base branch: develop does not exist, run git branch develop$/m);
 });
 
 test('missing config fails with run /workflow-init', () => {

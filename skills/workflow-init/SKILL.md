@@ -5,9 +5,23 @@ description: Scaffold the remontoire agent workflow (AGENTS.md, STATUS/PLAN file
 
 # workflow-init
 
-Interview the user one question at a time, then scaffold the repo with `rmt init`. Never overwrite an existing file.
+Discover what the repo already answers, ask only the rest, then scaffold the repo with `rmt init`. Never overwrite an existing file.
 
-## Questions (one per message, in this order)
+## Asking
+
+Use the host's structured question tool when it has one (`AskUserQuestion` in Claude Code): up to 4 questions per call, the default or discovered value first and marked `(Recommended)`, each option with a one-line description. Free text is always available through "Other". If the host has no such tool, ask in plain text, batching the same groups and stating the default for each. Never make the user type a value that can be offered as an option.
+
+## Discovery (before asking anything)
+
+Read the repo and fill in what it answers; note the source of each value.
+
+- `project`: `description` in `package.json`, `pyproject.toml` or `Cargo.toml`, else the first sentence of the README.
+- `testCommand`: `npm test` when `package.json` has a real `scripts.test`; else a `test` target in a Makefile, `pytest` for a Python project, `cargo test`, `go test ./...`. Offer `echo ok` as a placeholder when nothing is found.
+- `host`: `claude` if only `.claude/` exists, `antigravity` if only `.agents/` exists, else `both`.
+- `base` and `mode`: `git remote` and `git branch -a`. A `develop` branch means `gitflow` with base `develop`; a remote without `develop` means `pr` with the default branch as base; no remote means `local` with the current branch as base.
+- `ci`: `true` when the remote is on GitHub or `.github/` exists, else `false`.
+
+## Questions
 
 1. `project`: one-line description of the project.
 2. `host`: `both`, `claude`, or `antigravity`. Default `both`.
@@ -21,6 +35,14 @@ Interview the user one question at a time, then scaffold the repo with `rmt init
 10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? Default `false`.
 11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? Default `true`.
 12. `docsOnProtected`: allow docs-only commits directly on the protected branch (always true for `local` mode)? Default `false`.
+
+## Flow
+
+1. Run discovery.
+2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in one call: one question per value with the discovered value as the recommended option, grouping as needed to stay within 4 per call. Skip a question only when it has a single sensible answer, and list it in the summary instead.
+3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended.
+4. Ask the model questions (`plannerModel`, `workerModel`) in one call, defaults recommended.
+5. If `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
 
 ## Steps
 

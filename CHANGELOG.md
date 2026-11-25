@@ -8,8 +8,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - Dual-host plugin support for Claude Code (`.claude-plugin/`, `hooks/hooks.json`) and Antigravity (root `plugin.json`, root `hooks.json`, `assets/logo.svg`, `skills/`).
 - `rmt` CLI (Node standard library only) with `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init` and `doctor`.
 - Hooks: protected-branch commit guard, effort override, usage context and agent-launch deny, cache keepalive, autopilot resume, broadcast inbox, session brief. All fail open.
-- `/workflow-init` skill interviewing for `host`, git mode, and models, scaffolding `AGENTS.md`, design-first specs (`docs/specs/_TEMPLATE.md`), `STATUS`/`PLAN` state files, host-specific worker agents, and optional CI without overwriting existing files; opt-in low-cost re-reviewer.
+- `/workflow-init` skill that discovers `project`, `host`, test command, git mode, base and CI from the repo, asks the rest as batched pick-one questions, offers to create a missing base branch, scaffolding `AGENTS.md`, design-first specs (`docs/specs/_TEMPLATE.md`), `STATUS`/`PLAN` state files, host-specific worker agents, and optional CI without overwriting existing files; opt-in low-cost re-reviewer.
 - `/broadcast` and `/welcome` skills and commands.
 - Per-repo config `.remontoire.json` (with `.claude/remontoire.json` fallback) supporting `host`, git modes `pr`, `local` and `gitflow`, merge policy `human` or `auto`, and 3-tier effort routing (`models` + `forceEffort` override).
 - macOS Keychain fallback for usage credentials, disabled with `RMT_NO_KEYCHAIN`.
+- `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.

@@ -44,7 +44,7 @@ npm link
 
 ## /workflow-init
 
-Run it in a git repository. It interviews you one question at a time:
+Run it in a git repository. It first reads the repo to discover `project`, `host`, `testCommand`, `mode`, `base` and `ci`, asks you to confirm those, then asks the remaining questions as pick-one prompts (`AskUserQuestion` in Claude Code, plain text where the host has no question tool). If the chosen base branch does not exist, it offers to create it. The answers:
 
 1. `project`: one-line description
 2. `host`: `both` (default), `claude`, or `antigravity`
@@ -119,7 +119,7 @@ Run from a task branch worktree.
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, plugin version. Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, plugin version. Exits 1 if any check fails.
 
 ## Hooks
 
