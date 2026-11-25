@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `/workflow-init` offers to initialise a git repository (optionally with a remote) when run outside one, and ends with a commit of the files it wrote (on `chore/remontoire-init` plus `rmt land` in `pr` and `gitflow` modes).
+- `/workflow-init` reads a `dev` branch as a gitflow signal like `develop`; without a remote it stays `local` and protects `main` too. `rmt init` accepts an explicit `protected` list.
+- `/workflow-init` scaffolds an empty `docs/STATUS_ARCHIVE.md`; AGENTS.md moves the oldest dated STATUS.md lines there once STATUS.md has more than 30.
+
 ### Changed
 - Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
 - Usage readings are cached: reused for 60 s, and used for up to 15 min when the endpoint errors (for example HTTP 429), so a rate limit does not stop autopilot.

@@ -44,7 +44,7 @@ npm link
 
 ## /workflow-init
 
-Run it in a git repository. It first reads the repo to discover `project`, `host`, `testCommand`, `mode`, `base` and `ci`, asks you to confirm those, then asks the remaining questions as pick-one prompts (`AskUserQuestion` in Claude Code, plain text where the host has no question tool). If the chosen base branch does not exist, it offers to create it. The answers:
+Run it in a git repository. It first reads the repo to discover `project`, `host`, `testCommand`, `mode`, `base` and `ci`, asks you to confirm those, then asks the remaining questions as pick-one prompts (`AskUserQuestion` in Claude Code, plain text where the host has no question tool). If the chosen base branch does not exist, it offers to create it. Outside a git repository it first offers to initialise one, optionally with a remote. A `dev` or `develop` branch is read as gitflow (protecting `main` too). It ends by committing only the files it wrote: on the current branch in `local` mode or a new repository, otherwise on `chore/remontoire-init` with an offer to run `rmt land`. The answers:
 
 1. `project`: one-line description
 2. `host`: `both` (default), `claude`, or `antigravity`

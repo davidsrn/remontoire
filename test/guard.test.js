@@ -164,3 +164,13 @@ test('malformed input silent', () => {
   assert.strictEqual(r.stdout, '');
   assert.strictEqual(r.code, 0);
 });
+
+test('first commit on an unborn protected branch is allowed', () => {
+  const dir = path.join(require('./helpers').tmpRoot(), 'fresh');
+  fs.mkdirSync(dir);
+  execFileSync('git', ['-C', dir, 'init', '-q', '-b', 'main'], { stdio: 'ignore' });
+  write(dir, '.remontoire.json', JSON.stringify({ version: 1, git: { mode: 'pr' } }));
+  write(dir, 'app.js');
+  execFileSync('git', ['-C', dir, 'add', '-A'], { stdio: 'ignore' });
+  assert.strictEqual(run(dir, 'git commit -m "chore: add remontoire workflow"').stdout, '');
+});
