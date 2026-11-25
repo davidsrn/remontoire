@@ -20,7 +20,7 @@ function configure(repo, mode) {
 
 function env(extra = {}) {
   const home = tmpRoot();
-  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, COORD_DIR: '', ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ...extra };
+  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, COORD_DIR: '', ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '', ...extra };
 }
 
 test('all ok in a configured pr repo', () => {
@@ -81,6 +81,16 @@ test('no usage with API key names API billing', () => {
   assert.strictEqual(r.code, 1);
   assert.match(r.stdout, /FAIL usage: API billing \(ANTHROPIC_API_KEY\): usage limits and autopilot do not apply/);
 });
+
+for (const v of ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_FOUNDRY']) {
+  test('no usage with ' + v + ' names API billing', () => {
+    const repo = tmpRepo();
+    configure(repo, 'local');
+    const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '', [v]: '1' }) });
+    assert.strictEqual(r.code, 1);
+    assert.ok(r.stdout.includes('FAIL usage: API billing (' + v + ')'), r.stdout);
+  });
+}
 
 test('outside git: git repo FAIL, exit 1, no throw', () => {
   const dir = tmpRoot();
