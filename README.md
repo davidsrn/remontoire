@@ -28,7 +28,7 @@ From a local checkout used as a marketplace:
 /plugin install remontoire@remontoire
 ```
 
-The `rmt` CLI lives in `bin/`; Claude Code adds an installed plugin's `bin/` to the PATH of its Bash tool.
+The `rmt` CLI lives in `bin/`; Claude Code adds an installed plugin's `bin/` to the PATH of its Bash tool. The status line (`rmt statusline`, used by the session budget) does not necessarily get that PATH: run `npm link` in a remontoire checkout so `rmt` resolves there too. Without it the status line shows nothing from `rmt` and `rmt doctor` prints `FAIL budget: usd unmeasured`.
 
 Recommended: also install the superpowers plugin (brainstorming, plans, TDD, reviews). remontoire does not bundle or copy it. `/workflow-init` prints a reminder if `claude plugin list` does not show it.
 
@@ -60,7 +60,7 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 12. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
 13. `sessionUsd`: per-session spend limit in USD under API billing, an estimate (default 5; `0` = off), written to `usage.sessionUsd`
 14. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
-15. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
+15. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
 
 It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`. Depending on `host`:
 
@@ -71,7 +71,7 @@ Existing files are never overwritten. Conflicts are listed, shown to you as diff
 
 ## rmt reference
 
-`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `help`.
+`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `help`.
 
 ### rmt usage
 
@@ -98,16 +98,16 @@ Resources: `task-<M>` never expires; `phone`, `watch`, `emu-<port>` expire after
 
 While on, the Claude Code Stop hook pauses at 5h usage >= `autopilot.pause5h` and wakes the session after the 5h reset, unless 7d usage is >= `autopilot.stop7d`.
 
-Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, Bedrock, Vertex or Foundry, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds. Readings are cached (`RMT_USAGE_CACHE`, default in the OS temp dir): one under 60 s old is reused without a request, and on an HTTP or network error (such as a 429) one under 15 min old is used before failing closed.
+Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper` in Claude settings, Bedrock, Vertex or Foundry, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds. Readings are cached (`RMT_USAGE_CACHE`, default in the OS temp dir): one under 60 s old is reused without a request, and on an HTTP or network error (such as a 429) one under 15 min old is used before failing closed.
 
 ### rmt goal
 
 - `set "<text>" [--task <t>] [--check "<command>"]`: set the session goal, replacing any existing one
 - `status`: print the goal, or `no goal`
-- `done`: with a check, run it from the repo root (the worktree), killed after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints the check's last lines and exits 1. Without a check it marks the goal done and prints the steps. A dirty tree does not block it; the steps start with the commit.
+- `done`: with a check, run it from the repo root (the worktree; the current directory outside a repo), killed with its child processes after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints the check's last lines and exits 1. Without a check it marks the goal done and prints the steps. A dirty tree does not block it; the steps start with the commit.
 - `clear`: remove the goal
 
-The goal is per session (same session id variables as autopilot) and lives in the autopilot directory as `<sid>.goal.json`. A hook on both hosts shows `Session goal: ...` on every prompt, tells the session to wrap up once the goal is done, and at session start without a goal nudges to set one. A request outside the goal gets a suggestion to start a new session, never a refusal. Autopilot (`gate` and the resume hook) treats a done goal as stop, so a finished session is not resumed.
+The goal is per session (same session id variables as autopilot) and lives in the autopilot directory as `<sid>.goal.json`. A hook on both hosts shows `Session goal: ...` on every prompt, tells the session to wrap up once the goal is done, and at session start without a goal nudges to set one. A request outside the goal gets a suggestion to start a new session, never a refusal. Autopilot (`gate` and the resume hook) treats a done goal as stop, so a finished session is not resumed. The printed `rmt goal set ...` line uses POSIX shell quoting (`'...'`); in PowerShell, adapt the quotes before pasting.
 
 ### rmt broadcast
 
@@ -133,7 +133,7 @@ Run from a task branch worktree.
 
 ### rmt statusline
 
-`rmt statusline` reads Claude Code's status line JSON on stdin, records `cost.total_cost_usd` for the session and prints `rmt $<spend>/$<limit> est.`. `rmt statusline -- <cmd...>` runs your existing status line command and prints its output instead, so the spend is still recorded.
+`rmt statusline` reads Claude Code's status line JSON on stdin, records `cost.total_cost_usd` for the session and prints `rmt $<spend>/$<limit> est.` (in `pct` mode, `rmt $<spend> est.`, since that limit is not in dollars). `rmt statusline -- '<cmd>'` runs your existing status line command and prints its output instead, so the spend is still recorded. Pass the command as one single-quoted argument (as `rmt init` writes it) so its quoting, pipes and `&&` survive; several arguments are joined with spaces.
 
 ### rmt budget
 
@@ -146,7 +146,7 @@ Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agen
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, plugin version. Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped for `"antigravity"`), plugin version. Exits 1 if any check fails.
 
 ## Hooks
 
@@ -156,9 +156,10 @@ Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are re
 - `session-brief` (both hosts, `SessionStart`): prints STATUS line 1, configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
 - `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous): delivers `rmt broadcast` messages.
 - `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
-- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage unreadable it denies every launch.
+- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage unreadable it denies every launch. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction.
 - `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work pending before the prompt cache expires (`keepalive.seconds`).
-- `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset.
+- `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset; it does not resume a session whose budget is spent or whose goal is done.
+- `session-goal` (Claude `UserPromptSubmit`, `SessionStart`; Antigravity `SessionStart`, `PreInvocation`): shows the session goal on every prompt, the wrap-up instruction once it is done, and at session start without a goal a nudge to set one.
 
 ## Config: .remontoire.json
 
@@ -180,6 +181,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
   "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90, "sessionUsd": 5, "sessionPct": 0, "budgetWarnAt": 0.8 },
   "autopilot": { "pause5h": 80, "stop7d": 90, "padSeconds": 120 },
   "keepalive": { "seconds": 3300 },
+  "goal": { "checkTimeoutSeconds": 600 },
   "models": {
     "low": "haiku",
     "medium": "sonnet",
@@ -200,6 +202,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 - `usage.sessionUsd`: per-session spend estimate limit in USD under API billing (default 5, `0` = off). `usage.sessionPct`: per-session limit as a percent of the 5h window otherwise (default 0 = no budget). `usage.budgetWarnAt`: fraction of the limit at which hooks warn (default 0.8).
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
 - `keepalive.seconds`: idle time before a keepalive wake.
+- `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
 - `state`: file names of the status, questions and plan files.
 

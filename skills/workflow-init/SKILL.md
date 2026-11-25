@@ -26,6 +26,7 @@ Read the repo and fill in what it answers; note the source of each value.
 - `ci`: `true` when the remote is on GitHub or `.github/` exists, else `false`.
 - Claude models (host `claude` or `both`): never use a hardcoded list. Take the available models from your own context (the model family your environment lists) and offer them in alias form (`fable`, `opus`, ...) so agent files track new releases. The recommended `plannerModel` is `model` from `.claude/settings.json`, else `~/.claude/settings.json`, else the current session model; the recommended `workerModel` is the next model below it, and `lowModel` the smallest. When the list is not in your context (for example, running in Antigravity), recommend only `plannerModel` from `model` in settings and ask `workerModel` and `lowModel` with no recommendation. Never infer a ranking from `modelSettings`, effort levels or names.
 - `statusLineExisting`: `statusLine.command` from `.claude/settings.json`, else `~/.claude/settings.json` (host `claude` or `both`). Empty when neither sets one.
+- `rmtOnPath` (host `claude` or `both`): whether `rmt` resolves outside the plugin's Bash tool PATH, since Claude Code may run the status line without the plugin `bin/` on PATH. True when `npm ls -g remontoire` lists it (an `npm link` or global install); `command -v rmt` (or `where rmt` on Windows) alone is not enough inside the Bash tool, which has the plugin `bin/` on PATH.
 - Antigravity models (host `antigravity` or `both`): run `agy models` and use its IDs; never use a hardcoded list and do not rank them.
 
 ## Questions
@@ -51,7 +52,7 @@ Read the repo and fill in what it answers; note the source of each value.
 1. Run discovery.
 2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in two calls of at most 4 questions: one question per value with the discovered value as the recommended option. If `project` was not discovered, ask it as plain text first. Skip a question only when it has a single sensible answer, and list it in the summary instead.
 3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended.
-4. Ask the budget questions (`sessionUsd`, `sessionPct` and, when `sessionUsd` > 0 and the host is `claude` or `both`, `statusLine`) in one call, recommended values first.
+4. Ask the budget questions (`sessionUsd`, `sessionPct` and, when `sessionUsd` > 0 and the host is `claude` or `both`, `statusLine`) in one call, recommended values first. Offer `set` and `wrap` for `statusLine` only when `rmtOnPath` is true; otherwise write `"statusLine":"skip"` and list the status line in the manual steps.
 5. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list.
 6. If the repository has commits and `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
 
@@ -72,4 +73,5 @@ Read the repo and fill in what it answers; note the source of each value.
    - Run `gh auth login` if `gh` is not authenticated.
    - If using Claude Code, install the superpowers plugin if `claude plugin list` does not show it.
    - If using Antigravity and `rmt` is not on PATH, run `npm link` from a remontoire git checkout (not from the installed plugin copy, which a reinstall replaces).
+   - If using Claude Code with `sessionUsd` > 0 and `rmtOnPath` was false: run `npm link` in a remontoire checkout so the status line can find `rmt`, then re-run `/workflow-init` or set `statusLine` to `{"type":"command","command":"rmt statusline"}` in `.claude/settings.json` by hand. Until then `rmt doctor` reports the budget as unmeasured.
 7. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing.
