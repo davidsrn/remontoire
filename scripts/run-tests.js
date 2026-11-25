@@ -1,6 +1,10 @@
 const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
 
-const args = ['--test', ...process.argv.slice(2)];
+const testDir = path.join(__dirname, '..', 'test');
+const files = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(testDir).filter((f) => f.endsWith('.test.js')).map((f) => path.join(testDir, f));
+const args = ['--test', ...files];
 const child = spawn(process.execPath, args, { stdio: ['inherit', 'pipe', 'pipe'] });
 const chunks = [];
 

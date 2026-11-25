@@ -74,7 +74,7 @@ test('on accepts ANTIGRAVITY_CONVERSATION_ID and RMT_SESSION_ID', () => {
   const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: 'ag-1', RMT_USAGE_JSON: use(10, 10) } });
   assert.strictEqual(r.code, 0);
   assert.ok(fs.existsSync(path.join(dir, 'ag-1')));
-  const r2 = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', RMT_SESSION_ID: 'rmt-1' } });
+  const r2 = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', RMT_SESSION_ID: 'rmt-1', RMT_USAGE_JSON: use(10, 10) } });
   assert.strictEqual(r2.code, 0);
   assert.ok(fs.existsSync(path.join(dir, 'rmt-1')));
 });
