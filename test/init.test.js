@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
 const { render, plan } = require('../lib/init');
 
@@ -329,8 +330,52 @@ test('statusLine set merges rmt statusline; wrap wraps the existing command', ()
   const { repo } = setup();
   assert.deepStrictEqual(plan(repo, { ...ANSWERS, statusLine: 'set' }).settingsMerge.statusLine, { type: 'command', command: 'rmt statusline' });
   const w = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: 'bash ~/sl.sh' });
-  assert.deepStrictEqual(w.settingsMerge.statusLine, { type: 'command', command: 'rmt statusline -- bash ~/sl.sh' });
+  assert.deepStrictEqual(w.settingsMerge.statusLine, { type: 'command', command: "rmt statusline -- 'bash ~/sl.sh'" });
   assert.strictEqual('statusLine' in plan(repo, { ...ANSWERS, statusLine: 'skip' }).settingsMerge, false);
+});
+
+test('wrap writes the existing command as one single-quoted argument', () => {
+  const { repo } = setup();
+  const w = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: `node "C:/Program Files/x.js" | cat` });
+  assert.strictEqual(w.settingsMerge.statusLine.command, `rmt statusline -- 'node "C:/Program Files/x.js" | cat'`);
+  const q = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: `echo 'hi'` });
+  assert.strictEqual(q.settingsMerge.statusLine.command, `rmt statusline -- 'echo '\\''hi'\\'''`);
+});
+
+test('wrapped status line keeps its pipe end to end through bash', (ctx) => {
+  const probe = spawnSync('bash', ['-c', 'true']);
+  if (probe.error || probe.status !== 0) return ctx.skip('no bash');
+  const { repo } = setup();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"version":1}');
+  const existing = `node -e "process.stdin.on('data',d=>process.stdout.write(JSON.parse(d).session_id))" | node -e "process.stdin.on('data',d=>process.stdout.write(String(d).toUpperCase()))"`;
+  const cmd = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: existing }).settingsMerge.statusLine.command;
+  assert.ok(cmd.startsWith('rmt '));
+  const bin = path.resolve(__dirname, '..', 'bin', 'rmt').split(path.sep).join('/');
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rmt-sl-'));
+  const r = spawnSync('bash', ['-c', `node '${bin}' ` + cmd.slice(4)], {
+    cwd: repo,
+    input: JSON.stringify({ session_id: 's1', cost: { total_cost_usd: 1 } }),
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, USERPROFILE: home, AUTOPILOT_DIR: path.join(home, 'ap'), CLAUDE_CONFIG_DIR: '' },
+  });
+  assert.strictEqual(r.stdout, 'S1', r.stdout + r.stderr);
+});
+
+test('wrap without an existing command falls back to set', () => {
+  const { repo } = setup();
+  for (const statusLineExisting of [undefined, '', '   ']) {
+    const p = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting });
+    assert.deepStrictEqual(p.settingsMerge.statusLine, { type: 'command', command: 'rmt statusline' });
+  }
+});
+
+test('a kept statusLine that already runs rmt statusline gets no wrap hint', () => {
+  const { repo, file } = setup({ statusLine: 'set' });
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'rmt statusline' } }));
+  const r = apply(repo, file);
+  assert.match(r.stdout, /statusLine kept: rmt statusline/);
+  assert.doesNotMatch(r.stdout, /wrap it by hand/);
 });
 
 test('an existing project statusLine is kept and named in the output', () => {
@@ -341,5 +386,5 @@ test('an existing project statusLine is kept and named in the output', () => {
   const r = apply(repo, file);
   assert.deepStrictEqual(readJson(path.join(repo, '.claude', 'settings.json')).statusLine, sl);
   assert.match(r.stdout, /statusLine kept: bash mine\.sh/);
-  assert.match(r.stdout, /rmt statusline -- bash mine\.sh/);
+  assert.match(r.stdout, /rmt statusline -- 'bash mine\.sh'/);
 });

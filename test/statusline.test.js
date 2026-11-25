@@ -7,9 +7,9 @@ const { tmpRepo, tmpRoot } = require('./helpers');
 
 const BIN = path.resolve(__dirname, '..', 'bin', 'rmt');
 
-function run(input, args = []) {
+function run(input, args = [], opts = {}) {
   const repo = tmpRepo();
-  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"version":1}');
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, ...(opts.cfg || {}) }));
   const home = tmpRoot();
   const ap = path.join(tmpRoot(), 'ap');
   const r = spawnSync('node', [BIN, 'statusline', ...args], {
@@ -18,7 +18,7 @@ function run(input, args = []) {
     encoding: 'utf8',
     env: {
       ...process.env,
-      ANTHROPIC_API_KEY: 'x',
+      ANTHROPIC_API_KEY: opts.pct ? '' : 'x',
       ANTHROPIC_AUTH_TOKEN: '',
       CLAUDE_CODE_USE_BEDROCK: '',
       CLAUDE_CODE_USE_VERTEX: '',
@@ -65,4 +65,17 @@ test('missing cost writes no cost file', () => {
   const r = run({ session_id: 's1' });
   assert.strictEqual(r.code, 0);
   assert.ok(!fs.existsSync(path.join(r.ap, 's1.cost')));
+});
+
+test('one wrapped argument runs verbatim through the shell (pipes survive)', () => {
+  const cmd = 'node -e "process.stdout.write(String(1+1))" | node -e "process.stdin.pipe(process.stdout)"';
+  const r = run(J, ['--', cmd]);
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.stdout, '2');
+});
+
+test('pct mode prints the spend estimate without the pct limit as dollars', () => {
+  const r = run(J, [], { pct: true, cfg: { usage: { sessionPct: 10 } } });
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.stdout.trim(), 'rmt $1.23 est.');
 });
