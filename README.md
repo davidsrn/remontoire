@@ -58,6 +58,9 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? (default false)
 11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true)
 12. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
+13. `sessionUsd`: per-session spend limit in USD under API billing, an estimate (default 5; `0` = off), written to `usage.sessionUsd`
+14. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
+15. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
 
 It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`. Depending on `host`:
 
@@ -119,6 +122,19 @@ Run from a task branch worktree.
 
 `rmt init <answers.json> [--apply]`: dry run or apply the scaffold described above. Used by `/workflow-init`.
 
+### rmt statusline
+
+`rmt statusline` reads Claude Code's status line JSON on stdin, records `cost.total_cost_usd` for the session and prints `rmt $<spend>/$<limit> est.`. `rmt statusline -- <cmd...>` runs your existing status line command and prints its output instead, so the spend is still recorded.
+
+### rmt budget
+
+`rmt budget [--json]` shows the session budget: mode, spend, limit and level. All numbers are estimates.
+
+- `usd` mode applies under API billing (including `apiKeyHelper`): the spend is Claude Code's client-side list-price estimate, limited by `usage.sessionUsd` (default 5, `0` = off).
+- `pct` mode applies otherwise: the share of the 5h window used since the session started, limited by `usage.sessionPct` (default 0 = no budget). The percentage is account-wide, so other sessions count too.
+
+Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agent` launches at the limit with a wrap-up instruction; autopilot does not resume a session that has spent its budget. `rmt doctor` has a `budget` line.
+
 ### rmt doctor
 
 Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, plugin version. Exits 1 if any check fails.
@@ -152,7 +168,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
     "worktreeDir": "worktrees",
     "releaseFiles": []
   },
-  "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90 },
+  "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90, "sessionUsd": 5, "sessionPct": 0, "budgetWarnAt": 0.8 },
   "autopilot": { "pause5h": 80, "stop7d": 90, "padSeconds": 120 },
   "keepalive": { "seconds": 3300 },
   "models": {
@@ -172,6 +188,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 - `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of files allowed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.
 - `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h percentage at which agent launches are denied.
+- `usage.sessionUsd`: per-session spend estimate limit in USD under API billing (default 5, `0` = off). `usage.sessionPct`: per-session limit as a percent of the 5h window otherwise (default 0 = no budget). `usage.budgetWarnAt`: fraction of the limit at which hooks warn (default 0.8).
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
 - `keepalive.seconds`: idle time before a keepalive wake.
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.

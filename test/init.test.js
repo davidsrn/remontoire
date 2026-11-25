@@ -310,3 +310,28 @@ test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rul
     assert.ok(txt.includes('READY') && txt.includes('NOT READY'));
   }
 });
+
+test('configFor writes usage budgets only when answered', () => {
+  const { configFor } = require('../lib/init');
+  assert.deepStrictEqual(configFor({ ...ANSWERS, sessionUsd: 3, sessionPct: 0 }).usage, { sessionUsd: 3, sessionPct: 0 });
+  assert.strictEqual('usage' in configFor(ANSWERS), false);
+});
+
+test('statusLine set merges rmt statusline; wrap wraps the existing command', () => {
+  const { repo } = setup();
+  assert.deepStrictEqual(plan(repo, { ...ANSWERS, statusLine: 'set' }).settingsMerge.statusLine, { type: 'command', command: 'rmt statusline' });
+  const w = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: 'bash ~/sl.sh' });
+  assert.deepStrictEqual(w.settingsMerge.statusLine, { type: 'command', command: 'rmt statusline -- bash ~/sl.sh' });
+  assert.strictEqual('statusLine' in plan(repo, { ...ANSWERS, statusLine: 'skip' }).settingsMerge, false);
+});
+
+test('an existing project statusLine is kept and named in the output', () => {
+  const { repo, file } = setup({ statusLine: 'set' });
+  fs.mkdirSync(path.join(repo, '.claude'));
+  const sl = { type: 'command', command: 'bash mine.sh' };
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), JSON.stringify({ statusLine: sl }));
+  const r = apply(repo, file);
+  assert.deepStrictEqual(readJson(path.join(repo, '.claude', 'settings.json')).statusLine, sl);
+  assert.match(r.stdout, /statusLine kept: bash mine\.sh/);
+  assert.match(r.stdout, /rmt statusline -- bash mine\.sh/);
+});
