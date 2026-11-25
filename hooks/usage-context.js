@@ -40,11 +40,30 @@ process.stdin.on('end', async () => {
         }
       }
     }
-    let u;
-    try {
-      u = await ap.usage();
-    } catch (e) {
-      if (!found || !ap.isOn(input.session_id)) return;
+    const { readUsage } = require('../lib/usage');
+    const u = await readUsage();
+    // The budget runs before the no-usage path: under API billing there is never a usage reading.
+    const extra = [];
+    if (found && input.session_id) {
+      try {
+        const budget = require('../lib/budget');
+        const n = budget.notice(await budget.state(cwd, input.session_id, u));
+        if (n.stop) {
+          if (ev === 'UserPromptSubmit') process.stdout.write(n.stop + '\n');
+          else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: n.stop } }));
+          return;
+        }
+        if (n.context) extra.push(n.context);
+      } catch (e) {}
+    }
+    if (!u) {
+      if (!found || !ap.isOn(input.session_id)) {
+        if (!extra.length) return;
+        const text = extra.join(' ');
+        if (ev === 'UserPromptSubmit') process.stdout.write(text + '\n');
+        else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text } }));
+        return;
+      }
       const stop = 'Session usage unavailable (API billing or no Claude OAuth credentials), so autopilot cannot pace itself. Stop: launch nothing new, let running workers finish, commit, write the STATUS handoff, run `rmt autopilot off`, and end.';
       if (ev === 'UserPromptSubmit') process.stdout.write(stop + '\n');
       else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: stop } }));
@@ -65,6 +84,7 @@ process.stdin.on('end', async () => {
         else if (pct >= L.limit5h) msg += ' 5h >= ' + L.limit5h + '%: pause. Launch nothing new, let running workers finish, commit, write the STATUS handoff, send the user a one-line push notification (PushNotification tool) that you paused until ' + line('5h', u.five_hour).replace(/^.*resets /, '').replace(')', '') + ', and end the turn; a hook wakes you after the 5h reset to continue.';
       }
     }
+    if (extra.length) msg += ' ' + extra.join(' ');
     if (ev === 'UserPromptSubmit') {
       process.stdout.write(msg + '\n');
     } else if (pct >= limit) {

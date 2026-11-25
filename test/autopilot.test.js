@@ -2,7 +2,23 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { tmpRepo, runRmt } = require('./helpers');
+const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+
+// This machine may set API billing vars and a real session id: make every gate env explicit.
+const HOME = tmpRoot();
+const BLANK = {
+  ANTHROPIC_API_KEY: '',
+  ANTHROPIC_AUTH_TOKEN: '',
+  CLAUDE_CODE_USE_BEDROCK: '',
+  CLAUDE_CODE_USE_VERTEX: '',
+  CLAUDE_CODE_USE_FOUNDRY: '',
+  CLAUDE_CONFIG_DIR: '',
+  RMT_SESSION_ID: '',
+  CLAUDE_CODE_SESSION_ID: '',
+  ANTIGRAVITY_CONVERSATION_ID: '',
+  HOME,
+  USERPROFILE: HOME,
+};
 
 function use(five, seven, secs = 3600) {
   const soon = (s) => new Date(Date.now() + s * 1000).toISOString();
@@ -13,7 +29,7 @@ function use(five, seven, secs = 3600) {
 }
 
 function gate(json, env = {}, cwd) {
-  const r = runRmt(['autopilot', 'gate'], { cwd, env: { RMT_USAGE_JSON: json, ...env } });
+  const r = runRmt(['autopilot', 'gate'], { cwd, env: { ...BLANK, RMT_USAGE_JSON: json, ...env } });
   assert.strictEqual(r.code, 0);
   return r.stdout.trim();
 }
@@ -51,6 +67,22 @@ test('env overrides config', () => {
   fs.mkdirSync(path.join(repo, '.claude'));
   fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ autopilot: { pause5h: 70 } }));
   assert.strictEqual(gate(use(72, 10, 60), { AUTOPILOT_5H: '90' }, repo), '0');
+});
+
+test('gate stops on a spent session budget', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ usage: { sessionPct: 10 } }));
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  const r = '2030-01-01T00:00:00Z';
+  fs.writeFileSync(path.join(dir, 'g-1.budget.json'), JSON.stringify({ start: 30, last: 30, resetsAt: r, carried: 0 }));
+  const u = JSON.stringify({ five_hour: { utilization: 41, resets_at: r }, seven_day: { utilization: 10, resets_at: r } });
+  assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir, RMT_SESSION_ID: 'g-1' }, repo), 'stop');
+  // No session id: the budget is not checked, existing behavior.
+  assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir }, repo), '0');
+  // Budget not yet spent: proceed.
+  fs.writeFileSync(path.join(dir, 'g-2.budget.json'), JSON.stringify({ start: 35, last: 35, resetsAt: r, carried: 0 }));
+  assert.strictEqual(gate(u, { AUTOPILOT_DIR: dir, RMT_SESSION_ID: 'g-2' }, repo), '0');
 });
 
 test('on, status and off use the session flag', () => {
