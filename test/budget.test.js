@@ -121,3 +121,43 @@ test('sessionId precedence', () => {
   assert.strictEqual(sessionId({ RMT_SESSION_ID: 'r', CLAUDE_CODE_SESSION_ID: 'a' }), 'r');
   assert.strictEqual(sessionId({}), null);
 });
+
+const { runRmt } = require('./helpers');
+
+function cliEnv(extra = {}) {
+  const home = tmpRoot();
+  return { ...BLANK, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', AUTOPILOT_DIR: AP, ...extra };
+}
+
+test('rmt budget: no session id exits 1', () => {
+  const r = runRmt(['budget'], { cwd: repoWith({}), env: cliEnv() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout + r.stderr, /no session id \(RMT_SESSION_ID or CLAUDE_CODE_SESSION_ID\)/);
+});
+
+test('rmt budget: usd text and caveat', () => {
+  fs.writeFileSync(path.join(AP, 'cli1.cost'), '4.5');
+  const r = runRmt(['budget'], { cwd: repoWith({}), env: cliEnv({ ANTHROPIC_API_KEY: 'k', RMT_SESSION_ID: 'cli1' }) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^budget: usd \$4\.50\/\$5\.00 \(90%\) warn$/m);
+  assert.match(r.stdout, /estimate/);
+  assert.match(r.stdout, /Claude Code's client-side estimate at list prices/);
+});
+
+test('rmt budget: pct text and caveat', () => {
+  const usage = JSON.stringify({ five_hour: { utilization: 10, resets_at: 'r' }, seven_day: { utilization: 1 } });
+  const r = runRmt(['budget'], { cwd: repoWith({ sessionPct: 10 }), env: cliEnv({ RMT_USAGE_JSON: usage, RMT_SESSION_ID: 'cli2' }) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^budget: pct 0 pts\/10 pts \(0%\) ok$/m);
+  assert.match(r.stdout, /5h percentage is account-wide: parallel sessions share it/);
+});
+
+test('rmt budget --json prints the state object', () => {
+  fs.writeFileSync(path.join(AP, 'cli3.cost'), '1');
+  const r = runRmt(['budget', '--json'], { cwd: repoWith({}), env: cliEnv({ ANTHROPIC_API_KEY: 'k', RMT_SESSION_ID: 'cli3' }) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const s = JSON.parse(r.stdout);
+  assert.deepStrictEqual(Object.keys(s).sort(), ['frac', 'level', 'limit', 'mode', 'spend']);
+  assert.strictEqual(s.mode, 'usd');
+  assert.strictEqual(s.level, 'ok');
+});

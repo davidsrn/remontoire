@@ -20,7 +20,7 @@ function configure(repo, mode) {
 
 function env(extra = {}) {
   const home = tmpRoot();
-  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, COORD_DIR: '', ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '', ...extra };
+  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, COORD_DIR: '', ANTHROPIC_API_KEY: '', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', CLAUDE_CONFIG_DIR: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '', ...extra };
 }
 
 test('all ok in a configured pr repo', () => {
@@ -29,11 +29,11 @@ test('all ok in a configured pr repo', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
   assert.strictEqual(r.code, 0, r.stdout);
   const lines = r.stdout.trim().split('\n');
-  assert.strictEqual(lines.length, 8);
+  assert.strictEqual(lines.length, 9);
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
-  assert.match(lines[7], /^OK   plugin version: 0\.1\.0/);
+  assert.match(lines[8], /^OK   plugin version: 0\.1\.0/);
 });
 
 test('missing base branch fails with create hint', () => {
@@ -107,4 +107,44 @@ test('host antigravity skips usage check', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
   assert.strictEqual(r.code, 0, r.stdout);
   assert.ok(!/usage:/.test(r.stdout));
+});
+
+function budgetRepo(usage, extra = {}) {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, git: { mode: 'local' }, usage, ...extra }));
+  return repo;
+}
+
+test('doctor budget: off when limit is 0', () => {
+  const r = runRmt(['doctor'], { cwd: budgetRepo({ sessionPct: 0 }), env: env({ RMT_SESSION_ID: 's1', AUTOPILOT_DIR: tmpRoot() }) });
+  assert.match(r.stdout, /^OK   budget: off$/m);
+});
+
+test('doctor budget: no session id reports mode and limit only', () => {
+  const r = runRmt(['doctor'], { cwd: budgetRepo({ sessionPct: 10 }), env: env({ AUTOPILOT_DIR: tmpRoot() }) });
+  assert.match(r.stdout, /^OK   budget: pct limit 10 pts \(no session id, spend not checked\)$/m);
+});
+
+test('doctor budget: pct spend is an estimate in pts', () => {
+  const r = runRmt(['doctor'], { cwd: budgetRepo({ sessionPct: 10 }), env: env({ RMT_SESSION_ID: 's1', AUTOPILOT_DIR: tmpRoot() }) });
+  assert.match(r.stdout, /^OK   budget: pct 0 pts\/10 pts \(estimate\)$/m);
+});
+
+test('doctor budget: usd without cost file fails, with cost file ok', () => {
+  const ap = tmpRoot();
+  const repo = budgetRepo({ sessionUsd: 5 });
+  const e = env({ ANTHROPIC_API_KEY: 'k', RMT_SESSION_ID: 's1', AUTOPILOT_DIR: ap });
+  let r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.match(r.stdout, /^FAIL budget: usd unmeasured \(usd: install the status line, rmt statusline; pct: no usage reading\)$/m);
+  assert.strictEqual(r.code, 1);
+  fs.writeFileSync(path.join(ap, 's1.cost'), '1.5');
+  r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.match(r.stdout, /^OK   budget: usd \$1\.50\/\$5\.00 \(estimate\)$/m);
+});
+
+test('host antigravity skips budget check', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, host: 'antigravity', git: { mode: 'local' } }));
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
+  assert.ok(!/budget:/.test(r.stdout));
 });
