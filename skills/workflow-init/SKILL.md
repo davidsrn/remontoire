@@ -20,7 +20,7 @@ Read the repo and fill in what it answers; note the source of each value.
 - `host`: `claude` if only `.claude/` exists, `antigravity` if only `.agents/` exists, else `both`.
 - `base` and `mode`: `git remote` and `git branch -a`. A `develop` branch means `gitflow` with base `develop`; a remote without `develop` means `pr` with the default branch as base; no remote means `local` with the current branch as base.
 - `ci`: `true` when the remote is on GitHub or `.github/` exists, else `false`.
-- Claude models (host `claude` or `both`): never use a hardcoded list. Take the available models from your own context (the model family your environment lists) and offer them in alias form (`fable`, `opus`, ...) so agent files track new releases. The recommended `plannerModel` is `model` from `.claude/settings.json`, else `~/.claude/settings.json`, else the current session model; the recommended `workerModel` is the next model below it, and `lowModel` the smallest. When the list is not in your context (for example, running in Antigravity), offer the settings model if found and let the user type the rest.
+- Claude models (host `claude` or `both`): never use a hardcoded list. Take the available models from your own context (the model family your environment lists) and offer them in alias form (`fable`, `opus`, ...) so agent files track new releases. The recommended `plannerModel` is `model` from `.claude/settings.json`, else `~/.claude/settings.json`, else the current session model; the recommended `workerModel` is the next model below it, and `lowModel` the smallest. When the list is not in your context (for example, running in Antigravity), recommend only `plannerModel` from `model` in settings and ask `workerModel` and `lowModel` with no recommendation. Never infer a ranking from `modelSettings`, effort levels or names.
 - Antigravity models (host `antigravity` or `both`): run `agy models` and use its IDs; never use a hardcoded list and do not rank them.
 
 ## Questions
@@ -43,7 +43,7 @@ Read the repo and fill in what it answers; note the source of each value.
 1. Run discovery.
 2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in two calls of at most 4 questions: one question per value with the discovered value as the recommended option. If `project` was not discovered, ask it as plain text first. Skip a question only when it has a single sensible answer, and list it in the summary instead.
 3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended.
-4. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer the current session model and the first IDs of the list as options, and accept any listed ID through "Other"; reject an ID that is not in the list.
+4. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list.
 5. If `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
 
 ## Steps
@@ -58,5 +58,5 @@ Read the repo and fill in what it answers; note the source of each value.
    - Enable branch protection for the base branch on GitHub. With `merge` set to `auto` it must not require approving reviews.
    - Run `gh auth login` if `gh` is not authenticated.
    - If using Claude Code, install the superpowers plugin if `claude plugin list` does not show it.
-   - If using Antigravity and `rmt` is not on PATH, run `npm link` from the remontoire plugin directory.
+   - If using Antigravity and `rmt` is not on PATH, run `npm link` from a remontoire git checkout (not from the installed plugin copy, which a reinstall replaces).
 6. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing.
