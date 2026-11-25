@@ -37,3 +37,103 @@ test('missing credentials returns 1 and prints one line', () => {
   assert.strictEqual(r.stdout.trim().split('\n').length, 1);
   assert.notStrictEqual(r.stdout.trim(), '');
 });
+
+const fs = require('fs');
+const path = require('path');
+const { tmpRepo } = require('./helpers');
+
+const BLANK = {
+  ANTHROPIC_API_KEY: '',
+  ANTHROPIC_AUTH_TOKEN: '',
+  CLAUDE_CODE_USE_BEDROCK: '',
+  CLAUDE_CODE_USE_VERTEX: '',
+  CLAUDE_CODE_USE_FOUNDRY: '',
+  CLAUDE_CONFIG_DIR: '',
+  RMT_USAGE_JSON: '',
+  AUTOPILOT_USAGE_JSON: '',
+  RMT_NO_KEYCHAIN: '1',
+};
+
+function writeSettings(dir, name, obj) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), typeof obj === 'string' ? obj : JSON.stringify(obj));
+}
+
+function billingEnv(home, extra = {}) {
+  return { ...BLANK, HOME: home, USERPROFILE: home, ...extra };
+}
+
+function apiBillingIn(cwd, env) {
+  const saved = {};
+  for (const k of Object.keys(env)) {
+    saved[k] = process.env[k];
+    process.env[k] = env[k];
+  }
+  try {
+    return require('../lib/usage').apiBilling(cwd);
+  } finally {
+    for (const k of Object.keys(saved)) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+}
+
+test('apiKeyHelper in user settings counts as API billing', () => {
+  const home = tmpRoot();
+  const repo = tmpRepo();
+  writeSettings(path.join(home, '.claude'), 'settings.json', { apiKeyHelper: 'echo k' });
+  assert.strictEqual(apiBillingIn(repo, billingEnv(home)), 'apiKeyHelper');
+});
+
+test('apiKeyHelper honours CLAUDE_CONFIG_DIR', () => {
+  const home = tmpRoot();
+  const cfg = tmpRoot();
+  const repo = tmpRepo();
+  writeSettings(cfg, 'settings.json', { apiKeyHelper: 'echo k' });
+  assert.strictEqual(apiBillingIn(repo, billingEnv(home, { CLAUDE_CONFIG_DIR: cfg })), 'apiKeyHelper');
+});
+
+test('apiKeyHelper in project settings counts as API billing', () => {
+  const repo = tmpRepo();
+  writeSettings(path.join(repo, '.claude'), 'settings.json', { apiKeyHelper: 'echo k' });
+  assert.strictEqual(apiBillingIn(repo, billingEnv(tmpRoot())), 'apiKeyHelper');
+});
+
+test('apiKeyHelper in local settings counts as API billing', () => {
+  const repo = tmpRepo();
+  writeSettings(path.join(repo, '.claude'), 'settings.local.json', { apiKeyHelper: 'echo k' });
+  assert.strictEqual(apiBillingIn(repo, billingEnv(tmpRoot())), 'apiKeyHelper');
+});
+
+test('env var wins over apiKeyHelper', () => {
+  const repo = tmpRepo();
+  writeSettings(path.join(repo, '.claude'), 'settings.json', { apiKeyHelper: 'echo k' });
+  assert.strictEqual(apiBillingIn(repo, billingEnv(tmpRoot(), { ANTHROPIC_API_KEY: 'x' })), 'ANTHROPIC_API_KEY');
+});
+
+test('empty apiKeyHelper is not API billing', () => {
+  const repo = tmpRepo();
+  writeSettings(path.join(repo, '.claude'), 'settings.json', { apiKeyHelper: '' });
+  assert.strictEqual(apiBillingIn(repo, billingEnv(tmpRoot())), null);
+});
+
+test('malformed settings file does not throw', () => {
+  const repo = tmpRepo();
+  writeSettings(path.join(repo, '.claude'), 'settings.json', '{not json');
+  assert.strictEqual(apiBillingIn(repo, billingEnv(tmpRoot())), null);
+});
+
+test('apiBilling falls back to cwd outside a git repo', () => {
+  const dir = tmpRoot();
+  writeSettings(path.join(dir, '.claude'), 'settings.json', { apiKeyHelper: 'echo k' });
+  assert.strictEqual(apiBillingIn(dir, billingEnv(tmpRoot())), 'apiKeyHelper');
+});
+
+test('rmt usage with apiKeyHelper reports API billing', () => {
+  const home = tmpRoot();
+  writeSettings(path.join(home, '.claude'), 'settings.json', { apiKeyHelper: 'echo k' });
+  const r = runRmt(['usage'], { cwd: tmpRepo(), env: billingEnv(home) });
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.stdout.trim(), 'API billing (apiKeyHelper)');
+});
