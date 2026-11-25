@@ -130,6 +130,13 @@ test('explicit protected answer overrides the computed list', () => {
   assert.deepStrictEqual(readJson(path.join(repo, '.remontoire.json')).git.protected, ['dev', 'main']);
 });
 
+test('apply creates the status archive and the rotation rule', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  assert.ok(fs.readFileSync(path.join(repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8').startsWith('# Status archive'));
+  assert.match(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), /more than 30 dated lines.*docs\/STATUS_ARCHIVE\.md/);
+});
+
 test('gitflow protects base and main', () => {
   const { repo, file } = setup({ mode: 'gitflow', base: 'develop' });
   apply(repo, file);
