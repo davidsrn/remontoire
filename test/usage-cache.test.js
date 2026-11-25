@@ -24,7 +24,7 @@ function setEnv(home, url, cache) {
   fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
   Object.assign(process.env, {
     HOME: home, USERPROFILE: home, RMT_USAGE_URL: url, RMT_USAGE_CACHE: cache, RMT_NO_KEYCHAIN: '1',
-    RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '',
+    RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', ANTHROPIC_API_KEY: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '',
   });
 }
 
