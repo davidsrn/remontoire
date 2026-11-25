@@ -53,8 +53,8 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 5. `base`: base branch (default `main`)
 6. `merge`: `human` (default) or `auto`
 7. `coordination`: several parallel sessions in this repo? (default false)
-8. `plannerModel` (default `opus`)
-9. `workerModel` (default `sonnet`)
+8. `plannerModel`, `workerModel`, `lowModel` (Claude hosts): offered from the session's own model list in alias form; the recommended planner is the `model` in Claude settings
+9. `agyHigh`, `agyMedium`, `agyLow` (Antigravity hosts): IDs from `agy models`, written to `models.antigravity`; `agyMedium` recommends `inherit`
 10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? (default false)
 11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true)
 12. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)

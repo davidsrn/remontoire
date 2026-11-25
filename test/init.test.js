@@ -108,6 +108,22 @@ test('local mode writes docs allow list', () => {
   assert.deepStrictEqual(cfg.git.allowOnProtected, ['**/*.md', 'docs/**', '.remontoire.json', '.claude/**', '.agents/**', '.gitignore']);
 });
 
+test('antigravity model answers write models.antigravity and AGENTS.md line', () => {
+  const { repo, file } = setup({ agyHigh: 'gemini-4-neon-high', agyMedium: 'inherit', agyLow: 'gemini-3.8-flash-low' });
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.deepStrictEqual(cfg.models.antigravity, { low: 'gemini-3.8-flash-low', medium: 'inherit', high: 'gemini-4-neon-high' });
+  assert.ok(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('Antigravity tiers: high `gemini-4-neon-high`, medium `inherit`, low `gemini-3.8-flash-low`'));
+});
+
+test('no antigravity model answers leaves models.antigravity unset', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.strictEqual(cfg.models.antigravity, undefined);
+  assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('Antigravity tiers'));
+});
+
 test('gitflow protects base and main', () => {
   const { repo, file } = setup({ mode: 'gitflow', base: 'develop' });
   apply(repo, file);
