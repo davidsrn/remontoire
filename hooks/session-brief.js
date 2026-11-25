@@ -2,8 +2,30 @@ const { isAgy, readStdin, cwdOf, agyInject } = require('./_io');
 
 function cut(s, n) { return s.length > n ? s.slice(0, n - 3) + '...' : s; }
 
+// The usage read is capped so a slow endpoint never costs the brief (SessionStart has 15 s).
+const USAGE_WAIT_MS = 3000;
+let usageTimedOut = false;
+
+function within(p, ms) {
+  let t;
+  const late = new Promise((res) => {
+    t = setTimeout(() => {
+      usageTimedOut = true;
+      res(null);
+    }, ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(t));
+}
+
+// A timed-out usage request still holds the event loop: exit once stdout is flushed.
+function write(text) {
+  if (usageTimedOut) process.stdout.write(text, () => process.exit(0));
+  else process.stdout.write(text);
+}
+
 const noop = () => {
-  if (isAgy) process.stdout.write('{}');
+  if (isAgy) write('{}');
+  else if (usageTimedOut) process.exit(0);
 };
 
 readStdin(async (raw) => {
@@ -21,7 +43,7 @@ readStdin(async (raw) => {
     if (!isAgy && input.session_id && config.usage.sessionPct > 0) {
       // Baseline for the pct budget at the session's start (best effort, before any early return).
       try {
-        const u = await require('../lib/usage').readUsage();
+        const u = await within(require('../lib/usage').readUsage(), USAGE_WAIT_MS);
         if (u && u.five_hour) require('../lib/budget').observe(input.session_id, u.five_hour);
       } catch (e) {}
     }
@@ -62,7 +84,7 @@ readStdin(async (raw) => {
     }
     if (out.length > 1) {
       const text = out.join('\n');
-      process.stdout.write(isAgy ? agyInject(text) : text + '\n');
+      write(isAgy ? agyInject(text) : text + '\n');
     } else {
       noop();
     }

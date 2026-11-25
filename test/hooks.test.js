@@ -441,6 +441,43 @@ test('session-brief', async (t) => {
     fs.writeFileSync(path.join(r2, 'docs', 'STATE.md'), 'BLOCKED\n');
     assert.match((await brief(r2)).out, /STATUS line 1: BLOCKED/);
   });
+  await t.test('session-brief: a usage endpoint that never answers does not hold the brief', async () => {
+    const http = require('http');
+    const server = http.createServer(() => {}); // never responds
+    await new Promise((res) => server.listen(0, '127.0.0.1', res));
+    try {
+      const home = tmpRoot();
+      fs.mkdirSync(path.join(home, '.claude'));
+      fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
+      const r5 = repoWithConfig({ usage: { sessionPct: 10 } });
+      fs.writeFileSync(path.join(r5, 'STATUS.md'), 'IN_PROGRESS\n');
+      const start = Date.now();
+      const r = await hook(
+        'session-brief',
+        { hook_event_name: 'SessionStart', session_id: 's10', cwd: r5 },
+        {
+          ...env,
+          ...BLANK,
+          HOME: home,
+          USERPROFILE: home,
+          AUTOPILOT_DIR: path.join(home, 'ap'),
+          RMT_USAGE_JSON: '',
+          AUTOPILOT_USAGE_JSON: '',
+          RMT_NO_KEYCHAIN: '1',
+          RMT_USAGE_CACHE: path.join(home, 'cache.json'),
+          RMT_USAGE_URL: 'http://127.0.0.1:' + server.address().port + '/usage',
+        },
+        14000
+      );
+      const took = Date.now() - start;
+      assert.match(r.out, /STATUS line 1: IN_PROGRESS/);
+      assert.strictEqual(r.code, 0);
+      assert.ok(took < 8000, 'took ' + took + ' ms');
+    } finally {
+      if (server.closeAllConnections) server.closeAllConnections();
+      await new Promise((res) => server.close(res));
+    }
+  });
   await t.test('session-brief: subagent silent', async () => {
     const r = await hook('session-brief', { hook_event_name: 'SessionStart', session_id: 's9', cwd: repo, agent_id: 'w' }, env);
     assert.strictEqual(r.out, '');
