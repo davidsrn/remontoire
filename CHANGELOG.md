@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ### Changed
 - Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
+- Usage readings are cached: reused for 60 s, and used for up to 15 min when the endpoint errors (for example HTTP 429), so a rate limit does not stop autopilot.
 
 ## [0.1.0] - 2026-11-24
 
