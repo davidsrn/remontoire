@@ -75,7 +75,10 @@ Whoever adds or moves a spec or plan updates this table.
   when `.remontoire.json` allows it.
 - Keep commits small, one task per commit.
 - Effort routing (3 tiers): tasks in `PLAN.md` may tag `[low]`, `[medium]`, or `[high]`. When untagged, classify before delegating without spawning a separate classifier: `low` for single-file doc/config/mechanical edits or small fix re-reviews (<100 lines); `medium` for standard 1-4 file tasks with clear specs; `high` for cross-cutting architecture, subtle invariants, whole-branch reviews, or debugging after 2 failed gate rounds. Set `models.forceEffort` (`"low"`, `"medium"`, or `"high"`) in `.remontoire.json` to override all delegated tiers; hooks enforce it.
-- Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.
+{{#if plannerModel}}- Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.
+{{/if}}
+{{#if agyHigh}}- Antigravity tiers: high `{{agyHigh}}`, medium `{{agyMedium}}`, low `{{agyLow}}` (`models.antigravity` in `.remontoire.json`).
+{{/if}}
 {{#if reReviewer}}
 - Fix rounds: route the scoped re-review of a fix round to `re-reviewer` only when the fix diff adds no new files and is under about 100 changed lines. Full task reviews and larger or risky fixes go to `reviewer`.
 {{/if}}

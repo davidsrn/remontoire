@@ -44,7 +44,7 @@ npm link
 
 ## /workflow-init
 
-Run it in a git repository. It interviews you one question at a time:
+Run it in a git repository. It first reads the repo to discover `project`, `host`, `testCommand`, `mode`, `base` and `ci`, asks you to confirm those, then asks the remaining questions as pick-one prompts (`AskUserQuestion` in Claude Code, plain text where the host has no question tool). If the chosen base branch does not exist, it offers to create it. The answers:
 
 1. `project`: one-line description
 2. `host`: `both` (default), `claude`, or `antigravity`
@@ -53,8 +53,8 @@ Run it in a git repository. It interviews you one question at a time:
 5. `base`: base branch (default `main`)
 6. `merge`: `human` (default) or `auto`
 7. `coordination`: several parallel sessions in this repo? (default false)
-8. `plannerModel` (default `opus`)
-9. `workerModel` (default `sonnet`)
+8. `plannerModel`, `workerModel`, `lowModel` (Claude hosts): offered from the session's own model list in alias form; the recommended planner is the `model` in Claude settings
+9. `agyHigh`, `agyMedium`, `agyLow` (Antigravity hosts): IDs from `agy models`, written to `models.antigravity`; `agyMedium` recommends `inherit`
 10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? (default false)
 11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true)
 12. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
@@ -119,7 +119,7 @@ Run from a task branch worktree.
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, plugin version. Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, plugin version. Exits 1 if any check fails.
 
 ## Hooks
 
@@ -166,7 +166,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 
 - `version`: config schema version. A file newer than the plugin makes `rmt doctor` fail.
 - `host`: `"both"`, `"claude"`, or `"antigravity"`.
-- `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`.
+- `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`. `/workflow-init` sets `git.protected` to the base branch, plus `main` in `gitflow`.
 - `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of files allowed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.
 - `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h percentage at which agent launches are denied.
