@@ -28,12 +28,18 @@ process.stdin.on('end', async () => {
     const seq = loadSeq(f) + 1;
     fs.writeFileSync(f, String(seq));
     if (input.hook_event_name !== 'Stop' || !ap.isOn(sid)) return;
+    const budget = require('../lib/budget');
+    const spent = async (r) => (await budget.state(cwd, sid, r)).level === 'spent';
+    const done = () => !!require('../lib/goal').readGoal(sid)?.doneAt;
+    if (done()) return;
     const u = await ap.usage();
     if (ap.pct(u.seven_day) >= L.limit7d || ap.pct(u.five_hour) < L.limit5h || !u.five_hour.resets_at) return;
+    if ((await spent(u)) || done()) return;
     setTimeout(async () => {
       try {
         if (loadSeq(f) !== seq || !ap.isOn(sid)) return;
-        if (ap.pct((await ap.usage()).seven_day) >= L.limit7d) return;
+        const now = await ap.usage();
+        if (ap.pct(now.seven_day) >= L.limit7d || (await spent(now)) || done()) return;
         if (loadSeq(f) !== seq) return;
         fs.writeFileSync(f, String(seq + 1));
         process.stderr.write(MSG);

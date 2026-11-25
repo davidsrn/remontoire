@@ -6,15 +6,38 @@ const { spawn, execFileSync } = require('child_process');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..');
-const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief'];
+const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief', 'session-goal'];
 
-function hook(name, input, env = {}) {
+// This machine may set API billing vars: hooks that read the budget get an explicit env.
+const BLANK_HOME = tmpRoot();
+const BLANK = {
+  ANTHROPIC_API_KEY: '',
+  ANTHROPIC_AUTH_TOKEN: '',
+  CLAUDE_CODE_USE_BEDROCK: '',
+  CLAUDE_CODE_USE_VERTEX: '',
+  CLAUDE_CODE_USE_FOUNDRY: '',
+  CLAUDE_CONFIG_DIR: '',
+  HOME: BLANK_HOME,
+  USERPROFILE: BLANK_HOME,
+};
+
+function hook(name, input, env = {}, timeoutMs) {
   return new Promise((resolve) => {
     const p = spawn('node', [path.join(ROOT, 'hooks', name + '.js')], { env: { ...process.env, ...env } });
     let out = '';
+    let timer = null;
+    if (timeoutMs) {
+      timer = setTimeout(() => {
+        p.kill();
+        resolve({ out, code: 'timeout' });
+      }, timeoutMs);
+    }
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (out += d));
-    p.on('close', (code) => resolve({ out, code }));
+    p.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ out, code });
+    });
     p.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
   });
 }
@@ -110,7 +133,7 @@ test('keepalive', async (t) => {
 test('autopilot-resume', async (t) => {
   const repo = repoWithConfig();
   const dir = path.join(tmpRoot(), 'ap');
-  const env = (u) => ({ AUTOPILOT_DIR: dir, AUTOPILOT_PAD_SECONDS: '0', RMT_USAGE_JSON: u, AUTOPILOT: '' });
+  const env = (u) => ({ ...BLANK, AUTOPILOT_DIR: dir, AUTOPILOT_PAD_SECONDS: '0', RMT_USAGE_JSON: u, AUTOPILOT: '' });
   const apr = (ev, sid, u, x = {}, e = {}) => hook('autopilot-resume', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, { ...env(u), ...e });
 
   await t.test('autopilot: no flag, no wake', async () => {
@@ -153,7 +176,7 @@ test('usage-context', async (t) => {
   const dir = path.join(tmpRoot(), 'ap');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'u2'), '');
-  const env = (u) => ({ AUTOPILOT_DIR: dir, RMT_USAGE_JSON: u, AUTOPILOT: '' });
+  const env = (u) => ({ ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: u, AUTOPILOT: '' });
   const uc = (sid, u, cwd = repo, x = {}) =>
     hook('usage-context', { hook_event_name: 'PreToolUse', session_id: sid, cwd, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' }, ...x }, env(u));
 
@@ -192,14 +215,14 @@ test('usage-context', async (t) => {
   });
   await t.test('usage-context: autopilot without usage denies and asks to stop', async () => {
     const home = tmpRoot();
-    const r = await hook('usage-context', { hook_event_name: 'PreToolUse', session_id: 'u2', cwd: repo, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, { AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
+    const r = await hook('usage-context', { hook_event_name: 'PreToolUse', session_id: 'u2', cwd: repo, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, { ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
     const o = JSON.parse(r.out).hookSpecificOutput;
     assert.strictEqual(o.permissionDecision, 'deny');
     assert.match(o.permissionDecisionReason, /usage unavailable.*rmt autopilot off/);
   });
   await t.test('usage-context: no usage and no autopilot stays silent', async () => {
     const home = tmpRoot();
-    const r = await hook('usage-context', { hook_event_name: 'PreToolUse', session_id: 'u1', cwd: repo, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, { AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
+    const r = await hook('usage-context', { hook_event_name: 'PreToolUse', session_id: 'u1', cwd: repo, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, { ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
     assert.strictEqual(r.out, '');
   });
   await t.test('usage-context: forceEffort denies mismatched Agent model even without usage', async () => {
@@ -233,6 +256,97 @@ test('usage-context', async (t) => {
       tool_input: { subagent_type: 'web-fetch', model: 'opus' },
     }, env(use(20, 10)));
     assert.strictEqual(wf.out, '');
+  });
+
+  await t.test('goal: autopilot-resume skips the wake when the goal is done', async () => {
+    fs.writeFileSync(path.join(dir, 'gd1'), '');
+    fs.writeFileSync(path.join(dir, 'gd1.goal.json'), JSON.stringify({ text: 'x', task: null, check: null, setAt: 't', doneAt: '2030-01-01T00:00:00Z' }));
+    const soon = new Date(Date.now() + 2000).toISOString();
+    const u = JSON.stringify({ five_hour: { utilization: 85, resets_at: soon }, seven_day: { utilization: 10, resets_at: soon } });
+    // Without the goal check this would sleep ~32 s and hit the timeout.
+    const r = await hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'gd1', cwd: repo }, { ...env(u), AUTOPILOT_PAD_SECONDS: '30' }, 20000);
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /autopilot-resume/);
+  });
+});
+
+test('session budget', async (t) => {
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  const R = '2030-01-01T00:00:00Z';
+  const reading = (five) => JSON.stringify({ five_hour: { utilization: five, resets_at: R }, seven_day: { utilization: 10, resets_at: R } });
+  const api = { ...BLANK, AUTOPILOT_DIR: dir, AUTOPILOT: '', ANTHROPIC_API_KEY: 'x', RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', RMT_NO_KEYCHAIN: '1' };
+  const sub = (u) => ({ ...BLANK, AUTOPILOT_DIR: dir, AUTOPILOT: '', RMT_USAGE_JSON: u });
+  const agent = (sid, cwd, env) =>
+    hook('usage-context', { hook_event_name: 'PreToolUse', session_id: sid, cwd, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, env);
+  const out = (r) => JSON.parse(r.out).hookSpecificOutput;
+  const usd = repoWithConfig({ usage: { sessionUsd: 5 } });
+
+  await t.test('budget: API billing spent denies Agent', async () => {
+    fs.writeFileSync(path.join(dir, 'b1.cost'), '5.2');
+    const o = out(await agent('b1', usd, api));
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /^Session budget spent \(\$5\.20\/\$5\.00, estimate\)\. Launch nothing new, let running workers finish, commit, write the STATUS handoff \(say the session goal is unfinished if one is set\), run `rmt autopilot off`, and end\.$/);
+  });
+  await t.test('budget: API billing warn adds context', async () => {
+    fs.writeFileSync(path.join(dir, 'b2.cost'), '4.2');
+    const o = out(await agent('b2', usd, api));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /Session budget at 84% \(\$4\.20\/\$5\.00, estimate\): finish the current task, launch only ~5 min tasks\./);
+  });
+  await t.test('budget: API billing without cost file is unmeasured, no deny', async () => {
+    const o = out(await agent('b3', usd, api));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /Session budget unmeasured: set the status line to `rmt statusline`\./);
+  });
+  await t.test('budget: sessionUsd 0 under API billing stays silent', async () => {
+    const off = repoWithConfig({ usage: { sessionUsd: 0 } });
+    fs.writeFileSync(path.join(dir, 'b4.cost'), '9');
+    assert.strictEqual((await agent('b4', off, api)).out, '');
+  });
+  await t.test('budget: without config not checked', async () => {
+    fs.writeFileSync(path.join(dir, 'b5.cost'), '9');
+    assert.strictEqual((await agent('b5', tmpRepo(), api)).out, '');
+  });
+  const pct = repoWithConfig({ usage: { sessionPct: 10 } });
+  const base = (sid, start, resetsAt = R) => fs.writeFileSync(path.join(dir, sid + '.budget.json'), JSON.stringify({ start, last: start, resetsAt, carried: 0 }));
+  await t.test('budget: subscription spent denies Agent', async () => {
+    base('b6', 30);
+    const o = out(await agent('b6', pct, sub(reading(41))));
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /^Session budget spent \(11 pts\/10 pts, estimate\)/);
+  });
+  await t.test('budget: subscription spent prints stop line on hand-back', async () => {
+    base('b7', 30);
+    const r = await hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: 'b7', cwd: pct, prompt: '<task-notification>' }, sub(reading(41)));
+    assert.match(r.out, /^Session budget spent \(11 pts\/10 pts, estimate\)\. Launch nothing new.*rmt autopilot off`, and end\.\n$/);
+  });
+  await t.test('budget: subscription under budget keeps usage message', async () => {
+    base('b8', 38);
+    const o = out(await agent('b8', pct, sub(reading(41))));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /^Session usage 5h: 41%/);
+    assert.doesNotMatch(o.additionalContext, /Session budget/);
+  });
+  await t.test('budget: unmeasured line on hand-back without usage', async () => {
+    const r = await hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: 'b9', cwd: usd, prompt: '<task-notification>' }, api);
+    assert.strictEqual(r.out, 'Session budget unmeasured: set the status line to `rmt statusline`.\n');
+  });
+  await t.test('budget: autopilot-resume skips the wake when spent', async () => {
+    fs.writeFileSync(path.join(dir, 'b10'), '');
+    const soon = new Date(Date.now() + 2000).toISOString();
+    base('b10', 70, soon);
+    const u = JSON.stringify({ five_hour: { utilization: 85, resets_at: soon }, seven_day: { utilization: 10, resets_at: R } });
+    // Without the budget check this would sleep ~32 s and hit the timeout.
+    const r = await hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'b10', cwd: pct }, { ...sub(u), AUTOPILOT_PAD_SECONDS: '30' }, 20000);
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /autopilot-resume/);
+  });
+  await t.test('budget: session-brief records the baseline without STATUS.md', async () => {
+    const r = await hook('session-brief', { hook_event_name: 'SessionStart', session_id: 'b11', cwd: pct }, { ...sub(reading(23)), COORD_DIR: '', BROADCAST_DIR: '' });
+    assert.strictEqual(r.out, '');
+    const b = JSON.parse(fs.readFileSync(path.join(dir, 'b11.budget.json'), 'utf8'));
+    assert.strictEqual(b.start, 23);
   });
 });
 
@@ -327,6 +441,43 @@ test('session-brief', async (t) => {
     fs.writeFileSync(path.join(r2, 'docs', 'STATE.md'), 'BLOCKED\n');
     assert.match((await brief(r2)).out, /STATUS line 1: BLOCKED/);
   });
+  await t.test('session-brief: a usage endpoint that never answers does not hold the brief', async () => {
+    const http = require('http');
+    const server = http.createServer(() => {}); // never responds
+    await new Promise((res) => server.listen(0, '127.0.0.1', res));
+    try {
+      const home = tmpRoot();
+      fs.mkdirSync(path.join(home, '.claude'));
+      fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
+      const r5 = repoWithConfig({ usage: { sessionPct: 10 } });
+      fs.writeFileSync(path.join(r5, 'STATUS.md'), 'IN_PROGRESS\n');
+      const start = Date.now();
+      const r = await hook(
+        'session-brief',
+        { hook_event_name: 'SessionStart', session_id: 's10', cwd: r5 },
+        {
+          ...env,
+          ...BLANK,
+          HOME: home,
+          USERPROFILE: home,
+          AUTOPILOT_DIR: path.join(home, 'ap'),
+          RMT_USAGE_JSON: '',
+          AUTOPILOT_USAGE_JSON: '',
+          RMT_NO_KEYCHAIN: '1',
+          RMT_USAGE_CACHE: path.join(home, 'cache.json'),
+          RMT_USAGE_URL: 'http://127.0.0.1:' + server.address().port + '/usage',
+        },
+        14000
+      );
+      const took = Date.now() - start;
+      assert.match(r.out, /STATUS line 1: IN_PROGRESS/);
+      assert.strictEqual(r.code, 0);
+      assert.ok(took < 8000, 'took ' + took + ' ms');
+    } finally {
+      if (server.closeAllConnections) server.closeAllConnections();
+      await new Promise((res) => server.close(res));
+    }
+  });
   await t.test('session-brief: subagent silent', async () => {
     const r = await hook('session-brief', { hook_event_name: 'SessionStart', session_id: 's9', cwd: repo, agent_id: 'w' }, env);
     assert.strictEqual(r.out, '');
@@ -354,5 +505,55 @@ test('session-brief', async (t) => {
     const out = (await brief(r5)).out;
     assert.match(out, /Models: low=haiku, medium=sonnet, high=opus/);
     assert.match(out, /OVERRIDE active: forceEffort=low/);
+  });
+});
+
+test('session-goal', async (t) => {
+  const dir = tmpRoot();
+  const env = { AUTOPILOT_DIR: dir, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', CLAUDE_CODE_USE_FOUNDRY: '' };
+  const repo = repoWithConfig();
+  const put = (sid, g) => fs.writeFileSync(path.join(dir, sid + '.goal.json'), typeof g === 'string' ? g : JSON.stringify(g));
+  const run = (ev, sid, cwd = repo, x = {}) => hook('session-goal', { hook_event_name: ev, session_id: sid, cwd, ...x }, env);
+
+  await t.test('session-goal: set goal on UserPromptSubmit', async () => {
+    put('g1', { text: 'fix login', task: 'Task 3', check: 'npm test', setAt: 1, doneAt: null });
+    const r = await run('UserPromptSubmit', 'g1');
+    assert.strictEqual(r.out.trim(), 'Session goal: fix login (task: Task 3) (check: npm test). Stay on it; for unrelated requests, suggest a new session.');
+  });
+  await t.test('session-goal: text only', async () => {
+    put('g1b', { text: 'fix login', setAt: 1 });
+    assert.strictEqual((await run('UserPromptSubmit', 'g1b')).out.trim(), 'Session goal: fix login. Stay on it; for unrelated requests, suggest a new session.');
+  });
+  await t.test('session-goal: done goal', async () => {
+    put('g2', { text: 'fix login', setAt: 1, doneAt: 2 });
+    assert.strictEqual((await run('UserPromptSubmit', 'g2')).out.trim(), 'Session goal done: fix login. Wrap up: commit, STATUS line and handoff, suggest the next session, and end.');
+  });
+  await t.test('session-goal: no goal on UserPromptSubmit silent', async () => {
+    assert.strictEqual((await run('UserPromptSubmit', 'none')).out, '');
+  });
+  await t.test('session-goal: no goal on SessionStart', async () => {
+    assert.match((await run('SessionStart', 'none')).out, /^No session goal set\. Set one with rmt goal set "<text>" \[--task \.\.\.\] \[--check \.\.\.\] once the task is picked\./);
+  });
+  await t.test('session-goal: goal on SessionStart', async () => {
+    assert.match((await run('SessionStart', 'g1')).out, /^Session goal: fix login/);
+  });
+  await t.test('session-goal: whitespace collapsed and fields cut to 200 chars', async () => {
+    put('g3', { text: 'line one\n\n  line two\tend', task: 'T'.repeat(300), check: 'npm\ntest', setAt: 1, doneAt: null });
+    const out = (await run('UserPromptSubmit', 'g3')).out.trim();
+    assert.strictEqual(out.split('\n').length, 1, out);
+    assert.ok(out.startsWith('Session goal: line one line two end (task: ' + 'T'.repeat(197) + '...) (check: npm test).'), out);
+    put('g4', { text: 'a\nb', setAt: 1, doneAt: 2 });
+    assert.match((await run('UserPromptSubmit', 'g4')).out.trim(), /^Session goal done: a b\. Wrap up/);
+  });
+  await t.test('session-goal: subagent silent', async () => {
+    assert.strictEqual((await run('UserPromptSubmit', 'g1', repo, { agent_id: 'w' })).out, '');
+  });
+  await t.test('session-goal: without config silent', async () => {
+    assert.strictEqual((await run('UserPromptSubmit', 'g1', tmpRepo())).out, '');
+  });
+  await t.test('session-goal: corrupt goal file treated as none', async () => {
+    put('bad', '{nope');
+    assert.strictEqual((await run('UserPromptSubmit', 'bad')).out, '');
+    assert.match((await run('SessionStart', 'bad')).out, /No session goal set/);
   });
 });

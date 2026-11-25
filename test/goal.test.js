@@ -1,0 +1,162 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { tmpRepo, runRmt } = require('./helpers');
+
+const BLANK = {
+  ANTHROPIC_API_KEY: '',
+  ANTHROPIC_AUTH_TOKEN: '',
+  CLAUDE_CODE_USE_BEDROCK: '',
+  CLAUDE_CODE_USE_VERTEX: '',
+  CLAUDE_CODE_USE_FOUNDRY: '',
+};
+
+function setup(cfg = {}) {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, ...cfg }));
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), '# Plan\n- [x] Task 1 done\n- [ ] Task 3 login\n- [ ] Task 4 logout\n');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-'));
+  const env = { ...BLANK, AUTOPILOT_DIR: dir, RMT_SESSION_ID: 's1', CLAUDE_CODE_SESSION_ID: '' };
+  const goal = (args, opts = {}) => runRmt(['goal', ...args], { cwd: opts.cwd || repo, env: { ...env, ...(opts.env || {}) } });
+  return { repo, dir, env, goal, file: path.join(dir, 's1.goal.json') };
+}
+
+test('set, status, clear', () => {
+  const t = setup();
+  const r = t.goal(['set', 'fix login', '--task', 'Task 3', '--check', 'node -e 0']);
+  assert.strictEqual(r.code, 0);
+  const g = JSON.parse(fs.readFileSync(t.file, 'utf8'));
+  assert.strictEqual(g.text, 'fix login');
+  assert.strictEqual(g.task, 'Task 3');
+  assert.strictEqual(g.check, 'node -e 0');
+  assert.strictEqual(g.doneAt, null);
+  assert.ok(g.setAt);
+  const s = t.goal(['status']).stdout;
+  assert.match(s, /fix login/);
+  assert.match(s, /Task 3/);
+  assert.match(s, /node -e 0/);
+  assert.strictEqual(t.goal(['clear']).code, 0);
+  assert.match(t.goal(['status']).stdout, /no goal/);
+});
+
+test('done: failing check, passing check, no check', () => {
+  const t = setup();
+  t.goal(['set', 'x', '--check', 'node -e process.exit(1)']);
+  let r = t.goal(['done']);
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(JSON.parse(fs.readFileSync(t.file, 'utf8')).doneAt, null);
+  t.goal(['set', 'x', '--check', 'node -e 0']);
+  r = t.goal(['done']);
+  assert.strictEqual(r.code, 0);
+  assert.ok(JSON.parse(fs.readFileSync(t.file, 'utf8')).doneAt);
+  assert.match(r.stdout, /commit/);
+  assert.match(r.stdout, /rmt goal set '/);
+  t.goal(['set', 'y']);
+  assert.strictEqual(t.goal(['done']).code, 0);
+  assert.ok(JSON.parse(fs.readFileSync(t.file, 'utf8')).doneAt);
+});
+
+test('done without goal', () => {
+  const t = setup();
+  const r = t.goal(['done']);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout + r.stderr, /no goal/);
+});
+
+test('check timeout returns promptly', () => {
+  const t = setup({ goal: { checkTimeoutSeconds: 1 } });
+  t.goal(['set', 'x', '--check', 'node -e "setInterval(()=>{},1000)"']);
+  const r = t.goal(['done']);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /check timed out after 1s/);
+});
+
+test('runCheck kills a hung check within the timeout', async () => {
+  const { runCheck } = require('../lib/goal');
+  const start = Date.now();
+  const r = await runCheck('node -e "setInterval(()=>{},1000)"', os.tmpdir(), 1000);
+  assert.ok(Date.now() - start < 5000, 'took ' + (Date.now() - start));
+  assert.deepStrictEqual(r, { ok: false, tail: 'check timed out after 1s' });
+});
+
+test('runCheck kills the whole process tree on timeout', async () => {
+  const { runCheck } = require('../lib/goal');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmt-pid-'));
+  const pidFile = path.join(dir, 'pid').split(path.sep).join('/');
+  let pid = null;
+  try {
+    const r = await runCheck(`node -e "require('fs').writeFileSync('${pidFile}', String(process.pid)); setInterval(()=>{},1000)"`, dir, 2000);
+    assert.deepStrictEqual(r, { ok: false, tail: 'check timed out after 2s' });
+    pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    assert.ok(pid > 0);
+    let alive = true;
+    for (let i = 0; i < 20 && alive; i++) {
+      try {
+        process.kill(pid, 0);
+        await new Promise((res) => setTimeout(res, 100));
+      } catch (e) {
+        alive = false;
+      }
+    }
+    assert.strictEqual(alive, false, 'check process ' + pid + ' still alive');
+  } finally {
+    if (!pid) {
+      try {
+        pid = Number(fs.readFileSync(pidFile, 'utf8'));
+      } catch (e) {}
+    }
+    if (pid) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (e) {}
+    }
+  }
+});
+
+test('check runs in topLevel', () => {
+  const t = setup();
+  const sub = path.join(t.repo, 'sub');
+  fs.mkdirSync(sub);
+  t.goal(['set', 'x', '--check', `node -e "require('fs').writeFileSync('ran','')"`], { cwd: sub });
+  assert.strictEqual(t.goal(['done'], { cwd: sub }).code, 0);
+  assert.ok(fs.existsSync(path.join(t.repo, 'ran')));
+});
+
+test('check runs in cwd outside a git repo', () => {
+  const t = setup();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmt-norepo-'));
+  t.goal(['set', 'x', '--check', `node -e "require('fs').writeFileSync('ran','')"`], { cwd: dir });
+  const r = t.goal(['done'], { cwd: dir });
+  assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+  assert.ok(fs.existsSync(path.join(dir, 'ran')));
+});
+
+test('wrapUp prompt line round-trips through bash', (ctx) => {
+  const probe = spawnSync('bash', ['-c', 'true']);
+  if (probe.error || probe.status !== 0) return ctx.skip('no bash');
+  const { wrapUp } = require('../lib/goal');
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), `- [ ] it's "$HOME"\n`);
+  const out = wrapUp({ text: 'x', task: null, check: null }, repo);
+  const line = out.split('\n').find((l) => l.includes('rmt goal set '));
+  assert.ok(line);
+  const cmd = line.slice(line.indexOf('rmt goal set ')).replace(/^rmt goal set /, '');
+  const r = spawnSync('bash', ['-c', `printf '%s\n' ${cmd}`], { encoding: 'utf8' });
+  const lines = r.stdout.split('\n');
+  assert.strictEqual(lines[0], `it's "$HOME"`);
+  assert.strictEqual(lines[1], '--task');
+  assert.strictEqual(lines[2], `it's "$HOME"`);
+});
+
+test('no session id, bad json', () => {
+  const t = setup();
+  const r = t.goal(['status'], { env: { RMT_SESSION_ID: '' } });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout + r.stderr, /no session id/);
+  assert.deepStrictEqual(fs.readdirSync(t.dir), []);
+  fs.writeFileSync(t.file, '{');
+  assert.match(t.goal(['status']).stdout, /no goal/);
+});

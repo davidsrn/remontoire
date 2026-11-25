@@ -4,7 +4,20 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- Session goal: `rmt goal set|status|done|clear` keeps one goal per session with an optional check command. `rmt goal done` runs the check and prints the wrap-up steps (commit, STATUS line, handoff, next task prompt). A hook shows the goal on every prompt and nudges to set one at session start, and autopilot treats a done goal as stop. AGENTS.md "Every run" sets the goal from the picked task.
+- `/workflow-init` offers to initialise a git repository (optionally with a remote) when run outside one, and ends with a commit of the files it wrote (on `chore/remontoire-init` plus `rmt land` in `pr` and `gitflow` modes).
+- `/workflow-init` reads a `dev` branch as a gitflow signal like `develop`; without a remote it stays `local` and protects `main` too. `rmt init` accepts an explicit `protected` list.
+- `/workflow-init` scaffolds an empty `docs/STATUS_ARCHIVE.md`; AGENTS.md moves the oldest dated STATUS.md lines there once STATUS.md has more than 30.
+- `/workflow-init` asks for the session budgets (`sessionUsd`, `sessionPct`) and offers to set or wrap the Claude Code status line with `rmt statusline`; an existing project `statusLine` is kept and `rmt init` prints the manual wrap command. AGENTS.md tells agents to run `rmt budget` before a long task.
+- `rmt statusline`: reads Claude Code's status line JSON, records the session's `cost.total_cost_usd` estimate and prints `rmt $<spend>/$<limit> est.` (no limit shown in `pct` mode). `rmt statusline -- '<cmd>'` wraps an existing status line, run verbatim as one argument so its quoting and pipes survive.
+- `rmt budget [--json]`: the session budget (mode `usd` under API billing or `pct` of the 5h window, spend, limit, level), all estimates.
+- Session budget hooks: `usage-context` warns at `usage.budgetWarnAt` (default 0.8) of the limit and denies new `Agent` launches at the limit with a wrap-up instruction. Autopilot (`gate` and the resume hook) stops on a spent budget.
+- `rmt doctor` has a `budget` line, failing when a limit is set but the spend is unmeasured.
+- `goal.checkTimeoutSeconds` (default 600): on timeout `rmt goal done` kills the check and its child processes.
+
 ### Changed
+- API billing detection also covers `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_FOUNDRY`, and an `apiKeyHelper` in Claude settings (user `settings.json`, project `.claude/settings.json` or `.claude/settings.local.json`).
 - Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
 - Usage readings are cached: reused for 60 s, and used for up to 15 min when the endpoint errors (for example HTTP 429), so a rate limit does not stop autopilot.
 

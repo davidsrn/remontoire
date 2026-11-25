@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
 const { render, plan } = require('../lib/init');
 
@@ -122,6 +123,19 @@ test('no antigravity model answers leaves models.antigravity unset', () => {
   const cfg = readJson(path.join(repo, '.remontoire.json'));
   assert.strictEqual(cfg.models.antigravity, undefined);
   assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('Antigravity tiers'));
+});
+
+test('explicit protected answer overrides the computed list', () => {
+  const { repo, file } = setup({ mode: 'local', base: 'dev', protected: ['dev', 'main'] });
+  apply(repo, file);
+  assert.deepStrictEqual(readJson(path.join(repo, '.remontoire.json')).git.protected, ['dev', 'main']);
+});
+
+test('apply creates the status archive and the rotation rule', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  assert.ok(fs.readFileSync(path.join(repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8').startsWith('# Status archive'));
+  assert.match(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), /more than 30 dated lines.*docs\/STATUS_ARCHIVE\.md/);
 });
 
 test('gitflow protects base and main', () => {
@@ -296,4 +310,81 @@ test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rul
     assert.match(txt, /Design check/i);
     assert.ok(txt.includes('READY') && txt.includes('NOT READY'));
   }
+});
+
+test('AGENTS.md template step 3 sets a session goal with the test command', () => {
+  const tpl = fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8');
+  const out = render(tpl, { project: 'X', testCommand: 'npm test' });
+  assert.ok(out.includes('rmt goal set'));
+  assert.ok(out.includes('--check "npm test"'));
+  assert.ok(out.includes('rmt goal done'));
+});
+
+test('configFor writes usage budgets only when answered', () => {
+  const { configFor } = require('../lib/init');
+  assert.deepStrictEqual(configFor({ ...ANSWERS, sessionUsd: 3, sessionPct: 0 }).usage, { sessionUsd: 3, sessionPct: 0 });
+  assert.strictEqual('usage' in configFor(ANSWERS), false);
+});
+
+test('statusLine set merges rmt statusline; wrap wraps the existing command', () => {
+  const { repo } = setup();
+  assert.deepStrictEqual(plan(repo, { ...ANSWERS, statusLine: 'set' }).settingsMerge.statusLine, { type: 'command', command: 'rmt statusline' });
+  const w = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: 'bash ~/sl.sh' });
+  assert.deepStrictEqual(w.settingsMerge.statusLine, { type: 'command', command: "rmt statusline -- 'bash ~/sl.sh'" });
+  assert.strictEqual('statusLine' in plan(repo, { ...ANSWERS, statusLine: 'skip' }).settingsMerge, false);
+});
+
+test('wrap writes the existing command as one single-quoted argument', () => {
+  const { repo } = setup();
+  const w = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: `node "C:/Program Files/x.js" | cat` });
+  assert.strictEqual(w.settingsMerge.statusLine.command, `rmt statusline -- 'node "C:/Program Files/x.js" | cat'`);
+  const q = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: `echo 'hi'` });
+  assert.strictEqual(q.settingsMerge.statusLine.command, `rmt statusline -- 'echo '\\''hi'\\'''`);
+});
+
+test('wrapped status line keeps its pipe end to end through bash', (ctx) => {
+  const probe = spawnSync('bash', ['-c', 'true']);
+  if (probe.error || probe.status !== 0) return ctx.skip('no bash');
+  const { repo } = setup();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"version":1}');
+  const existing = `node -e "process.stdin.on('data',d=>process.stdout.write(JSON.parse(d).session_id))" | node -e "process.stdin.on('data',d=>process.stdout.write(String(d).toUpperCase()))"`;
+  const cmd = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting: existing }).settingsMerge.statusLine.command;
+  assert.ok(cmd.startsWith('rmt '));
+  const bin = path.resolve(__dirname, '..', 'bin', 'rmt').split(path.sep).join('/');
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rmt-sl-'));
+  const r = spawnSync('bash', ['-c', `node '${bin}' ` + cmd.slice(4)], {
+    cwd: repo,
+    input: JSON.stringify({ session_id: 's1', cost: { total_cost_usd: 1 } }),
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, USERPROFILE: home, AUTOPILOT_DIR: path.join(home, 'ap'), CLAUDE_CONFIG_DIR: '' },
+  });
+  assert.strictEqual(r.stdout, 'S1', r.stdout + r.stderr);
+});
+
+test('wrap without an existing command falls back to set', () => {
+  const { repo } = setup();
+  for (const statusLineExisting of [undefined, '', '   ']) {
+    const p = plan(repo, { ...ANSWERS, statusLine: 'wrap', statusLineExisting });
+    assert.deepStrictEqual(p.settingsMerge.statusLine, { type: 'command', command: 'rmt statusline' });
+  }
+});
+
+test('a kept statusLine that already runs rmt statusline gets no wrap hint', () => {
+  const { repo, file } = setup({ statusLine: 'set' });
+  fs.mkdirSync(path.join(repo, '.claude'));
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'rmt statusline' } }));
+  const r = apply(repo, file);
+  assert.match(r.stdout, /statusLine kept: rmt statusline/);
+  assert.doesNotMatch(r.stdout, /wrap it by hand/);
+});
+
+test('an existing project statusLine is kept and named in the output', () => {
+  const { repo, file } = setup({ statusLine: 'set' });
+  fs.mkdirSync(path.join(repo, '.claude'));
+  const sl = { type: 'command', command: 'bash mine.sh' };
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), JSON.stringify({ statusLine: sl }));
+  const r = apply(repo, file);
+  assert.deepStrictEqual(readJson(path.join(repo, '.claude', 'settings.json')).statusLine, sl);
+  assert.match(r.stdout, /statusLine kept: bash mine\.sh/);
+  assert.match(r.stdout, /rmt statusline -- 'bash mine\.sh'/);
 });

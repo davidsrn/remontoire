@@ -11,6 +11,10 @@ Discover what the repo already answers, ask only the rest, then scaffold the rep
 
 Use the host's structured question tool when it has one (`AskUserQuestion` in Claude Code): up to 4 questions per call, the default or discovered value first and marked `(Recommended)`, each option with a one-line description. Free text is always available through "Other". If the host has no such tool, ask in plain text, batching the same groups and stating the default for each. Never make the user type a value that can be offered as an option.
 
+## Not a git repository
+
+If `git rev-parse --is-inside-work-tree` fails, ask before anything else: initialise a local repository (`git init -b main`, recommended), initialise one and add a remote (ask for the URL, then `git remote add origin <url>`), or stop. The repository has no commits until the final commit step, so discovery treats it as new: base is `main`, and mode is `local` without a remote or `pr` with one.
+
 ## Discovery (before asking anything)
 
 Read the repo and fill in what it answers; note the source of each value.
@@ -18,9 +22,11 @@ Read the repo and fill in what it answers; note the source of each value.
 - `project`: `description` in `package.json`, `pyproject.toml` or `Cargo.toml`, else the first sentence of the README.
 - `testCommand`: `npm test` when `package.json` has a real `scripts.test`; else a `test` target in a Makefile, `pytest` for a Python project, `cargo test`, `go test ./...`. Offer `echo ok` as a placeholder when nothing is found.
 - `host`: `claude` if only `.claude/` exists, `antigravity` if only `.agents/` exists, else `both`.
-- `base` and `mode`: `git remote` and `git branch -a`. A `develop` branch means `gitflow` with base `develop`; a remote without `develop` means `pr` with the default branch as base; no remote means `local` with the current branch as base.
+- `base` and `mode`: `git remote` and `git branch -a`. A `develop` or `dev` branch is a gitflow signal: with a remote it means `gitflow` with that branch as base; without a remote it means `local` with that branch as base, and when `main` also exists `protected` is `[<base>, "main"]`. Otherwise a remote means `pr` with the default branch as base, and no remote means `local` with the current branch as base.
 - `ci`: `true` when the remote is on GitHub or `.github/` exists, else `false`.
 - Claude models (host `claude` or `both`): never use a hardcoded list. Take the available models from your own context (the model family your environment lists) and offer them in alias form (`fable`, `opus`, ...) so agent files track new releases. The recommended `plannerModel` is `model` from `.claude/settings.json`, else `~/.claude/settings.json`, else the current session model; the recommended `workerModel` is the next model below it, and `lowModel` the smallest. When the list is not in your context (for example, running in Antigravity), recommend only `plannerModel` from `model` in settings and ask `workerModel` and `lowModel` with no recommendation. Never infer a ranking from `modelSettings`, effort levels or names.
+- `statusLineExisting`: `statusLine.command` from `.claude/settings.json`, else `~/.claude/settings.json` (host `claude` or `both`). Empty when neither sets one.
+- `rmtOnPath` (host `claude` or `both`): whether `rmt` resolves outside the plugin's Bash tool PATH, since Claude Code may run the status line without the plugin `bin/` on PATH. True when `npm ls -g remontoire` lists it (an `npm link` or global install); `command -v rmt` (or `where rmt` on Windows) alone is not enough inside the Bash tool, which has the plugin `bin/` on PATH.
 - Antigravity models (host `antigravity` or `both`): run `agy models` and use its IDs; never use a hardcoded list and do not rank them.
 
 ## Questions
@@ -37,26 +43,35 @@ Read the repo and fill in what it answers; note the source of each value.
 10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? Default `false`.
 11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? Default `true`.
 12. `docsOnProtected`: allow docs-only commits directly on the protected branch (always true for `local` mode)? Default `false`.
+13. `sessionUsd`: per-session spend limit in USD under API billing, an estimate from Claude Code's list prices (`0` = off). Recommended `5`.
+14. `sessionPct`: per-session limit as a percent of the 5h window for subscription use, an estimate (account-wide; `0` = no budget). Recommended `0`.
+15. `statusLine` (host `claude` or `both`, only when `sessionUsd` > 0): `set` (show `rmt statusline`), `wrap` (keep the existing status line and add the estimate; recommended when `statusLineExisting` is set), or `skip`. Recommended `set` when none exists. A `statusLine` already in the project `.claude/settings.json` is never replaced.
 
 ## Flow
 
 1. Run discovery.
 2. Confirm the discovered values (`project`, `host`, `testCommand`, `mode`, `base`, `ci`) in two calls of at most 4 questions: one question per value with the discovered value as the recommended option. If `project` was not discovered, ask it as plain text first. Skip a question only when it has a single sensible answer, and list it in the summary instead.
 3. Ask the policy questions (`merge`, `coordination`, `docsOnProtected`, `reReviewer`) in one call, defaults recommended.
-4. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list.
-5. If `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
+4. Ask the budget questions (`sessionUsd`, `sessionPct` and, when `sessionUsd` > 0 and the host is `claude` or `both`, `statusLine`) in one call, recommended values first. Offer `set` and `wrap` for `statusLine` only when `rmtOnPath` is true; otherwise write `"statusLine":"skip"` and list the status line in the manual steps.
+5. Ask the Claude model questions in one call, then the Antigravity ones in another, skipping the host that is not selected. For Antigravity, print the full `agy models` list first, offer IDs whose effort suffix matches the tier (`*-high` for `agyHigh`, `*-medium` after `inherit` for `agyMedium`, `*-low` for `agyLow`), plus the current session model for `agyHigh` only, with no recommended option for `agyHigh` and `agyLow`, and accept any listed ID through "Other"; reject an ID that is not in the list.
+6. If the repository has commits and `base` does not exist locally or on the remote, ask whether to create it from the current branch (`git branch <base>`); if yes, create it before `rmt init`. If no, list it in the manual steps.
 
 ## Steps
 
 1. Write the answers as JSON to the scratchpad, for example:
-   `{"project":"...","host":"both","testCommand":"...","mode":"pr","base":"main","merge":"human","coordination":false,"plannerModel":"opus","workerModel":"sonnet","lowModel":"haiku","agyHigh":"<id>","agyMedium":"inherit","agyLow":"<id>","reReviewer":false,"ci":true,"docsOnProtected":false}`
-   Omit the model keys for a host that is not selected.
+   `{"project":"...","host":"both","testCommand":"...","mode":"pr","base":"main","merge":"human","coordination":false,"plannerModel":"opus","workerModel":"sonnet","lowModel":"haiku","agyHigh":"<id>","agyMedium":"inherit","agyLow":"<id>","reReviewer":false,"ci":true,"docsOnProtected":false,"sessionUsd":5,"sessionPct":0,"statusLine":"set","statusLineExisting":""}`
+   Omit `statusLine` and `statusLineExisting` for host `antigravity`. Omit the model keys for a host that is not selected. Add `"protected":[...]` only when discovery set it; otherwise `rmt init` derives it from `mode` and `base`.
 2. Run `rmt init <file>` from the repo root. Show the user the create list, the conflicts and any settings merge.
 3. For each conflict, show a diff between the existing file and what the template would render, and ask the user per file what to do. Conflicting files are never touched by `rmt init`; apply any agreed edits by hand.
 4. Run `rmt init <file> --apply`.
-5. Print the manual steps:
+5. Commit the scaffold. Ask first (commit recommended, or leave uncommitted). Stage only what init wrote: the create list, `.remontoire.json`, `.gitignore`, `.claude/settings.json` when merged, and conflict files edited by hand; never `git add -A`, except for the first commit of a repository created in this run, where you show `git status` and ask whether to include the existing files. The message is `chore: add remontoire workflow`.
+   - `local` mode, or a repository with no commits: commit on the current branch.
+   - `pr` or `gitflow` with existing commits: the guard blocks this commit on the protected base, so create `chore/remontoire-init` from `base`, commit there, and offer `rmt land` (push and open the PR).
+   - A remote added in this run: after the first commit, ask whether to push (`git push -u origin <base>`, recommended). Never push without asking.
+6. Print the manual steps:
    - Enable branch protection for the base branch on GitHub. With `merge` set to `auto` it must not require approving reviews.
    - Run `gh auth login` if `gh` is not authenticated.
    - If using Claude Code, install the superpowers plugin if `claude plugin list` does not show it.
    - If using Antigravity and `rmt` is not on PATH, run `npm link` from a remontoire git checkout (not from the installed plugin copy, which a reinstall replaces).
-6. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing.
+   - If using Claude Code with `sessionUsd` > 0 and `rmtOnPath` was false: run `npm link` in a remontoire checkout so the status line can find `rmt`, then re-run `/workflow-init` or set `statusLine` to `{"type":"command","command":"rmt statusline"}` in `.claude/settings.json` by hand. Until then `rmt doctor` reports the budget as unmeasured.
+7. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing.

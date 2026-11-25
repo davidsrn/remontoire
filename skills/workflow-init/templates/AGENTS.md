@@ -11,7 +11,7 @@ specs, reviews and debugging stuck problems.
 |---|---|---|
 | Specs | `docs/specs/` | Design docs and rubrics (template: `docs/specs/_TEMPLATE.md`) |
 | Plan | `PLAN.md` | Task checklist and effort tags |
-| State | `STATUS.md`, `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
+| State | `STATUS.md` (older lines in `docs/STATUS_ARCHIVE.md`), `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
 | Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema |
 | Config | `.remontoire.json` | Git mode, effort routing, thresholds |
 
@@ -35,12 +35,15 @@ Whoever adds or moves a spec or plan updates this table.
    picked; work through PLAN.md unattended only when the user says so. When they do in an interactive session, run
    `rmt autopilot on` (`off` once the plan is ALL_DONE/BLOCKED or the user takes over): hooks then pause you
    at 5h usage >= 80% and wake you after the 5h reset, unless weekly usage is >= 90%.
+   If `rmt goal status` prints `no goal`, run `rmt goal set "<task>" --task "<task>" --check "{{testCommand}}"`
+   (omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
    cannot spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
    lint output; warnings count as FAIL.
 5. Tick the box in PLAN.md, append a dated one-sentence line to STATUS.md, commit, then land the branch: run `rmt land` and follow it.
+   When STATUS.md has more than 30 dated lines, move the oldest to the end of docs/STATUS_ARCHIVE.md in the same commit; line 1 and the current handoff stay.
 6. When the picked tasks are done, report and wait. Before ending a session or switching topics, write a handoff of at most 5 lines
    at the top of STATUS.md (below line 1) and end.
 
@@ -61,6 +64,7 @@ Whoever adds or moves a spec or plan updates this table.
   Never paste full build or log output into context.
 - One topic per session. When switching topics or after a break of more than an hour, write the handoff and
   start a new session instead of continuing a large one.
+- Run `rmt budget` (an estimate) before picking a long task; if little of the session budget is left, pick a short one.
 
 ## Iteration limits
 - Max 3 fix rounds per gate. After that, try one different approach (log it). If that fails too,

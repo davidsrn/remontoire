@@ -38,3 +38,11 @@ test('guard entry points at guard-protected-commit.js on Bash and PowerShell', (
 test('no entry mentions adb', () => {
   assert.doesNotMatch(JSON.stringify(json), /adb/);
 });
+
+test('session-goal is registered on UserPromptSubmit and SessionStart with timeout 10', () => {
+  for (const ev of ['UserPromptSubmit', 'SessionStart']) {
+    const e = entries.find((x) => x.ev === ev && /hooks\/session-goal\.js"$/.test(x.command));
+    assert.ok(e, ev);
+    assert.strictEqual(e.timeout, 10);
+  }
+});
