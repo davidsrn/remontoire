@@ -97,6 +97,15 @@ While on, the Claude Code Stop hook pauses at 5h usage >= `autopilot.pause5h` an
 
 Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, Bedrock, Vertex or Foundry, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds. Readings are cached (`RMT_USAGE_CACHE`, default in the OS temp dir): one under 60 s old is reused without a request, and on an HTTP or network error (such as a 429) one under 15 min old is used before failing closed.
 
+### rmt goal
+
+- `set "<text>" [--task <t>] [--check "<command>"]`: set the session goal, replacing any existing one
+- `status`: print the goal, or `no goal`
+- `done`: with a check, run it from the repo root (the worktree), killed after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints the check's last lines and exits 1. Without a check it marks the goal done and prints the steps. A dirty tree does not block it; the steps start with the commit.
+- `clear`: remove the goal
+
+The goal is per session (same session id variables as autopilot) and lives in the autopilot directory as `<sid>.goal.json`. A hook on both hosts shows `Session goal: ...` on every prompt, tells the session to wrap up once the goal is done, and at session start without a goal nudges to set one. A request outside the goal gets a suggestion to start a new session, never a refusal. Autopilot (`gate` and the resume hook) treats a done goal as stop, so a finished session is not resumed.
+
 ### rmt broadcast
 
 Messages to every session in the repo. Also available via `/broadcast`; `/welcome` runs `welcome`.
