@@ -102,6 +102,8 @@ While on, the Claude Code Stop hook pauses at 5h usage >= `autopilot.pause5h` an
 
 Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper` in Claude settings, Bedrock, Vertex or Foundry, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds. Readings are cached (`RMT_USAGE_CACHE`, default in the OS temp dir): one under 60 s old is reused without a request, and on an HTTP or network error (such as a 429) one under 15 min old is used before failing closed.
 
+The endpoint rate-limits bursts: in a test on 2026-11-26, four quick calls succeeded and every call after that got `429` with `Retry-After: 300` (a 5 min lockout), while one call per minute never did. Scripts of your own that check usage should call `rmt usage`, which goes through the cache, instead of the endpoint. With no reading younger than 15 min, a lockout currently counts as unreadable usage and stops an autopilot session.
+
 ### rmt goal
 
 - `set "<text>" [--task <t>] [--check "<command>"]`: set the session goal, replacing any existing one
@@ -203,6 +205,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 - `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h percentage at which agent launches are denied.
 - `usage.sessionUsd`: per-session spend estimate limit in USD under API billing (default 5, `0` = off). `usage.sessionPct`: per-session limit as a percent of the 5h window otherwise (default 0 = no budget). `usage.budgetWarnAt`: fraction of the limit at which hooks warn (default 0.8).
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
+- The usage thresholds (`usage.contextAt`, `usage.denyAgentAt`, `autopilot.pause5h`, `autopilot.stop7d`) take any number; `100` means run to the limit. The 95% "wrap up" in the rules text is fixed for now.
 - `keepalive.seconds`: idle time before a keepalive wake.
 - `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
