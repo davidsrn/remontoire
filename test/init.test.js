@@ -388,3 +388,10 @@ test('an existing project statusLine is kept and named in the output', () => {
   assert.match(r.stdout, /statusLine kept: bash mine\.sh/);
   assert.match(r.stdout, /rmt statusline -- 'bash mine\.sh'/);
 });
+
+test('multiRepo answer writes coord.multiRepo only when given', () => {
+  const { repo, file } = setup({ multiRepo: true });
+  apply(repo, file);
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).coord.multiRepo, true);
+  assert.strictEqual('coord' in require('../lib/init').configFor(ANSWERS), false);
+});
