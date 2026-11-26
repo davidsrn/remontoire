@@ -46,3 +46,12 @@ test('session-goal is registered on UserPromptSubmit and SessionStart with timeo
     assert.strictEqual(e.timeout, 10);
   }
 });
+
+test('autopilot-compact is registered on PreCompact and SessionStart with timeout 10', () => {
+  for (const ev of ['PreCompact', 'SessionStart']) {
+    const e = entries.find((x) => x.ev === ev && /hooks\/autopilot-compact\.js"$/.test(x.command));
+    assert.ok(e, ev);
+    assert.strictEqual(e.timeout, 10);
+  }
+  assert.ok(!fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8').includes('autopilot-compact'));
+});

@@ -71,6 +71,20 @@ process.stdin.on('end', async () => {
         ladderDeny = true;
       }
     }
+    const checkpoint = () => {
+      if (!found || !sid || input.agent_id || !ap.isOn(input.session_id)) return '';
+      const at = Number(config.autopilot.compactAt);
+      if (!(at > 0)) return '';
+      try {
+        const c = JSON.parse(fs.readFileSync(path.join(ap.DIR, sid + '.context'), 'utf8'));
+        const mark = path.join(ap.DIR, sid + '.checkpoint');
+        if (!(Date.now() - c.at < 10 * 60000) || !(c.pct >= at) || fs.existsSync(mark)) return '';
+        fs.writeFileSync(mark, new Date().toISOString());
+        return 'Context ' + Math.round(c.pct) + '% full: at the next step boundary write the STATUS handoff (task, branch, workers running, next step), commit, then continue; compaction will keep the handoff.';
+      } catch (e) {
+        return '';
+      }
+    };
     // The budget runs before the no-usage path: under API billing there is never a usage reading.
     const extra = [];
     if (found && input.session_id) {
@@ -85,6 +99,8 @@ process.stdin.on('end', async () => {
         if (n.context) extra.push(n.context);
       } catch (e) {}
     }
+    const cp = checkpoint();
+    if (cp) extra.push(cp);
     if (!u) {
       if (ladder) {
         const text = [ladder, ...extra].join(' ');

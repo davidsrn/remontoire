@@ -105,3 +105,17 @@ test('rate_limits fill the usage cache and the output is unchanged', () => {
   assert.strictEqual(c.data.five_hour.utilization, 23.5);
   assert.strictEqual(c.data.seven_day.utilization, 41.2);
 });
+
+test('context_window.used_percentage is recorded and the output is unchanged', () => {
+  const r = run({ ...J, context_window: { used_percentage: 64.2 } });
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.stdout, run(J).stdout);
+  const c = JSON.parse(fs.readFileSync(path.join(r.ap, 's1.context'), 'utf8'));
+  assert.strictEqual(c.pct, 64.2);
+  assert.ok(Math.abs(Date.now() - c.at) < 60000);
+});
+
+test('a null used_percentage writes no context file', () => {
+  const r = run({ ...J, context_window: { used_percentage: null } });
+  assert.ok(!fs.existsSync(path.join(r.ap, 's1.context')));
+});
