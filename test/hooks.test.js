@@ -6,7 +6,7 @@ const { spawn, execFileSync } = require('child_process');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..');
-const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief', 'session-goal'];
+const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief', 'session-goal', 'autopilot-compact'];
 
 // This machine may set API billing vars: hooks that read the budget get an explicit env.
 const BLANK_HOME = tmpRoot();
@@ -717,5 +717,83 @@ test('session-goal', async (t) => {
     put('bad', '{nope');
     assert.strictEqual((await run('UserPromptSubmit', 'bad')).out, '');
     assert.match((await run('SessionStart', 'bad')).out, /No session goal set/);
+  });
+});
+
+test('autopilot-compact', async (t) => {
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'c1'), '');
+  const env = (u) => ({ ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: u || use(30, 10), AUTOPILOT: '' });
+  const ctx = (sid, pct, age = 0) => fs.writeFileSync(path.join(dir, sid + '.context'), JSON.stringify({ pct, at: Date.now() - age }));
+  const uc = (sid, cwd, x = {}) =>
+    hook('usage-context', { hook_event_name: 'PreToolUse', session_id: sid, cwd, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' }, ...x }, env());
+  const repo = repoWithConfig();
+  fs.writeFileSync(path.join(repo, 'STATUS.md'), 'IN_PROGRESS\nHANDOFF 2026-11-26 (x): resume here\n');
+
+  await t.test('checkpoint context at 65% with autopilot, once', async () => {
+    ctx('c1', 65);
+    const r = await uc('c1', repo);
+    assert.match(JSON.parse(r.out).hookSpecificOutput.additionalContext, /Context 65% full: at the next step boundary write the STATUS handoff/);
+    assert.ok(fs.existsSync(path.join(dir, 'c1.checkpoint')));
+    assert.doesNotMatch((await uc('c1', repo)).out, /Context 65%/);
+  });
+  await t.test('no checkpoint at 50%', async () => {
+    ctx('c1', 50);
+    fs.rmSync(path.join(dir, 'c1.checkpoint'), { force: true });
+    assert.doesNotMatch((await uc('c1', repo)).out, /Context \d+% full/);
+  });
+  await t.test('no checkpoint from an old context file', async () => {
+    ctx('c1', 90, 11 * 60000);
+    assert.doesNotMatch((await uc('c1', repo)).out, /Context \d+% full/);
+  });
+  await t.test('no checkpoint without autopilot', async () => {
+    ctx('c2', 90);
+    assert.doesNotMatch((await uc('c2', repo)).out, /Context \d+% full/);
+  });
+  await t.test('no checkpoint for a subagent', async () => {
+    ctx('c1', 90);
+    assert.doesNotMatch((await uc('c1', repo, { agent_id: 'w' })).out, /Context \d+% full/);
+  });
+  await t.test('no checkpoint with compactAt 0', async () => {
+    ctx('c1', 90);
+    assert.doesNotMatch((await uc('c1', repoWithConfig({ autopilot: { compactAt: 0 } }))).out, /Context \d+% full/);
+  });
+  await t.test('checkpoint never turns an allow into a deny', async () => {
+    ctx('c1', 90);
+    fs.rmSync(path.join(dir, 'c1.checkpoint'), { force: true });
+    const r = await uc('c1', repo);
+    assert.doesNotMatch(r.out, /deny/);
+  });
+  await t.test('checkpoint rides on a hand-back prompt', async () => {
+    ctx('c1', 90);
+    fs.rmSync(path.join(dir, 'c1.checkpoint'), { force: true });
+    const r = await hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: 'c1', cwd: repo, prompt: '<task-notification>' }, env());
+    assert.match(r.out, /^Session usage 5h: 30%.*Context 90% full/);
+  });
+
+  const pre = (sid, cwd, x = {}) => hook('autopilot-compact', { hook_event_name: 'PreCompact', trigger: 'auto', session_id: sid, cwd, ...x }, env());
+  await t.test('PreCompact prints the summary instructions with autopilot', async () => {
+    const r = await pre('c1', repo);
+    assert.match(r.out, /latest STATUS handoff line verbatim/);
+    assert.match(r.out, /last commit SHA/);
+  });
+  await t.test('PreCompact silent without autopilot, for a subagent, without config', async () => {
+    assert.strictEqual((await pre('c2', repo)).out, '');
+    assert.strictEqual((await pre('c1', repo, { agent_id: 'w' })).out, '');
+    assert.strictEqual((await pre('c1', tmpRepo())).out, '');
+  });
+  const start = (sid, source, cwd = repo) => hook('autopilot-compact', { hook_event_name: 'SessionStart', source, session_id: sid, cwd }, env());
+  await t.test('SessionStart compact prints the reload text and removes the marker', async () => {
+    fs.writeFileSync(path.join(dir, 'c1.checkpoint'), '');
+    const r = await start('c1', 'compact');
+    assert.match(r.out, /Context was compacted during autopilot\. Re-read the STATUS\.md handoff, run rmt goal status and rmt coord status, check running workers, then continue the plan\./);
+    assert.match(r.out, /IN_PROGRESS/);
+    assert.match(r.out, /resume here/);
+    assert.ok(!fs.existsSync(path.join(dir, 'c1.checkpoint')));
+  });
+  await t.test('SessionStart startup, or compact without autopilot, prints nothing', async () => {
+    assert.strictEqual((await start('c1', 'startup')).out, '');
+    assert.strictEqual((await start('c2', 'compact')).out, '');
   });
 });

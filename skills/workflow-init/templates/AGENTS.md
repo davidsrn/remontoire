@@ -34,7 +34,8 @@ Whoever adds or moves a spec or plan updates this table.
 3. List candidate tasks (small ones first) and wait for the user to pick. Do not start a task the user has not
    picked; work through PLAN.md unattended only when the user says so. When they do in an interactive session, run
    `rmt autopilot on` (`off` once the plan is ALL_DONE/BLOCKED or the user takes over): hooks then pause you
-   at 5h usage >= 80% and wake you after the 5h reset, unless weekly usage is >= 90%.
+   at 5h usage >= 80% and wake you after the 5h reset, unless weekly usage is >= 90%. While it is on, write the
+   STATUS handoff and commit at every task boundary, and after a context compaction re-read the STATUS.md handoff first.
    If `rmt goal status` prints `no goal`, run `rmt goal set "<task>" --task "<task>" --check "{{testCommand}}"`
    (omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
