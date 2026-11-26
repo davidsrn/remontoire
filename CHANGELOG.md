@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `rmt statusline` fills the usage cache from the `rate_limits` Claude Code passes to the status line, so the rate-limited usage endpoint is rarely called.
 - The session brief prints a `Lock names:` line (`coord.locks.shared` and `local`), and AGENTS.md tells agents to claim device locks and to add new names to `.remontoire.json` instead of inventing them.
 - Multi-repo mode (`coord.multiRepo`, default off; `rmt coord multirepo on|off|status`, a `/workflow-init` question, a `rmt doctor` line): opted-in repos share the locks named in `coord.locks.shared` (default `phone`, `watch`, `emu-*`; `task-*` and `status-md` never) through `~/.remontoire/coord`, the board lists other repos' sessions and locks, and `rmt broadcast <cmd> --all` reaches every opted-in repo with status, acks, `--wait` and `welcome` across them.
 - Usage endpoint lockouts slow work down instead of stopping it: advice to launch only short tasks, then denied `Agent` launches after 5 min, then (autopilot) a pause after 15 min that the Stop hook resumes once the endpoint answers again. `gate` sleeps until the lockout ends.

@@ -215,3 +215,115 @@ test('usage cache: history past 1 MB keeps the newer half', async () => {
     assert.strictEqual(kept[kept.length - 1].five_hour.utilization, 42);
   });
 });
+
+const RL = { five_hour: { used_percentage: 23.5, resets_at: 1738425600 }, seven_day: { used_percentage: 41.2, resets_at: 1738857600 } };
+
+function setup() {
+  const root = tmpRoot();
+  const cache = path.join(root, 'cache.json');
+  return { root, cache, hist: path.join(root, 'rmt-usage-history.jsonl') };
+}
+
+test('recordReading: fills the cache so usageState is ok without a request', async () => {
+  const saved = { ...process.env };
+  const srv = await server(() => 200);
+  try {
+    const { root, cache } = setup();
+    setEnv(root, srv.url, cache);
+    const u = fresh();
+    u.recordReading(RL);
+    const c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+    assert.strictEqual(c.data.five_hour.utilization, 23.5);
+    assert.strictEqual(c.data.five_hour.resets_at, new Date(1738425600 * 1000).toISOString());
+    assert.strictEqual(c.data.seven_day.utilization, 41.2);
+    const s = await u.usageState();
+    assert.strictEqual(s.kind, 'ok');
+    assert.strictEqual(s.data.five_hour.utilization, 23.5);
+    assert.strictEqual(srv.hits(), 0);
+  } finally {
+    srv.s.close();
+    process.env = saved;
+  }
+});
+
+test('recordReading: keeps a cached window the payload lacks only while its reset is in the future', () => {
+  const saved = { ...process.env };
+  try {
+    const { root, cache } = setup();
+    setEnv(root, 'http://127.0.0.1:1/', cache);
+    const u = fresh();
+    const future = new Date(Date.now() + 3600000).toISOString();
+    const past = new Date(Date.now() - 3600000).toISOString();
+    fs.writeFileSync(cache, JSON.stringify({ at: Date.now(), data: { five_hour: { utilization: 1, resets_at: future }, seven_day: { utilization: 9, resets_at: future } } }));
+    u.recordReading({ five_hour: RL.five_hour });
+    let c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+    assert.strictEqual(c.data.five_hour.utilization, 23.5);
+    assert.deepStrictEqual(c.data.seven_day, { utilization: 9, resets_at: future });
+    fs.writeFileSync(cache, JSON.stringify({ at: Date.now(), data: { seven_day: { utilization: 9, resets_at: past } } }));
+    u.recordReading({ five_hour: RL.five_hour });
+    c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+    assert.strictEqual(c.data.seven_day, undefined);
+  } finally {
+    process.env = saved;
+  }
+});
+
+test('recordReading: clears failingSince and error, keeps blockedUntil', async () => {
+  const saved = { ...process.env };
+  const srv = await server(() => 200);
+  try {
+    const { root, cache } = setup();
+    setEnv(root, srv.url, cache);
+    const u = fresh();
+    const blockedUntil = Date.now() + 200000;
+    fs.writeFileSync(cache, JSON.stringify({ at: Date.now() - 600000, data: DATA, failingSince: Date.now() - 300000, blockedUntil, error: 'HTTP 429' }));
+    u.recordReading(RL);
+    const c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+    assert.strictEqual(c.failingSince, undefined);
+    assert.strictEqual(c.error, undefined);
+    assert.strictEqual(c.blockedUntil, blockedUntil);
+    const s = await u.usageState();
+    assert.strictEqual(s.kind, 'ok');
+    assert.strictEqual(srv.hits(), 0);
+  } finally {
+    srv.s.close();
+    process.env = saved;
+  }
+});
+
+test('recordReading: appends history at most once per 3 min', () => {
+  const saved = { ...process.env };
+  try {
+    const { root, cache, hist } = setup();
+    setEnv(root, 'http://127.0.0.1:1/', cache);
+    const u = fresh();
+    const lines = () => fs.readFileSync(hist, 'utf8').split('\n').filter(Boolean).length;
+    u.recordReading(RL);
+    u.recordReading(RL);
+    assert.strictEqual(lines(), 1);
+    const c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+    assert.ok(c.historyAt);
+    fs.writeFileSync(cache, JSON.stringify({ ...c, historyAt: Date.now() - 4 * 60000 }));
+    u.recordReading(RL);
+    assert.strictEqual(lines(), 2);
+  } finally {
+    process.env = saved;
+  }
+});
+
+test('recordReading: empty or malformed input leaves the cache untouched', () => {
+  const saved = { ...process.env };
+  try {
+    const { root, cache } = setup();
+    setEnv(root, 'http://127.0.0.1:1/', cache);
+    const u = fresh();
+    const before = JSON.stringify({ at: 5, data: DATA });
+    fs.writeFileSync(cache, before);
+    for (const bad of [undefined, null, 'x', {}, { five_hour: {} }, { five_hour: { used_percentage: 'a' } }, { five_hour: null, seven_day: 3 }]) {
+      assert.doesNotThrow(() => u.recordReading(bad));
+    }
+    assert.strictEqual(fs.readFileSync(cache, 'utf8'), before);
+  } finally {
+    process.env = saved;
+  }
+});

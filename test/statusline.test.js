@@ -27,6 +27,7 @@ function run(input, args = [], opts = {}) {
       HOME: home,
       USERPROFILE: home,
       AUTOPILOT_DIR: ap,
+      ...(opts.env || {}),
     },
   });
   return { stdout: r.stdout, code: r.status, ap };
@@ -78,4 +79,15 @@ test('pct mode prints the spend estimate without the pct limit as dollars', () =
   const r = run(J, [], { pct: true, cfg: { usage: { sessionPct: 10 } } });
   assert.strictEqual(r.code, 0);
   assert.strictEqual(r.stdout.trim(), 'rmt $1.23 est.');
+});
+
+test('rate_limits fill the usage cache and the output is unchanged', () => {
+  const cache = path.join(tmpRoot(), 'cache.json');
+  const rl = { five_hour: { used_percentage: 23.5, resets_at: 1738425600 }, seven_day: { used_percentage: 41.2, resets_at: 1738857600 } };
+  const r = run({ ...J, rate_limits: rl }, [], { env: { RMT_USAGE_CACHE: cache } });
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.stdout, run(J).stdout);
+  const c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+  assert.strictEqual(c.data.five_hour.utilization, 23.5);
+  assert.strictEqual(c.data.seven_day.utilization, 41.2);
 });
