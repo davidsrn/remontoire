@@ -237,6 +237,81 @@ test('usage lockout ladder', async (t) => {
   });
 });
 
+test('usage pause resume', async (t) => {
+  const http = require('http');
+  const repo = repoWithConfig();
+  const home = tmpRoot();
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  let status = 200;
+  let hits = 0;
+  const server = http.createServer((req, res) => {
+    hits++;
+    res.statusCode = status;
+    res.end(status === 200 ? use(30, 10) : '{}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = 'http://127.0.0.1:' + server.address().port + '/';
+  const min = 60000;
+  const setup = (sid, { marker = true, blockMs = 1500 } = {}) => {
+    const cache = path.join(tmpRoot(), 'usage-cache.json');
+    const now = Date.now();
+    fs.writeFileSync(cache, JSON.stringify({ at: now - 20 * min, data: { five_hour: { utilization: 30, resets_at: null }, seven_day: { utilization: 10, resets_at: null } }, failingSince: now - 16 * min, blockedUntil: now + blockMs, error: 'HTTP 429' }));
+    fs.writeFileSync(path.join(dir, sid), '');
+    const m = path.join(dir, sid + '.usage-paused');
+    if (marker) fs.writeFileSync(m, 'x');
+    return { cache, m };
+  };
+  const apr = (ev, sid, cache, x = {}, ms) => hook('autopilot-resume', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, {
+    ...BLANK, HOME: home, USERPROFILE: home, RMT_NO_KEYCHAIN: '1', RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', RMT_USAGE_URL: url, RMT_USAGE_CACHE: cache, AUTOPILOT_DIR: dir, AUTOPILOT: '', AUTOPILOT_PAD_SECONDS: '0',
+  }, ms);
+
+  await t.test('resume: marker and endpoint answering wakes', async () => {
+    status = 200;
+    const { cache, m } = setup('u1');
+    const r = await apr('Stop', 'u1', cache, {}, 15000);
+    assert.strictEqual(r.code, 2);
+    assert.match(r.out, /\[autopilot-resume\] Usage endpoint answering again/);
+    assert.ok(!fs.existsSync(m));
+  });
+  await t.test('resume: no marker, limited, no wake and no fetch', async () => {
+    const { cache } = setup('u2', { marker: false, blockMs: 60000 });
+    hits = 0;
+    const r = await apr('Stop', 'u2', cache, {}, 15000);
+    assert.strictEqual(r.code, 0);
+    assert.strictEqual(hits, 0);
+  });
+  await t.test('resume: permanent error after lockout, no wake', async () => {
+    status = 401;
+    const { cache } = setup('u3');
+    const r = await apr('Stop', 'u3', cache, {}, 15000);
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /autopilot-resume/);
+  });
+  await t.test('resume: prompt during the wait cancels', async () => {
+    status = 200;
+    const { cache } = setup('u4', { blockMs: 4000 });
+    const bg = apr('Stop', 'u4', cache, {}, 15000);
+    await sleep(1500);
+    await apr('UserPromptSubmit', 'u4', cache, { prompt: 'user here' });
+    const r = await bg;
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /autopilot-resume/);
+  });
+  await t.test('resume: real prompt removes the marker, notification does not', async () => {
+    const { cache, m } = setup('u5');
+    await apr('UserPromptSubmit', 'u5', cache, { prompt: '<task-notification>done</task-notification>' });
+    assert.ok(fs.existsSync(m));
+    await apr('UserPromptSubmit', 'u5', cache, { prompt: '[autopilot-resume] wake' });
+    assert.ok(fs.existsSync(m));
+    await apr('UserPromptSubmit', 'u5', cache, { prompt: 'real prompt' });
+    assert.ok(!fs.existsSync(m));
+  });
+  server.close();
+});
+
 test('usage-context', async (t) => {
   const repo = repoWithConfig();
   const dir = path.join(tmpRoot(), 'ap');
