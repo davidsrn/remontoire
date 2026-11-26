@@ -137,3 +137,31 @@ test('rmt usage with apiKeyHelper reports API billing', () => {
   assert.strictEqual(r.code, 1);
   assert.strictEqual(r.stdout.trim(), 'API billing (apiKeyHelper)');
 });
+
+function lockedEnv(ageMin, extra = {}) {
+  const home = tmpRoot();
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
+  const cache = path.join(home, 'cache.json');
+  const data = { five_hour: { utilization: 42, resets_at: null }, seven_day: { utilization: 7, resets_at: null } };
+  const now = Date.now();
+  fs.writeFileSync(cache, JSON.stringify({ at: now - ageMin * 60000, data, failingSince: now - 60000, blockedUntil: now + 120000, error: 'HTTP 429', ...extra }));
+  return { ...BLANK, HOME: home, USERPROFILE: home, RMT_USAGE_URL: 'http://127.0.0.1:9/', RMT_USAGE_CACHE: cache };
+}
+
+test('usage while limited prints the lockout and the last reading', () => {
+  const r = runRmt(['usage'], { cwd: tmpRepo(), env: lockedEnv(20) });
+  assert.strictEqual(r.code, 1);
+  const lines = r.stdout.trim().split('\n');
+  assert.match(lines[0], /^HTTP 429: rate-limited until \d\d:\d\d$/);
+  assert.match(lines[1], /^last reading 20 min old: 5h: 42%/);
+});
+
+test('usage while stale prints the cached reading', () => {
+  const r = runRmt(['usage'], { cwd: tmpRepo(), env: lockedEnv(5) });
+  assert.strictEqual(r.code, 0);
+  const lines = r.stdout.trim().split('\n');
+  assert.strictEqual(lines.length, 2);
+  assert.match(lines[0], /^5h: 42%/);
+  assert.strictEqual(lines[1], '7d: 7%');
+});

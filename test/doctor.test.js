@@ -74,6 +74,33 @@ test('no usage fails with credentials path', () => {
   assert.ok(r.stdout.includes(path.join(e.HOME, '.claude', '.credentials.json')));
 });
 
+function lockedUsage(blockedMs, ageMin) {
+  const home = tmpRoot();
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
+  const cache = path.join(home, 'cache.json');
+  const now = Date.now();
+  const data = { five_hour: { utilization: 42, resets_at: null }, seven_day: { utilization: 7, resets_at: null } };
+  fs.writeFileSync(cache, JSON.stringify({ at: now - ageMin * 60000, data, failingSince: now - 60000, blockedUntil: now + blockedMs, error: 'HTTP 429' }));
+  return env({ RMT_USAGE_JSON: '', HOME: home, USERPROFILE: home, RMT_USAGE_URL: 'http://127.0.0.1:9/', RMT_USAGE_CACHE: cache });
+}
+
+test('lockout with no recent reading fails naming the endpoint', () => {
+  const repo = tmpRepo();
+  configure(repo, 'local');
+  const r = runRmt(['doctor'], { cwd: repo, env: lockedUsage(120000, 20) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL usage: usage endpoint failing \(HTTP 429\), retry after \d\d:\d\d$/m);
+});
+
+test('lockout with a recent reading counts as readable', () => {
+  const repo = tmpRepo();
+  configure(repo, 'local');
+  const r = runRmt(['doctor'], { cwd: repo, env: lockedUsage(120000, 5) });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   usage: readable \(endpoint failing, last reading 5 min old\)$/m);
+});
+
 test('no usage with API key names API billing', () => {
   const repo = tmpRepo();
   configure(repo, 'local');

@@ -134,3 +134,39 @@ test('on refuses when usage is unavailable', () => {
   assert.match(r.stdout, /usage unavailable/);
   assert.ok(!fs.existsSync(path.join(dir, 's-2')));
 });
+
+function lockedHome(blockedMs) {
+  const home = tmpRoot();
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
+  const cache = path.join(home, 'cache.json');
+  const data = { five_hour: { utilization: 42, resets_at: null }, seven_day: { utilization: 7, resets_at: null } };
+  const now = Date.now();
+  fs.writeFileSync(cache, JSON.stringify({ at: now - 20 * 60000, data, failingSince: now - 60000, blockedUntil: now + blockedMs, error: 'HTTP 429' }));
+  return { HOME: home, USERPROFILE: home, RMT_NO_KEYCHAIN: '1', AUTOPILOT_USAGE_JSON: '', RMT_USAGE_URL: 'http://127.0.0.1:9/', RMT_USAGE_CACHE: cache };
+}
+
+test('on enables autopilot during a lockout', () => {
+  const dir = path.join(tmpRepo(), 'flags');
+  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-3', RMT_USAGE_JSON: '', ...lockedHome(120000) } });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.ok(fs.existsSync(path.join(dir, 's-3')));
+  assert.match(r.stdout, /^autopilot on /m);
+  assert.match(r.stdout, /^usage endpoint failing \(HTTP 429\): autopilot paces itself once it answers$/m);
+});
+
+test('on refusal names the real reason', () => {
+  const dir = path.join(tmpRepo(), 'flags');
+  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-4', RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', ANTHROPIC_API_KEY: 'sk-test' } });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /usage unavailable \(API billing \(ANTHROPIC_API_KEY\)\).*not enabled/);
+});
+
+test('gate prints the seconds until blockedUntil while limited', () => {
+  const n = Number(gate('', lockedHome(120000)));
+  assert.ok(n >= 110 && n <= 120, String(n));
+});
+
+test('gate stops on API billing even with a lockout cached', () => {
+  assert.strictEqual(gate('', { ...lockedHome(120000), ANTHROPIC_API_KEY: 'sk-test' }), 'stop');
+});

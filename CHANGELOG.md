@@ -6,6 +6,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ### Added
 - Multi-repo mode (`coord.multiRepo`, default off; `rmt coord multirepo on|off|status`, a `/workflow-init` question, a `rmt doctor` line): opted-in repos share the locks named in `coord.locks.shared` (default `phone`, `watch`, `emu-*`; `task-*` and `status-md` never) through `~/.remontoire/coord`, the board lists other repos' sessions and locks, and `rmt broadcast <cmd> --all` reaches every opted-in repo with status, acks, `--wait` and `welcome` across them.
+- Usage endpoint lockouts slow work down instead of stopping it: advice to launch only short tasks, then denied `Agent` launches after 5 min, then (autopilot) a pause after 15 min that the Stop hook resumes once the endpoint answers again. `gate` sleeps until the lockout ends.
+- `rmt autopilot on` accepts a temporary usage lockout, the wake after the 5h reset waits out one, and `rmt doctor` reports it instead of missing credentials.
+- Usage history: each successful reading is appended to `rmt-usage-history.jsonl` next to the cache.
+- `usage.wrapUpAt` (default 95) sets the "wrap up" level in the usage rules text.
 - `/workflow-init auto`: no questions; every answer is the discovered or recommended value, git init, the base branch and the scaffold commit run without asking, and a closing summary lists each value with its source. It never pushes, runs `rmt land` or edits an existing file.
 - Session goal: `rmt goal set|status|done|clear` keeps one goal per session with an optional check command. `rmt goal done` runs the check and prints the wrap-up steps (commit, STATUS line, handoff, next task prompt). A hook shows the goal on every prompt and nudges to set one at session start, and autopilot treats a done goal as stop. AGENTS.md "Every run" sets the goal from the picked task.
 - `/workflow-init` offers to initialise a git repository (optionally with a remote) when run outside one, and ends with a commit of the files it wrote (on `chore/remontoire-init` plus `rmt land` in `pr` and `gitflow` modes).
@@ -21,7 +25,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ### Changed
 - API billing detection also covers `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_FOUNDRY`, and an `apiKeyHelper` in Claude settings (user `settings.json`, project `.claude/settings.json` or `.claude/settings.local.json`).
 - Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
-- Usage readings are cached: reused for 60 s, and used for up to 15 min when the endpoint errors (for example HTTP 429), so a rate limit does not stop autopilot.
+- Usage readings are cached: reused for 3 min, and used for up to 15 min when the endpoint errors. One process fetches at a time, a `429` blocks requests until `Retry-After` (300 s default) and a 5xx or network error for 60 s. `rmt usage` reports a lockout as `HTTP 429: rate-limited until HH:MM` with the last reading.
 
 ## [0.1.0] - 2026-11-24
 
