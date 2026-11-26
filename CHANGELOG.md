@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Autopilot context checkpoints: `rmt statusline` records the context used, `usage-context` asks the main session to write the STATUS handoff and commit once it passes `autopilot.compactAt` (default 60, `0` = off), and the `autopilot-compact` hook steers the compaction summary and reloads the handoff afterwards.
 - `rmt statusline` fills the usage cache from the `rate_limits` Claude Code passes to the status line, so the rate-limited usage endpoint is rarely called.
 - Per-lock expiry: `coord.locks.ttl` maps lock-name globs to a TTL in seconds (`0` = never expires); the value is fixed at claim time from the claimant's config and stored in the lock's owner file.
 - Ghost sessions: `coord.staleHours` (default 12, `0` = never) marks sessions without a `hello` or `beat` as `[STALE <N>h]` on the board, `rmt broadcast status --wait` no longer waits for them (listed as `stale`), and `rmt coord prune` removes them with their locks and tickets.
