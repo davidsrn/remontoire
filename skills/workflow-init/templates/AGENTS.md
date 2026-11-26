@@ -93,6 +93,8 @@ Whoever adds or moves a spec or plan updates this table.
   on the base branch prefix every call with a fixed unique `COORD_WHO=<tool>-<topic>` (shell state does not persist).
 - Before starting a PLAN task: `rmt coord claim task-<id> "<why>"`; if held, pick another task.
 - Before using a shared resource (a device, a port, a test environment): `claim` it, and `release` right after.
+- Claim the device lock before installing or running on a device (`rmt coord claim <device> "<why>"`), `wait` if it is held, `release` after.
+- Use only the lock names in `coord.locks.shared` / `coord.locks.local` of `.remontoire.json` (the session brief lists them). For a new name, add it to `coord.locks.local` (or `shared` for a device) there instead of inventing one ad hoc.
 - To get a busy resource, use `rmt coord wait <res> "<why>"` (in the background if your tool supports it); do not poll or message.
 - Run `beat <res>` during runs longer than 10 min (locks expire after 15 min without a heartbeat).
 - Check `rmt coord status` instead of asking other sessions what they are doing.

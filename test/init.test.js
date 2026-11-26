@@ -95,6 +95,14 @@ test('apply writes files and config', () => {
   assert.deepStrictEqual(cfg.git.allowOnProtected, []);
 });
 
+test('coordination true tells agents which lock names to use', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('coord.locks.local'));
+  assert.ok(agents.includes('rmt coord claim'));
+});
+
 test('coordination false drops the Coordination section', () => {
   const { repo, file } = setup({ coordination: false });
   apply(repo, file);
