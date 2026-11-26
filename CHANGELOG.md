@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Multi-repo mode (`coord.multiRepo`, default off; `rmt coord multirepo on|off|status`, a `/workflow-init` question, a `rmt doctor` line): opted-in repos share the locks named in `coord.locks.shared` (default `phone`, `watch`, `emu-*`; `task-*` and `status-md` never) through `~/.remontoire/coord`, the board lists other repos' sessions and locks, and `rmt broadcast <cmd> --all` reaches every opted-in repo with status, acks, `--wait` and `welcome` across them.
 - `/workflow-init auto`: no questions; every answer is the discovered or recommended value, git init, the base branch and the scaffold commit run without asking, and a closing summary lists each value with its source. It never pushes, runs `rmt land` or edits an existing file.
 - Session goal: `rmt goal set|status|done|clear` keeps one goal per session with an optional check command. `rmt goal done` runs the check and prints the wrap-up steps (commit, STATUS line, handoff, next task prompt). A hook shows the goal on every prompt and nudges to set one at session start, and autopilot treats a done goal as stop. AGENTS.md "Every run" sets the goal from the picked task.
 - `/workflow-init` offers to initialise a git repository (optionally with a remote) when run outside one, and ends with a commit of the files it wrote (on `chore/remontoire-init` plus `rmt land` in `pr` and `gitflow` modes).

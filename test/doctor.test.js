@@ -29,7 +29,7 @@ test('all ok in a configured pr repo', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
   assert.strictEqual(r.code, 0, r.stdout);
   const lines = r.stdout.trim().split('\n');
-  assert.strictEqual(lines.length, 9);
+  assert.strictEqual(lines.length, 10);
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
@@ -147,4 +147,15 @@ test('host antigravity skips budget check', () => {
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, host: 'antigravity', git: { mode: 'local' } }));
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
   assert.ok(!/budget:/.test(r.stdout));
+});
+
+test('doctor multi-repo line: off by default, on with the shared dir', () => {
+  const repo = tmpRepo();
+  configure(repo, 'local');
+  let r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.match(r.stdout, /^OK   multi-repo: off$/m);
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ version: 1, git: { mode: 'local' }, coord: { multiRepo: true } }));
+  const sh = path.join(tmpRoot(), 'sh');
+  r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_SHARED_DIR: sh }) });
+  assert.match(r.stdout, /^OK   multi-repo: on .*shared dir .*sh/m);
 });
