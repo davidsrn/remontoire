@@ -171,6 +171,72 @@ test('autopilot-resume', async (t) => {
   });
 });
 
+test('usage lockout ladder', async (t) => {
+  const repo = repoWithConfig();
+  const home = tmpRoot();
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }));
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  const min = 60000;
+  const run = (sid, c, { cwd = repo, ap = false, x = {} } = {}) => {
+    const cache = path.join(tmpRoot(), 'usage-cache.json');
+    const now = Date.now();
+    if (c) fs.writeFileSync(cache, JSON.stringify({ at: now - c.at * min, data: c.data || null, failingSince: now - c.fail * min, blockedUntil: now + 120000, error: 'HTTP 429' }));
+    if (ap) fs.writeFileSync(path.join(dir, sid), '');
+    return hook('usage-context', { hook_event_name: 'PreToolUse', session_id: sid, cwd, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, {
+      ...BLANK, HOME: home, USERPROFILE: home, RMT_NO_KEYCHAIN: '1', RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', RMT_USAGE_URL: 'http://127.0.0.1:9/', RMT_USAGE_CACHE: cache, AUTOPILOT_DIR: dir, AUTOPILOT: '', ...x,
+    });
+  };
+  const out = (r) => JSON.parse(r.out).hookSpecificOutput;
+  await t.test('soft: adds context without deny', async () => {
+    const o = out(await run('l1', { at: 20, fail: 2 }));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /rate-limited until \d\d:\d\d.*short \(~5 min\)/);
+  });
+  await t.test('hard: denies after 5 min', async () => {
+    const o = out(await run('l2', { at: 20, fail: 8 }));
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /launch no new subagents until it answers/);
+  });
+  await t.test('pause: autopilot after 15 min writes marker', async () => {
+    const o = out(await run('l3', { at: 30, fail: 16 }, { ap: true }));
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /pause.*wakes you when the endpoint answers/);
+    assert.ok(fs.existsSync(path.join(dir, 'l3.usage-paused')));
+  });
+  await t.test('no autopilot after 15 min stays hard without marker', async () => {
+    const o = out(await run('l4', { at: 30, fail: 16 }));
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /launch no new subagents until it answers/);
+    assert.ok(!fs.existsSync(path.join(dir, 'l4.usage-paused')));
+  });
+  await t.test('stale reading: threshold deny plus ladder line', async () => {
+    const r80 = repoWithConfig({ usage: { denyAgentAt: 80 } });
+    const o = out(await run('l5', { at: 5, fail: 2, data: { five_hour: { utilization: 85, resets_at: new Date(Date.now() + 3600000).toISOString() }, seven_day: { utilization: 10, resets_at: new Date(Date.now() + 3600000).toISOString() } } }, { cwd: r80 }));
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /Session usage 5h: 85%/);
+    assert.match(o.permissionDecisionReason, /rate-limited until \d\d:\d\d, last reading 5 min old/);
+  });
+  await t.test('permanent: real reason in the stop message', async () => {
+    fs.writeFileSync(path.join(dir, 'l6'), '');
+    const o = out(await run('l6', null, { x: { ANTHROPIC_API_KEY: 'sk-test' } }));
+    assert.strictEqual(o.permissionDecision, 'deny');
+    assert.match(o.permissionDecisionReason, /usage unavailable \(API billing \(ANTHROPIC_API_KEY\)\).*rmt autopilot off/);
+  });
+  await t.test('wrapUpAt in rules text', async () => {
+    const r100 = repoWithConfig({ usage: { wrapUpAt: 100 } });
+    const o = out(await run('l7', null, { cwd: r100, x: { RMT_USAGE_JSON: use(30, 10) } }));
+    assert.match(o.additionalContext, />=100% wrap up/);
+  });
+  await t.test('ok removes the paused marker', async () => {
+    const m = path.join(dir, 'l8.usage-paused');
+    fs.writeFileSync(m, 'x');
+    await run('l8', null, { x: { RMT_USAGE_JSON: use(30, 10) } });
+    assert.ok(!fs.existsSync(m));
+  });
+});
+
 test('usage-context', async (t) => {
   const repo = repoWithConfig();
   const dir = path.join(tmpRoot(), 'ap');
