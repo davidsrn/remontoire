@@ -88,10 +88,11 @@ Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout
 - `hello "<what>"`: register this session
 - `bye`: drop this session, its locks and tickets
 - `claim <res> "<why>"`: take a lock (exit 1 if held)
-- `beat <res>`: heartbeat
+- `beat <res>`: heartbeat (also refreshes this session's own entry, so it stays fresh)
 - `release <res> [--force]`: release (`--force` only for `task-*`)
 - `wait <res> "<why>" [s]`: FIFO queue, prints `claimed` when acquired, exit 2 on timeout
-- `status`: sessions, LOCK and QUEUE lines
+- `status`: sessions, LOCK and QUEUE lines; a session with no `hello` or `beat` for `coord.staleHours` ends its line with `[STALE <N>h]`
+- `prune`: remove stale sessions (local and, when the shared dir exists, every repo's) with their locks and queue tickets; prints `pruned <who>` per session or `pruned nothing`
 - `multirepo on|off|status`: switch multi-repo mode for this repo (writes only `coord.multiRepo` in the main checkout's config)
 
 Resources: `task-<M>` never expires; `phone`, `watch`, `emu-<port>` expire after 15 minutes without a heartbeat.
@@ -192,7 +193,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
   "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90, "wrapUpAt": 95, "sessionUsd": 5, "sessionPct": 0, "budgetWarnAt": 0.8 },
   "autopilot": { "pause5h": 80, "stop7d": 90, "padSeconds": 120 },
   "keepalive": { "seconds": 3300 },
-  "coord": { "multiRepo": false, "locks": { "shared": ["phone", "watch", "emu-*"], "local": [] } },
+  "coord": { "multiRepo": false, "staleHours": 12, "locks": { "shared": ["phone", "watch", "emu-*"], "local": [] } },
   "goal": { "checkTimeoutSeconds": 600 },
   "models": {
     "low": "haiku",
@@ -215,7 +216,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
 - The usage thresholds (`usage.contextAt`, `usage.denyAgentAt`, `usage.wrapUpAt`, `autopilot.pause5h`, `autopilot.stop7d`) take any number; `100` means run to the limit.
 - `keepalive.seconds`: idle time before a keepalive wake.
-- `coord.multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine (default `false`). `coord.locks.shared` (globs, default `phone`, `watch`, `emu-*`) names the shared locks; `coord.locks.local` lists repo-only lock names for agents.
+- `coord.multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine (default `false`). `coord.locks.shared` (globs, default `phone`, `watch`, `emu-*`) names the shared locks; `coord.locks.local` lists repo-only lock names for agents. `coord.staleHours` (default `12`, `0` = never) is the age after which a session that ran no `hello` or `beat` counts as a ghost: it is marked `[STALE <N>h]`, listed as `stale` (not pending) by `rmt broadcast status`, and removed by `rmt coord prune`.
 - `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
 - `state`: file names of the status, questions and plan files.

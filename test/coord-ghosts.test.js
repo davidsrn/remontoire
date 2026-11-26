@@ -1,0 +1,105 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+
+function setup() {
+  const sh = path.join(tmpRoot(), 'shared');
+  const mk = (name, cfg) => {
+    const repo = tmpRepo({ name });
+    fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify(cfg || {}) + '\n');
+    return repo;
+  };
+  const run = (repo, who, args, extra = {}) =>
+    runRmt(['coord', ...args], { cwd: repo, env: { RMT_SHARED_DIR: sh, COORD_DIR: '', COORD_WHO: who, COORD_POLL: '1', COORD_TTL: '', ...extra } });
+  const bc = (repo, args) =>
+    runRmt(['broadcast', ...args], { cwd: repo, env: { RMT_SHARED_DIR: sh, COORD_DIR: '', COORD_WHO: 'me', BROADCAST_POLL_SECONDS: '1' } });
+  return { sh, mk, run, bc };
+}
+
+function age(file, seconds) {
+  const t = new Date(Date.now() - seconds * 1000);
+  fs.utimesSync(file, t, t);
+}
+
+const H = 3600;
+
+test('stale session is marked in status, unless staleHours is 0', () => {
+  const { mk, run } = setup();
+  const a = mk('appa');
+  const z = mk('appz', { coord: { staleHours: 0 } });
+  for (const repo of [a, z]) {
+    run(repo, 's1', ['hello', 'work']);
+    age(path.join(repo, '.coord', 'sessions', 's1'), 13 * H);
+  }
+  assert.match(run(a, 's1', ['status']).stdout, /s1 \| work \|.*\[STALE 13h\]\n/);
+  assert.doesNotMatch(run(z, 's1', ['status']).stdout, /STALE/);
+});
+
+test('broadcast status --wait does not wait for a stale session', () => {
+  const { mk, run, bc } = setup();
+  const a = mk('appa');
+  run(a, 's1', ['hello', 'work']);
+  age(path.join(a, '.coord', 'sessions', 's1'), 13 * H);
+  bc(a, ['report']);
+  const t = Date.now();
+  const r = bc(a, ['status', '--wait', '3']);
+  assert.strictEqual(r.code, 0);
+  assert.ok(Date.now() - t < 2500);
+  assert.match(r.stdout, /^ {2}stale {3}s1 \(13h since hello\)$/m);
+  assert.doesNotMatch(r.stdout, /pending/);
+});
+
+test('global broadcast status lists a stale registry entry as stale', () => {
+  const { sh, mk, run, bc } = setup();
+  const a = mk('appa', { coord: { multiRepo: true } });
+  run(a, 's1', ['hello', 'work']);
+  fs.mkdirSync(path.join(sh, 'sessions'), { recursive: true });
+  fs.writeFileSync(
+    path.join(sh, 'sessions', 'other-aaaaaa--x.json'),
+    JSON.stringify({ key: 'other-aaaaaa', name: 'other', root: '/o', who: 'x', what: 'w', cwd: '/o', at: new Date(Date.now() - 20 * H * 1000).toISOString() }) + '\n'
+  );
+  bc(a, ['report', '--all']);
+  const r = bc(a, ['status', '--wait', '1']);
+  assert.match(r.stdout, /^ {2}stale {3}other\/x \(20h since hello\)$/m);
+  assert.match(r.stdout, /pending appa\/s1/);
+});
+
+test('prune removes stale sessions with their locks and keeps fresh ones', () => {
+  const { sh, mk, run } = setup();
+  const a = mk('appa', { coord: { multiRepo: true } });
+  run(a, 's1', ['hello', 'old']);
+  run(a, 's2', ['hello', 'new']);
+  run(a, 's1', ['claim', 'db', 'x']);
+  run(a, 's2', ['claim', 'cache', 'y']);
+  age(path.join(a, '.coord', 'sessions', 's1'), 13 * H);
+  fs.mkdirSync(path.join(sh, 'locks', 'phone'), { recursive: true });
+  fs.writeFileSync(path.join(sh, 'locks', 'phone', 'owner'), `other-aaaaaa--x\nwhy\n/o\n${Math.floor(Date.now() / 1000)}\n`);
+  fs.writeFileSync(
+    path.join(sh, 'sessions', 'other-aaaaaa--x.json'),
+    JSON.stringify({ key: 'other-aaaaaa', name: 'other', root: '/o', who: 'x', what: 'w', cwd: '/o', at: new Date(Date.now() - 20 * H * 1000).toISOString() }) + '\n'
+  );
+  const r = run(a, 's2', ['prune']);
+  assert.strictEqual(r.code, 0);
+  assert.match(r.stdout, /^pruned s1$/m);
+  assert.match(r.stdout, /^pruned other\/x$/m);
+  assert.ok(!fs.existsSync(path.join(a, '.coord', 'sessions', 's1')));
+  assert.ok(!fs.existsSync(path.join(a, '.coord', 'locks', 'db')));
+  assert.ok(!fs.existsSync(path.join(sh, 'sessions', 'other-aaaaaa--x.json')));
+  assert.ok(!fs.existsSync(path.join(sh, 'locks', 'phone')));
+  assert.ok(fs.existsSync(path.join(a, '.coord', 'sessions', 's2')));
+  assert.ok(fs.existsSync(path.join(a, '.coord', 'locks', 'cache')));
+  assert.strictEqual(run(a, 's2', ['prune']).stdout, 'pruned nothing\n');
+});
+
+test('beat refreshes the session file', () => {
+  const { mk, run } = setup();
+  const a = mk('appa');
+  run(a, 's1', ['hello', 'work']);
+  run(a, 's1', ['claim', 'phone', 'x']);
+  const f = path.join(a, '.coord', 'sessions', 's1');
+  age(f, 5 * H);
+  assert.strictEqual(run(a, 's1', ['beat', 'phone']).code, 0);
+  assert.ok(Date.now() - fs.statSync(f).mtimeMs < 60000);
+});
