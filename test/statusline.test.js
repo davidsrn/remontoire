@@ -75,6 +75,20 @@ test('one wrapped argument runs verbatim through the shell (pipes survive)', () 
   assert.strictEqual(r.stdout, '2');
 });
 
+const WIN_BASH =
+  process.platform === 'win32' &&
+  [
+    process.env.CLAUDE_CODE_GIT_BASH_PATH,
+    'C:\\Program Files\\Git\\bin\\bash.exe',
+    'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
+  ].some((p) => p && fs.existsSync(p));
+
+test('wrapped command runs under bash on Windows', { skip: !WIN_BASH }, () => {
+  const r = run(J, ['--', 'echo $((1+2))']);
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.stdout.trim(), '3');
+});
+
 test('pct mode prints the spend estimate without the pct limit as dollars', () => {
   const r = run(J, [], { pct: true, cfg: { usage: { sessionPct: 10 } } });
   assert.strictEqual(r.code, 0);

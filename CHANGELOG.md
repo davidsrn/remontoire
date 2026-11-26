@@ -29,6 +29,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
 - Usage readings are cached: reused for 3 min, and used for up to 15 min when the endpoint errors. One process fetches at a time, a `429` blocks requests until `Retry-After` (300 s default) and a 5xx or network error for 60 s. `rmt usage` reports a lockout as `HTTP 429: rate-limited until HH:MM` with the last reading.
 
+### Fixed
+- On Windows, `rmt statusline -- '<cmd>'` runs the wrapped command under Git Bash instead of cmd.exe, so bash syntax (`$VAR`, `$(...)`, single quotes, pipes) works.
+
 ## [0.1.0] - 2026-11-24
 
 ### Added

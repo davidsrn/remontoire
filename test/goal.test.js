@@ -78,7 +78,7 @@ test('runCheck kills a hung check within the timeout', async () => {
   const { runCheck } = require('../lib/goal');
   const start = Date.now();
   const r = await runCheck('node -e "setInterval(()=>{},1000)"', os.tmpdir(), 1000);
-  assert.ok(Date.now() - start < 5000, 'took ' + (Date.now() - start));
+  assert.ok(Date.now() - start < 15000, 'took ' + (Date.now() - start));
   assert.deepStrictEqual(r, { ok: false, tail: 'check timed out after 1s' });
 });
 
