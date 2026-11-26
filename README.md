@@ -32,6 +32,8 @@ The `rmt` CLI lives in `bin/`; Claude Code adds an installed plugin's `bin/` to 
 
 Recommended: also install the superpowers plugin (brainstorming, plans, TDD, reviews). remontoire does not bundle or copy it. `/workflow-init` prints a reminder if `claude plugin list` does not show it.
 
+Optional, for finding code without grepping or reading whole files: the Greptile plugin, whose per-repo knowledge base the main session and workers can search before opening files (needs a Greptile account, and the repo is indexed on Greptile's service), or `ctags` for a local symbol index. remontoire does not bundle either.
+
 ### Antigravity
 
 Load or symlink this repository as a plugin (e.g. `~/.gemini/config/plugins/remontoire` or in `.agents/plugins.json`). Root `plugin.json`, `hooks.json`, `assets/logo.svg`, and `skills/` are native Antigravity entries.
