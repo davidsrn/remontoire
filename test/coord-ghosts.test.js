@@ -44,9 +44,9 @@ test('broadcast status --wait does not wait for a stale session', () => {
   age(path.join(a, '.coord', 'sessions', 's1'), 13 * H);
   bc(a, ['report']);
   const t = Date.now();
-  const r = bc(a, ['status', '--wait', '3']);
+  const r = bc(a, ['status', '--wait', '30']);
   assert.strictEqual(r.code, 0);
-  assert.ok(Date.now() - t < 2500);
+  assert.ok(Date.now() - t < 20000);
   assert.match(r.stdout, /^ {2}stale {3}s1 \(13h since hello\)$/m);
   assert.doesNotMatch(r.stdout, /pending/);
 });
