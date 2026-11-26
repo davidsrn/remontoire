@@ -92,8 +92,11 @@ Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout
 - `release <res> [--force]`: release (`--force` only for `task-*`)
 - `wait <res> "<why>" [s]`: FIFO queue, prints `claimed` when acquired, exit 2 on timeout
 - `status`: sessions, LOCK and QUEUE lines
+- `multirepo on|off|status`: switch multi-repo mode for this repo (writes only `coord.multiRepo` in the main checkout's config)
 
 Resources: `task-<M>` never expires; `phone`, `watch`, `emu-<port>` expire after 15 minutes without a heartbeat.
+
+Multi-repo mode (`coord.multiRepo`, default off) lets repos on this machine share device locks. With it on, every resource except `task-*` and `status-md` lives in a shared directory (`~/.remontoire/coord`, override `RMT_SHARED_DIR`): a claim in one opted-in repo blocks the others and `wait` queues across them. `task-*` locks stay per repo. `status` and the session brief also list the shared locks and the other repos' sessions as `<repo>/<who>`. Repos with the mode off keep their own board, as before. Switch it with `/workflow-init`, `rmt coord multirepo on|off` or by editing the config; locks held at the switch stay where they were taken until released.
 
 ### rmt autopilot
 
@@ -122,6 +125,8 @@ Messages to every session in the repo. Also available via `/broadcast`; `/welcom
 - `ack <id> "<note>"`: acknowledge
 - `welcome`: after a byebye, print one start prompt per signed-off session
 - `halted`: exit 0 if the latest byebye or pause is not followed by resume
+
+Add `--all` to a send (for example `/broadcast --all byebye`) to reach every repo on this machine with multi-repo mode on; from a repo with the mode off it is refused. `status`, `--wait` and `welcome` then cover the sessions of all those repos.
 
 ### rmt land
 
@@ -185,6 +190,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
   "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90, "sessionUsd": 5, "sessionPct": 0, "budgetWarnAt": 0.8 },
   "autopilot": { "pause5h": 80, "stop7d": 90, "padSeconds": 120 },
   "keepalive": { "seconds": 3300 },
+  "coord": { "multiRepo": false },
   "goal": { "checkTimeoutSeconds": 600 },
   "models": {
     "low": "haiku",
@@ -206,6 +212,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 - `usage.sessionUsd`: per-session spend estimate limit in USD under API billing (default 5, `0` = off). `usage.sessionPct`: per-session limit as a percent of the 5h window otherwise (default 0 = no budget). `usage.budgetWarnAt`: fraction of the limit at which hooks warn (default 0.8).
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
 - `keepalive.seconds`: idle time before a keepalive wake.
+- `coord.multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine (default `false`).
 - `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
 - `state`: file names of the status, questions and plan files.
@@ -220,6 +227,7 @@ Read by `lib/` and `hooks/`:
 - `RMT_USAGE_JSON` (also `AUTOPILOT_USAGE_JSON`): fixed usage JSON instead of a network call (testing).
 - `RMT_GH`, `RMT_GH_TIMEOUT_MS`: `gh` executable (default `gh`) and timeout (default 8000).
 - `COORD_DIR`, `COORD_WHO`, `COORD_TTL`, `COORD_POLL`: coordination state dir, session name, lock TTL in seconds, wait poll interval in seconds (default 10).
+- `RMT_SHARED_DIR`: shared directory for multi-repo mode (default `~/.remontoire/coord`).
 - `AUTOPILOT`: set to `1` to force autopilot on. `AUTOPILOT_DIR`, `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS`: override the flag directory and the config limits.
 - `BROADCAST_DIR`, `BROADCAST_STATE`, `BROADCAST_POLL_SECONDS`: broadcast storage, hook state and poll interval (default 5).
 - `KEEPALIVE_DIR`, `KEEPALIVE_SECONDS`, `KEEPALIVE_DEBUG`: keepalive state dir, interval override, debug log.
