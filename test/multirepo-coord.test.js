@@ -58,6 +58,16 @@ test('task locks stay local to each repo', () => {
   assert.strictEqual(run(b, 'b1', ['claim', 'task-1', 'y']).code, 0);
 });
 
+test('locks outside coord.locks.shared stay per repo while device locks still block', () => {
+  const { mk, run } = setup();
+  const a = mk(true, 'appa');
+  const b = mk(true, 'appb');
+  assert.strictEqual(run(a, 'a1', ['claim', 'db-migrations', 'x']).code, 0);
+  assert.strictEqual(run(b, 'b1', ['claim', 'db-migrations', 'y']).code, 0);
+  assert.strictEqual(run(a, 'a1', ['claim', 'phone', 'x']).code, 0);
+  assert.strictEqual(run(b, 'b1', ['claim', 'phone', 'y']).code, 1);
+});
+
 test('status merges shared locks and other repos sessions', () => {
   const { mk, run } = setup();
   const a = mk(true, 'appa');

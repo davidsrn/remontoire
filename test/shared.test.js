@@ -59,11 +59,30 @@ test('same folder name in different parents: same name, different key', () => {
   assert.strictEqual(ia.root, shared.mainRoot(a));
 });
 
-test('isShared excludes task-* and status-md', () => {
+test('isShared defaults to phone, watch and emu-*; task-*, status-md and others are local', () => {
+  const repo = tmpRepo();
+  assert.strictEqual(shared.isShared('phone', repo), true);
+  assert.strictEqual(shared.isShared('emu-5554', repo), true);
+  assert.strictEqual(shared.isShared('task-3', repo), false);
+  assert.strictEqual(shared.isShared('status-md', repo), false);
+  assert.strictEqual(shared.isShared('db-migrations', repo), false);
   assert.strictEqual(shared.isShared('phone'), true);
-  assert.strictEqual(shared.isShared('emu-5554'), true);
-  assert.strictEqual(shared.isShared('task-3'), false);
-  assert.strictEqual(shared.isShared('status-md'), false);
+  assert.strictEqual(shared.isShared('db-migrations'), false);
+});
+
+test('isShared follows coord.locks.shared from the config', () => {
+  const repo = tmpRepo();
+  configure(repo, { coord: { multiRepo: true, locks: { shared: ['pixel-*'] } } });
+  assert.strictEqual(shared.isShared('pixel-8', repo), true);
+  assert.strictEqual(shared.isShared('phone', repo), false);
+});
+
+test('task-* and status-md stay local even when listed in coord.locks.shared', () => {
+  const repo = tmpRepo();
+  configure(repo, { coord: { multiRepo: true, locks: { shared: ['task-*', 'status-md', 'phone'] } } });
+  assert.strictEqual(shared.isShared('task-1', repo), false);
+  assert.strictEqual(shared.isShared('status-md', repo), false);
+  assert.strictEqual(shared.isShared('phone', repo), true);
 });
 
 test('qualify and display', () => {
