@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- Per-lock expiry: `coord.locks.ttl` maps lock-name globs to a TTL in seconds (`0` = never expires); the value is fixed at claim time from the claimant's config and stored in the lock's owner file.
 - Ghost sessions: `coord.staleHours` (default 12, `0` = never) marks sessions without a `hello` or `beat` as `[STALE <N>h]` on the board, `rmt broadcast status --wait` no longer waits for them (listed as `stale`), and `rmt coord prune` removes them with their locks and tickets.
 - The session brief prints a `Lock names:` line (`coord.locks.shared` and `local`), and AGENTS.md tells agents to claim device locks and to add new names to `.remontoire.json` instead of inventing them.
 - Multi-repo mode (`coord.multiRepo`, default off; `rmt coord multirepo on|off|status`, a `/workflow-init` question, a `rmt doctor` line): opted-in repos share the locks named in `coord.locks.shared` (default `phone`, `watch`, `emu-*`; `task-*` and `status-md` never) through `~/.remontoire/coord`, the board lists other repos' sessions and locks, and `rmt broadcast <cmd> --all` reaches every opted-in repo with status, acks, `--wait` and `welcome` across them.

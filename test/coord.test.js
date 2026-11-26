@@ -172,14 +172,15 @@ test('reads CRLF owner file', () => {
   assert.strictEqual(r.stdout, 'released phone\n');
 });
 
-test('owner file has four LF lines and status shows LOCK', () => {
+test('owner file has five LF lines and status shows LOCK', () => {
   const D = freshDir();
   as(D, 'A', ['claim', 'phone', 'why me']);
   const lines = fs.readFileSync(path.join(D, 'locks', 'phone', 'owner'), 'utf8').split('\n');
-  assert.strictEqual(lines.length, 5);
+  assert.strictEqual(lines.length, 6);
   assert.strictEqual(lines[0], 'A');
   assert.strictEqual(lines[1], 'why me');
   assert.match(lines[3], /^\d+$/);
+  assert.strictEqual(lines[4], '5');
   assert.match(as(D, 'A', ['status']).stdout, /^LOCK phone A \d+s \d+s why me\n$/);
 });
 

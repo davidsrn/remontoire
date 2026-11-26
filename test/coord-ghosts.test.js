@@ -103,3 +103,25 @@ test('beat refreshes the session file', () => {
   assert.strictEqual(run(a, 's1', ['beat', 'phone']).code, 0);
   assert.ok(Date.now() - fs.statSync(f).mtimeMs < 60000);
 });
+
+test('locks.ttl: 0 never expires, a number sets the expiry', () => {
+  const { mk, run } = setup();
+  const a = mk('appa', { coord: { locks: { ttl: { 'db-*': 0, 'emu-*': 60 } } } });
+  const owner = (r) => path.join(a, '.coord', 'locks', r, 'owner');
+  for (const r of ['db-migrations', 'phone', 'emu-5554']) assert.strictEqual(run(a, 's1', ['claim', r, 'x']).code, 0);
+  age(owner('db-migrations'), 20 * 60);
+  age(owner('phone'), 20 * 60);
+  age(owner('emu-5554'), 120);
+  assert.strictEqual(run(a, 's2', ['claim', 'db-migrations', 'y']).code, 1);
+  assert.match(run(a, 's2', ['claim', 'phone', 'y']).stdout, /took over stale lock from s1/);
+  assert.match(run(a, 's2', ['claim', 'emu-5554', 'y']).stdout, /took over stale lock from s1/);
+});
+
+test('a shared lock keeps the ttl of the repo that claimed it', () => {
+  const { sh, mk, run } = setup();
+  const a = mk('appa', { coord: { multiRepo: true, locks: { ttl: { phone: 0 } } } });
+  const b = mk('appb', { coord: { multiRepo: true } });
+  assert.strictEqual(run(a, 'a1', ['claim', 'phone', 'x']).code, 0);
+  age(path.join(sh, 'locks', 'phone', 'owner'), 20 * 60);
+  assert.strictEqual(run(b, 'b1', ['claim', 'phone', 'y']).code, 1);
+});
