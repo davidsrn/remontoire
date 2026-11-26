@@ -309,6 +309,18 @@ test('usage pause resume', async (t) => {
     await apr('UserPromptSubmit', 'u5', cache, { prompt: 'real prompt' });
     assert.ok(!fs.existsSync(m));
   });
+  await t.test('resume: lockout at the 5h reset waits and wakes', async () => {
+    status = 200;
+    const cache = path.join(tmpRoot(), 'usage-cache.json');
+    const now = Date.now();
+    const data = { five_hour: { utilization: 90, resets_at: new Date(now + 1500).toISOString() }, seven_day: { utilization: 10, resets_at: null } };
+    fs.writeFileSync(cache, JSON.stringify({ at: now, data, failingSince: now - 1000, blockedUntil: now + 3000, error: 'HTTP 429' }));
+    fs.writeFileSync(path.join(dir, 'u6'), '');
+    const r = await apr('Stop', 'u6', cache, {}, 20000);
+    assert.strictEqual(r.code, 2);
+    assert.match(r.out, /\[autopilot-resume\] Usage endpoint answering again/);
+    assert.ok(!fs.existsSync(path.join(dir, 'u6.usage-paused')));
+  });
   server.close();
 });
 

@@ -36,11 +36,18 @@ process.stdin.on('end', async () => {
     const spent = async (r) => (await budget.state(cwd, sid, r)).level === 'spent';
     const done = () => !!require('../lib/goal').readGoal(sid)?.doneAt;
     if (done()) return;
+    const { usageState } = require('../lib/usage');
     const waitReset = (u) => {
       setTimeout(async () => {
         try {
           if (loadSeq(f) !== seq || !ap.isOn(sid)) return;
-          const now = await ap.usage();
+          const s = await usageState();
+          if (s.kind === 'unavailable') return;
+          if (s.kind !== 'ok') {
+            fs.writeFileSync(marker, 'x');
+            return await resumeLoop();
+          }
+          const now = s.data;
           if (ap.pct(now.seven_day) >= L.limit7d || (await spent(now)) || done()) return;
           if (loadSeq(f) !== seq) return;
           fs.writeFileSync(f, String(seq + 1));
@@ -49,8 +56,7 @@ process.stdin.on('end', async () => {
         } catch (e) {}
       }, ap.msUntilReset(u.five_hour, L.padMs));
     };
-    if (fs.existsSync(marker)) {
-      const { usageState } = require('../lib/usage');
+    const resumeLoop = async () => {
       const deadline = Date.now() + 5.5 * 3600000;
       while (Date.now() < deadline) {
         const s = await usageState();
@@ -70,8 +76,8 @@ process.stdin.on('end', async () => {
         await new Promise((r) => setTimeout(r, wait));
         if (loadSeq(f) !== seq || !ap.isOn(sid)) return;
       }
-      return;
-    }
+    };
+    if (fs.existsSync(marker)) return await resumeLoop();
     const u = await ap.usage();
     if (ap.pct(u.seven_day) >= L.limit7d || ap.pct(u.five_hour) < L.limit5h || !u.five_hour.resets_at) return;
     if ((await spent(u)) || done()) return;
