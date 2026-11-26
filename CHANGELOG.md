@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ### Added
 - Usage endpoint lockouts slow work down instead of stopping it: advice to launch only short tasks, then denied `Agent` launches after 5 min, then (autopilot) a pause after 15 min that the Stop hook resumes once the endpoint answers again. `gate` sleeps until the lockout ends.
+- `rmt autopilot on` accepts a temporary usage lockout, the wake after the 5h reset waits out one, and `rmt doctor` reports it instead of missing credentials.
 - Usage history: each successful reading is appended to `rmt-usage-history.jsonl` next to the cache.
 - `usage.wrapUpAt` (default 95) sets the "wrap up" level in the usage rules text.
 - `/workflow-init auto`: no questions; every answer is the discovered or recommended value, git init, the base branch and the scaffold commit run without asking, and a closing summary lists each value with its source. It never pushes, runs `rmt land` or edits an existing file.

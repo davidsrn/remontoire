@@ -146,6 +146,22 @@ function lockedHome(blockedMs) {
   return { HOME: home, USERPROFILE: home, RMT_NO_KEYCHAIN: '1', AUTOPILOT_USAGE_JSON: '', RMT_USAGE_URL: 'http://127.0.0.1:9/', RMT_USAGE_CACHE: cache };
 }
 
+test('on enables autopilot during a lockout', () => {
+  const dir = path.join(tmpRepo(), 'flags');
+  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-3', RMT_USAGE_JSON: '', ...lockedHome(120000) } });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.ok(fs.existsSync(path.join(dir, 's-3')));
+  assert.match(r.stdout, /^autopilot on /m);
+  assert.match(r.stdout, /^usage endpoint failing \(HTTP 429\): autopilot paces itself once it answers$/m);
+});
+
+test('on refusal names the real reason', () => {
+  const dir = path.join(tmpRepo(), 'flags');
+  const r = runRmt(['autopilot', 'on'], { env: { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-4', RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', ANTHROPIC_API_KEY: 'sk-test' } });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /usage unavailable \(API billing \(ANTHROPIC_API_KEY\)\).*not enabled/);
+});
+
 test('gate prints the seconds until blockedUntil while limited', () => {
   const n = Number(gate('', lockedHome(120000)));
   assert.ok(n >= 110 && n <= 120, String(n));
