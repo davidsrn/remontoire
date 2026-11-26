@@ -27,7 +27,7 @@ test('device lock is shared across opted-in repos', () => {
   assert.strictEqual(run(a, 'a1', ['claim', 'phone', 'x']).code, 0);
   const r = run(b, 'b1', ['claim', 'phone', 'y']);
   assert.strictEqual(r.code, 1);
-  assert.match(r.stdout, /held phone by .*--a1/);
+  assert.match(r.stdout, /held phone by [^ ]+\/a1 /);
   assert.strictEqual(run(a, 'a1', ['release', 'phone']).code, 0);
   assert.strictEqual(run(b, 'b1', ['claim', 'phone', 'y']).code, 0);
 });
