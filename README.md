@@ -144,7 +144,7 @@ Run from a task branch worktree.
 
 ### rmt statusline
 
-`rmt statusline` reads Claude Code's status line JSON on stdin, records `cost.total_cost_usd` for the session and prints `rmt $<spend>/$<limit> est.` (in `pct` mode, `rmt $<spend> est.`, since that limit is not in dollars). `rmt statusline -- '<cmd>'` runs your existing status line command and prints its output instead, so the spend is still recorded. Pass the command as one single-quoted argument (as `rmt init` writes it) so its quoting, pipes and `&&` survive; several arguments are joined with spaces. With the status line installed, usage readings also come from Claude Code's status line data (`rate_limits`, claude.ai subscribers), so the endpoint is called only when that is missing or older than 3 min.
+`rmt statusline` reads Claude Code's status line JSON on stdin, records `cost.total_cost_usd` for the session and prints `rmt $<spend>/$<limit> est.` (in `pct` mode, `rmt $<spend> est.`, since that limit is not in dollars). `rmt statusline -- '<cmd>'` runs your existing status line command and prints its output instead, so the spend is still recorded. Pass the command as one single-quoted argument (as `rmt init` writes it) so its quoting, pipes and `&&` survive; several arguments are joined with spaces. On Windows the wrapped command runs under Git Bash, like Claude Code does (`CLAUDE_CODE_GIT_BASH_PATH`, else the default Git install path). With the status line installed, usage readings also come from Claude Code's status line data (`rate_limits`, claude.ai subscribers), so the endpoint is called only when that is missing or older than 3 min.
 
 ### rmt budget
 
