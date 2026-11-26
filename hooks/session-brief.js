@@ -67,6 +67,11 @@ readStdin(async (raw) => {
       const st = require('../lib/coord').status(cwd).filter(Boolean);
       if (st.length) out.push('Coord board (sessions and locks):', ...st.slice(0, 12).map((l) => '- ' + cut(l, 160)));
     } catch (e) {}
+    {
+      const { shared, local } = config.coord.locks;
+      const sh = require('../lib/shared').multiRepoOn(cwd) ? 'shared ' + shared.join(', ') + ' (cross repos)' : 'devices ' + shared.join(', ');
+      out.push(cut('Lock names: ' + sh + (local.length ? ', local ' + local.join(', ') : '') + '; task-<M> per task. Claim a device before installing to it.', 300));
+    }
     try {
       const bc = require('../lib/broadcast');
       const l = bc.list(bc.dir(cwd));

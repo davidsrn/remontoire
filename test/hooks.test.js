@@ -435,6 +435,15 @@ test('session-brief', async (t) => {
   await t.test('session-brief: coord board', async () => {
     assert.match((await brief(repo)).out, /tester/);
   });
+  await t.test('session-brief: lists lock names with defaults', async () => {
+    assert.match((await brief(repo)).out, /^Lock names: devices phone, watch, emu-\*; task-<M> per task\. Claim a device before installing to it\.$/m);
+  });
+  await t.test('session-brief: lock names with multi-repo and local names', async () => {
+    const r6 = repoWithConfig({ coord: { multiRepo: true, locks: { shared: ['pixel-*'], local: ['db-migrations'] } } });
+    fs.writeFileSync(path.join(r6, 'STATUS.md'), 'IN_PROGRESS\n');
+    const out = (await brief(r6, { RMT_SHARED_DIR: path.join(path.dirname(r6), 'shared') })).out;
+    assert.match(out, /^Lock names: shared pixel-\* \(cross repos\), local db-migrations; task-<M> per task\./m);
+  });
   await t.test('session-brief: custom state.status file', async () => {
     const r2 = repoWithConfig({ state: { status: 'docs/STATE.md' } });
     fs.mkdirSync(path.join(r2, 'docs'));
