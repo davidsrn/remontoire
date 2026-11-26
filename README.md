@@ -77,7 +77,7 @@ Existing files are never overwritten. Conflicts are listed, shown to you as diff
 
 ### rmt usage
 
-Prints `5h: ...` and `7d: ...` session usage. `--json` prints the raw JSON. Exits 1 with a message on failure.
+Prints `5h: ...` and `7d: ...` session usage. `--json` prints the raw JSON. Exits 1 with a message on failure. During a lockout with no reading under 15 min old it prints `HTTP 429: rate-limited until HH:MM` (or the other error) and `last reading N min old: ...`, and exits 1.
 
 ### rmt coord
 
@@ -100,9 +100,9 @@ Resources: `task-<M>` never expires; `phone`, `watch`, `emu-<port>` expire after
 
 While on, the Claude Code Stop hook pauses at 5h usage >= `autopilot.pause5h` and wakes the session after the 5h reset, unless 7d usage is >= `autopilot.stop7d`.
 
-Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper` in Claude settings, Bedrock, Vertex or Foundry, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds. Readings are cached (`RMT_USAGE_CACHE`, default in the OS temp dir): one under 60 s old is reused without a request, and on an HTTP or network error (such as a 429) one under 15 min old is used before failing closed.
+Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper` in Claude settings, Bedrock, Vertex or Foundry, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds. Readings are cached (`RMT_USAGE_CACHE`, default in the OS temp dir): one under 3 min old is reused without a request, and while the endpoint fails one under 15 min old is used. Only one process fetches at a time (a `<cache>.lock` file; others wait up to 2 s for its result). A `429` blocks every request until its `Retry-After` (300 s when missing), a 5xx, timeout or network error for 60 s. Each successful reading is appended to `rmt-usage-history.jsonl` next to the cache, trimmed to its newer half past 1 MB.
 
-The endpoint rate-limits bursts: in a test on 2026-11-26, four quick calls succeeded and every call after that got `429` with `Retry-After: 300` (a 5 min lockout), while one call per minute never did. Scripts of your own that check usage should call `rmt usage`, which goes through the cache, instead of the endpoint. With no reading younger than 15 min, a lockout currently counts as unreadable usage and stops an autopilot session.
+The endpoint rate-limits bursts: in a test on 2026-11-26, four quick calls succeeded and every call after that got `429` with `Retry-After: 300` (a 5 min lockout), while one call per minute never did. Scripts of your own that check usage should call `rmt usage`, which goes through the cache, instead of the endpoint. A lockout or other temporary error slows work down instead of stopping it. Counted from the first failure: under 5 min the hooks advise launching only short tasks; from 5 to 15 min new `Agent` launches are denied; from 15 min an autopilot session is told to pause (finish, commit, STATUS handoff, end the turn) and the Stop hook wakes it once the endpoint answers again. Autopilot stays on, and `gate` prints the seconds until the lockout ends. Permanent failures (API billing, no token, 401 or 403) still stop autopilot as above.
 
 ### rmt goal
 
@@ -160,7 +160,7 @@ Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are re
 - `session-brief` (both hosts, `SessionStart`): prints STATUS line 1, configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
 - `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous): delivers `rmt broadcast` messages.
 - `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
-- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage unreadable it denies every launch. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction.
+- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage permanently unreadable it denies every launch, naming the reason. While the usage endpoint fails temporarily it advises short tasks, then denies launches, then (autopilot) asks for a pause that the Stop hook resumes. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction.
 - `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work pending before the prompt cache expires (`keepalive.seconds`).
 - `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset; it does not resume a session whose budget is spent or whose goal is done.
 - `session-goal` (Claude `UserPromptSubmit`, `SessionStart`; Antigravity `SessionStart`, `PreInvocation`): shows the session goal on every prompt, the wrap-up instruction once it is done, and at session start without a goal a nudge to set one.
@@ -182,7 +182,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
     "worktreeDir": "worktrees",
     "releaseFiles": []
   },
-  "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90, "sessionUsd": 5, "sessionPct": 0, "budgetWarnAt": 0.8 },
+  "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90, "wrapUpAt": 95, "sessionUsd": 5, "sessionPct": 0, "budgetWarnAt": 0.8 },
   "autopilot": { "pause5h": 80, "stop7d": 90, "padSeconds": 120 },
   "keepalive": { "seconds": 3300 },
   "goal": { "checkTimeoutSeconds": 600 },
@@ -202,10 +202,10 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 - `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`. `/workflow-init` sets `git.protected` to the base branch, plus `main` in `gitflow`.
 - `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of files allowed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.
-- `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h percentage at which agent launches are denied.
+- `usage.contextAt`: three percentages quoted in the usage rules text (the second and third are the "hand off only short tasks" and "launch nothing new" levels); they trigger nothing themselves. `usage.denyAgentAt`: 5h percentage at which agent launches are denied. `usage.wrapUpAt`: 5h percentage quoted as the "wrap up" level in the rules text (default 95).
 - `usage.sessionUsd`: per-session spend estimate limit in USD under API billing (default 5, `0` = off). `usage.sessionPct`: per-session limit as a percent of the 5h window otherwise (default 0 = no budget). `usage.budgetWarnAt`: fraction of the limit at which hooks warn (default 0.8).
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
-- The usage thresholds (`usage.contextAt`, `usage.denyAgentAt`, `autopilot.pause5h`, `autopilot.stop7d`) take any number; `100` means run to the limit. The 95% "wrap up" in the rules text is fixed for now.
+- The usage thresholds (`usage.contextAt`, `usage.denyAgentAt`, `usage.wrapUpAt`, `autopilot.pause5h`, `autopilot.stop7d`) take any number; `100` means run to the limit.
 - `keepalive.seconds`: idle time before a keepalive wake.
 - `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
