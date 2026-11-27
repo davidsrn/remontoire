@@ -66,7 +66,7 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 14. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
 15. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
 
-It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`. Depending on `host`:
+It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`. Depending on `host`:
 
 - `claude` or `both`: scaffolds `CLAUDE.md` and `.claude/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in), and merges `Bash(rmt:*)` into `.claude/settings.json`.
 - `antigravity` or `both`: scaffolds `.agents/rules/antigravity.md` and `.agents/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in).
@@ -160,7 +160,7 @@ Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agen
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped for `"antigravity"`), plugin version. Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped for `"antigravity"`), plugin version. Exits 1 if any check fails.
 
 ## Hooks
 
@@ -232,6 +232,9 @@ Read by `lib/` and `hooks/`:
 - `RMT_FORCE_EFFORT`: override `models.forceEffort` (`low`, `medium`, or `high`).
 - `RMT_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`: session identifier for autopilot and default broadcast name.
 - `RMT_NO_KEYCHAIN`: on macOS, skip the Keychain fallback for usage credentials.
+- `RMT_USAGE_CACHE`: usage cache file (default in the OS temp dir). `RMT_USAGE_URL`: usage endpoint (default `https://api.anthropic.com/api/oauth/usage`).
+- `CLAUDE_CONFIG_DIR`: Claude config directory for credentials and settings (default `~/.claude`).
+- `CLAUDE_CODE_GIT_BASH_PATH`: Git Bash used by `rmt statusline -- '<cmd>'` on Windows.
 - `RMT_USAGE_JSON` (also `AUTOPILOT_USAGE_JSON`): fixed usage JSON instead of a network call (testing).
 - `RMT_GH`, `RMT_GH_TIMEOUT_MS`: `gh` executable (default `gh`) and timeout (default 8000).
 - `COORD_DIR`, `COORD_WHO`, `COORD_TTL`, `COORD_POLL`: coordination state dir, session name, lock TTL in seconds, wait poll interval in seconds (default 10).
@@ -242,7 +245,7 @@ Read by `lib/` and `hooks/`:
 
 ## macOS Keychain note
 
-`rmt usage` reads your Claude Code OAuth token from `~/.claude/.credentials.json`. On macOS Claude Code keeps credentials in the Keychain instead, so when that file is missing `rmt` runs `security find-generic-password -s "Claude Code-credentials" -w` and reads `claudeAiOauth.accessToken` from the result. macOS may show a Keychain access prompt. Set `RMT_NO_KEYCHAIN=1` to disable the lookup; usage then reports no data and the usage-based hooks stay silent.
+`rmt usage` reads your Claude Code OAuth token from `~/.claude/.credentials.json` (`$CLAUDE_CONFIG_DIR/.credentials.json` when set). On macOS Claude Code keeps credentials in the Keychain instead, so when that file is missing `rmt` runs `security find-generic-password -s "Claude Code-credentials" -w` and reads `claudeAiOauth.accessToken` from the result. macOS may show a Keychain access prompt. Set `RMT_NO_KEYCHAIN=1` to disable the lookup; usage then reports no data and the usage-based hooks stay silent.
 
 ## Development
 
