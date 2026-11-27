@@ -15,7 +15,7 @@ Requires Node >= 18 (standard library only, no npm install) and git. `gh` is nee
 | Skills & templates | `skills/`, `commands/` | `/workflow-init`, `/broadcast`, `/welcome`, scaffold templates |
 | Tests | `test/`, `scripts/run-tests.js` | `node:test` suites and zero-warning runner |
 
-Whoever adds or moves a spec or plan updates this table.
+Whoever adds or moves an area updates this table.
 
 ## Install
 
