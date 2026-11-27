@@ -29,11 +29,12 @@ test('all ok in a configured pr repo', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
   assert.strictEqual(r.code, 0, r.stdout);
   const lines = r.stdout.trim().split('\n');
-  assert.strictEqual(lines.length, 10);
+  assert.strictEqual(lines.length, 11);
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
   assert.match(lines[8], /^OK   plugin version: 0.9.0/);
+  assert.match(lines[9], /^OK   plugin id: rmt$/);
 });
 
 test('missing base branch fails with create hint', () => {
@@ -185,4 +186,49 @@ test('doctor multi-repo line: off by default, on with the shared dir', () => {
   const sh = path.join(tmpRoot(), 'sh');
   r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_SHARED_DIR: sh }) });
   assert.match(r.stdout, /^OK   multi-repo: on .*shared dir .*sh/m);
+});
+
+function idEnv(files, repoFiles = {}) {
+  const home = tmpRoot();
+  for (const [f, v] of Object.entries(files)) {
+    const p = path.join(home, '.claude', f);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, typeof v === 'string' ? v : JSON.stringify(v));
+  }
+  const repo = tmpRepo();
+  configure(repo, 'local');
+  for (const [f, v] of Object.entries(repoFiles)) fs.writeFileSync(path.join(repo, '.claude', f), JSON.stringify(v));
+  return { repo, e: env({ HOME: home, USERPROFILE: home }) };
+}
+
+test('doctor plugin id: ok in a clean env', () => {
+  const { repo, e } = idEnv({});
+  const r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.match(r.stdout, /^OK   plugin id: rmt$/m);
+});
+
+test('doctor plugin id: old id in user settings fails', () => {
+  const { repo, e } = idEnv({ 'settings.json': { enabledPlugins: { 'remontoire@remontoire': true } } });
+  const r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL plugin id: old plugin id in .*settings\.json \(enabledPlugins remontoire@remontoire\): \/plugin uninstall remontoire@remontoire, then \/plugin install rmt@remontoire$/m);
+});
+
+test('doctor plugin id: old id in installed_plugins.json fails', () => {
+  const { repo, e } = idEnv({ 'plugins/installed_plugins.json': { plugins: { 'remontoire@remontoire': [{}] } } });
+  const r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.match(r.stdout, /^FAIL plugin id: old plugin id in .*installed_plugins\.json \(.*remontoire@remontoire\).*\/plugin install rmt@remontoire/m);
+});
+
+test('doctor plugin id: old permission rule in repo settings.local.json fails', () => {
+  const { repo, e } = idEnv({}, { 'settings.local.json': { permissions: { allow: ['Skill(remontoire:doctor)'] } } });
+  const r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL plugin id: old plugin id in .*settings\.local\.json \(permission Skill\(remontoire:doctor\)\): rename remontoire: permission rules to rmt:$/m);
+});
+
+test('doctor plugin id: invalid JSON settings is ignored', () => {
+  const { repo, e } = idEnv({ 'settings.json': '{ nope' });
+  const r = runRmt(['doctor'], { cwd: repo, env: e });
+  assert.match(r.stdout, /^OK   plugin id: rmt$/m);
 });
