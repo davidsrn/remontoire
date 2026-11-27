@@ -5,7 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
-- Slash commands `/remontoire:goal`, `autopilot`, `coord`, `land`, `doctor`, `usage`, `handoff`, `config` and `effort`, each running the matching `rmt` command; `/remontoire:handoff` writes the STATUS handoff under the `status-md` lock, commits it and signs off.
+- Slash commands `/remontoire:goal`, `status`, `autopilot`, `coord`, `land`, `doctor`, `usage`, `handoff`, `config` and `effort`, each running the matching `rmt` command; `/remontoire:handoff` writes the STATUS handoff under the `status-md` lock, commits it and signs off.
 - `rmt config [show|get|set|unset]`: read and edit `.remontoire.json` by dotted key, with the value checked against the default type and `models.forceEffort` and `host` against their allowed values.
 - `rmt init` lists duplicates of plugin pieces (repo copies of `/broadcast` and `/welcome`, hook entries in `.claude/settings.json` that run a plugin hook script); `/workflow-init` offers to remove each one, and in auto mode only lists them.
 - `rmt init <answers.json> --render <dir>` writes the rendered template of each conflicting file into `<dir>` without touching the repo; `/workflow-init` uses it to propose merged versions of conflicting files for the user to approve.

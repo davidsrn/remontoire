@@ -84,6 +84,7 @@ Existing files are never overwritten. Conflicts are listed, shown to you as diff
 Claude Code commands, each running the matching `rmt` command and showing the result (namespaced `/remontoire:<name>`):
 
 - `/remontoire:goal [set "<task>" [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
+- `/remontoire:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
 - `/remontoire:autopilot [on|off|status]`
 - `/remontoire:coord [status | claim <res> "<why>" | release <res> | wait <res> | clean]`: `clean` is `rmt coord prune`; on a protected branch it sets `COORD_WHO` when the command refuses without it
 - `/remontoire:land [--cleanup]`: never passes `--run`, merges or tags

@@ -28,7 +28,7 @@ It greps DECISIONS.md and NICE_TO_HAVE.md rather than reading them. If line 1 of
 
 ## 2. Picking a task
 
-The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/remontoire:autopilot on`), which paces it around usage limits. `/remontoire:usage` shows the current 5h and 7d line. See [Usage limits and autopilot](05-usage-and-autopilot.md).
+The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/remontoire:autopilot on`), which paces it around usage limits. `/remontoire:usage` shows the current 5h and 7d line; `/remontoire:status` shows usage, budget, the coord board, the goal, autopilot and STATUS.md line 1 in one view. See [Usage limits and autopilot](05-usage-and-autopilot.md).
 
 Before a long task the agent runs `rmt budget` to see how much of the session budget is left, and picks a shorter task if little remains.
 
