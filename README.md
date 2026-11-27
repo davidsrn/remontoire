@@ -169,7 +169,7 @@ Run from a task branch worktree.
 
 ### rmt init
 
-`rmt init <answers.json> [--apply | --render <dir>]`: dry run or apply the scaffold described above; `--render <dir>` writes the rendered template of each conflicting file into `<dir>` without touching the repo. The dry run and `--apply` also print `Duplicates of plugin pieces` when found. On a repo that already has `.remontoire.json` it prints `Already initialised`, lists missing template files and `Drift from current templates` (existing files that differ from the current templates; `--render` renders those), and `--apply` only creates the missing files. Only real changes are reported. Used by `/workflow-init`.
+`rmt init <answers.json> [--apply | --render <dir>]`: dry run or apply the scaffold described above; `--render <dir>` writes the rendered template of each conflicting file into `<dir>` without touching the repo. The dry run and `--apply` also print `Duplicates of plugin pieces` when found. On a repo that already has `.remontoire.json` it prints `Already initialised`, lists missing template files and `Drift from current templates` (existing files that differ from the current templates; `--render` renders those), and `--apply` only creates the missing files; config keys it would write but the existing config lacks are listed too. Only real changes are reported. Used by `/workflow-init`.
 
 ### rmt config
 

@@ -227,6 +227,22 @@ test('existing root .remontoire.json marks the repo initialised and is untouched
   assert.strictEqual(fs.readFileSync(path.join(repo, '.remontoire.json'), 'utf8'), '{"host":"claude"}');
 });
 
+test('initialised repo lists config keys missing from an older config', () => {
+  const { repo } = setup();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, host: 'claude', coord: { multiRepo: false } }));
+  const p = plan(repo, ANSWERS);
+  assert.ok(p.missingKeys.includes('coord.locks.shared'));
+  assert.ok(p.missingKeys.includes('coord.locks.ttl'));
+  assert.ok(p.missingKeys.includes('state.archive'));
+  assert.ok(!p.missingKeys.includes('host'));
+  assert.ok(!p.missingKeys.includes('coord.multiRepo'));
+});
+
+test('fresh repo reports no missing config keys', () => {
+  const { repo } = setup();
+  assert.deepStrictEqual(plan(repo, ANSWERS).missingKeys, []);
+});
+
 test('host antigravity scaffolds .agents and skips CLAUDE.md and .claude', () => {
   const { repo, file } = setup({ host: 'antigravity', reReviewer: true });
   const p = plan(repo, { ...ANSWERS, host: 'antigravity', reReviewer: true });
