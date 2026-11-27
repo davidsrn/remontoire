@@ -35,6 +35,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - Usage readings are cached: reused for 3 min, and used for up to 15 min when the endpoint errors. One process fetches at a time, a `429` blocks requests until `Retry-After` (300 s default) and a 5xx or network error for 60 s. `rmt usage` reports a lockout as `HTTP 429: rate-limited until HH:MM` with the last reading.
 
 ### Fixed
+- The cache keepalive message states the configured idle time instead of always "55 min".
+- AGENTS.md and the byebye broadcast tell agents to start handoff lines with `HANDOFF <session-name>:`, the form the session brief and `/welcome` pick up.
 - On Windows, `rmt statusline -- '<cmd>'` runs the wrapped command under Git Bash instead of cmd.exe, so bash syntax (`$VAR`, `$(...)`, single quotes, pipes) works.
 
 ## [0.1.0] - 2026-11-24

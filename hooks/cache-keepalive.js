@@ -1,5 +1,5 @@
 const MARK = '[cache-keepalive]';
-const MSG = MARK + ' No activity for 55 min while background work is pending. This wake only refreshes the prompt cache: reply with one short line and end the turn. Do not poll, check status or start anything.\n';
+const msg = (s) => MARK + ' No activity for ' + Math.round(s / 60) + ' min while background work is pending. This wake only refreshes the prompt cache: reply with one short line and end the turn. Do not poll, check status or start anything.\n';
 const MAX_WAKES = 3;
 
 function count(t) {
@@ -49,7 +49,7 @@ process.stdin.on('end', () => {
         n.wakes++;
         n.seq++;
         save(f, n);
-        process.stderr.write(MSG);
+        process.stderr.write(msg(seconds));
         process.exitCode = 2;
       } catch (e) {}
     }, seconds * 1000);

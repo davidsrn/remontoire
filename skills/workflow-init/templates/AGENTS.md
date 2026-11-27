@@ -46,7 +46,8 @@ Whoever adds or moves a spec or plan updates this table.
 5. Tick the box in PLAN.md, append a dated one-sentence line to STATUS.md, commit, then land the branch: run `rmt land` and follow it.
    When STATUS.md has more than 30 dated lines, move the oldest to the end of docs/STATUS_ARCHIVE.md in the same commit; line 1 and the current handoff stay.
 6. When the picked tasks are done, report and wait. Before ending a session or switching topics, write a handoff of at most 5 lines
-   at the top of STATUS.md (below line 1) and end.
+   at the top of STATUS.md (below line 1), each starting with `HANDOFF <session-name>:` (the session brief and
+   `rmt broadcast welcome` only pick up those lines), and end.
 
 ## Decide vs escalate
 - Decide yourself and log in DECISIONS.md (one line: date, decision, why) for anything reversible:
