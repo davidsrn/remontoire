@@ -125,6 +125,29 @@ test('rmt land', async (t) => {
     assert.ok(!s.calls().some((c) => c.startsWith('pr merge')));
   });
 
+  await t.test('auto falls back to general-purpose agent when reviewer is not on base', () => {
+    const s = setup({ git: { merge: 'auto' } });
+    fs.mkdirSync(path.join(s.wt, '.claude', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(s.wt, '.claude', 'agents', 'reviewer.md'), 'Review.\n');
+    g(s.wt, 'add', '-A');
+    g(s.wt, 'commit', '-m', 'add reviewer');
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /reviewer agent is not on main yet.*general-purpose agent.*reviewer\.md/);
+  });
+
+  await t.test('auto keeps reviewer step when reviewer is on base', () => {
+    const s = setup({ git: { merge: 'auto' } });
+    fs.mkdirSync(path.join(s.repo, '.claude', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(s.repo, '.claude', 'agents', 'reviewer.md'), 'Review.\n');
+    g(s.repo, 'add', '-A');
+    g(s.repo, 'commit', '-m', 'add reviewer');
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /A delegated reviewer reviews the diff/);
+    assert.doesNotMatch(r.stdout, /not on main yet/);
+  });
+
   await t.test('cleanup removes merged worktree', () => {
     const s = setup();
     g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feat');
