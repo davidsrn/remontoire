@@ -19,7 +19,7 @@ Whoever adds or moves a spec or plan updates this table.
 
 ## Design before code
 - Start non-trivial work with interrogation: ask clarifying questions and challenge assumptions with no code.
-  When you agree with me, you are not being helpful. Where `superpowers` is installed, use
+  Say so when you disagree, and agree only after you have checked the reasoning yourself. Where `superpowers` is installed, use
   `superpowers:brainstorming` and `superpowers:writing-plans` instead of duplicating them.
 - Record the agreed design and grading rubric in `docs/specs/` using `docs/specs/_TEMPLATE.md` before coding.
 - Before implementation, run `reviewer` in design-check mode in a fresh context: it explains the system back,
@@ -34,7 +34,8 @@ Whoever adds or moves a spec or plan updates this table.
 3. List candidate tasks (small ones first) and wait for the user to pick. Do not start a task the user has not
    picked; work through PLAN.md unattended only when the user says so. When they do in an interactive session, run
    `rmt autopilot on` (`off` once the plan is ALL_DONE/BLOCKED or the user takes over): hooks then pause you
-   at 5h usage >= 80% and wake you after the 5h reset, unless weekly usage is >= 90%. While it is on, write the
+   at the 5h threshold (`autopilot.pause5h` in `.remontoire.json`, default 80%) and wake you after the 5h reset,
+   unless weekly usage is at `autopilot.stop7d` (default 90%) or more. While it is on, write the
    STATUS handoff and commit at every task boundary, and after a context compaction re-read the STATUS.md handoff first.
    If `rmt goal status` prints `no goal`, run `rmt goal set "<task>" --task "<task>" --check "{{testCommand}}"`
    (omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
@@ -61,7 +62,7 @@ Whoever adds or moves a spec or plan updates this table.
 
 ## Context hygiene
 - Worker briefs start with "Read docs/AGENT_CONTEXT.md first" and give exact files, commands and the gate;
-  ask for a report of at most ~15 lines.
+  ask for a report in the schema there.
 - Send build, test and log output to a file; bring back only `tail -30`, the error lines, or a grep.
   Never paste full build or log output into context.
 - One topic per session. When switching topics or after a break of more than an hour, write the handoff and
@@ -98,7 +99,7 @@ Whoever adds or moves a spec or plan updates this table.
 - Claim the device lock before installing or running on a device (`rmt coord claim <device> "<why>"`), `wait` if it is held, `release` after.
 - Use only the lock names in `coord.locks.shared` / `coord.locks.local` of `.remontoire.json` (the session brief lists them). For a new name, add it to `coord.locks.local` (or `shared` for a device) there instead of inventing one ad hoc.
 - To get a busy resource, use `rmt coord wait <res> "<why>"` (in the background if your tool supports it); do not poll or message.
-- Run `beat <res>` during runs longer than 10 min (locks expire after 15 min without a heartbeat).
+- Run `beat <res>` while holding a lock for more than 10 min (locks other than `task-<id>` expire after their TTL, 15 min by default, without a heartbeat).
 - Check `rmt coord status` instead of asking other sessions what they are doing.
 - Before a history rewrite, force-push, remote change or branch switch in the main checkout, tell the sessions on the coord board first.
 - Switch branches only in your own worktree, never in the main checkout.

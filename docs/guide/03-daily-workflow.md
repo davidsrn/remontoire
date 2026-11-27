@@ -78,7 +78,7 @@ The main session keeps the strongest model for planning, specs, reviews and debu
 
 A tag in PLAN.md wins; otherwise the main session classifies without spawning a separate classifier. `models.forceEffort` overrides all of it; `/remontoire:effort low|medium|high` sets it and `/remontoire:effort off` clears it. Which model a tier maps to is in `.remontoire.json`.
 
-A good brief is self-contained. It starts with "Read docs/AGENT_CONTEXT.md first", names the exact files and spec sections, gives the gate command, and asks for a report of about 15 lines. The worker's report has a fixed shape: Status (`DONE`, `DONE_WITH_CONCERNS`, `BLOCKED` or `NEEDS_CONTEXT`), commits, the gate command and its one-line result, and concerns.
+A good brief is self-contained. It starts with "Read docs/AGENT_CONTEXT.md first", names the exact files and spec sections, gives the gate command, and asks for a report in the schema in AGENT_CONTEXT.md. The worker's report has a fixed shape: Status (`DONE`, `DONE_WITH_CONCERNS`, `BLOCKED` or `NEEDS_CONTEXT`), commits, the gate command and its one-line result, and concerns.
 
 Do not take `DONE` at face value. The main session runs the gate itself. A gate passes only with 0 failures and 0 warnings in test, build and lint output; a warning counts as a failure. Then the `reviewer` reviews the diff in code-review mode and answers `PASS` or `FAIL` with findings, most serious first.
 

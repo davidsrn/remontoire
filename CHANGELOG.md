@@ -13,6 +13,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - CI workflow toolchain setup from the new `/workflow-init` answers `stack` (`node`, `python`, `java`) and `preTest` (a command run before the tests).
 
 ### Changed
+- Agent templates: `re-reviewer.md` takes its model from `lowModel` instead of a hardcoded `haiku`; reviewers list every Critical or Important finding and group minor ones, staying under about 15 lines unless more serious findings do not fit; the reviewer and AGENTS.md stance lines say plainly to check before agreeing; AGENTS.md names `autopilot.pause5h`/`stop7d` instead of fixed percentages and says every lock except `task-<id>` expires after its TTL without a heartbeat.
 - `rmt init` treats a repo with `.remontoire.json` (or `.claude/remontoire.json`) as initialised: it lists missing template files and drift from the current templates instead of conflicts, `--render` renders the drifted files and `--apply` only creates missing files. It also lists config keys the current `rmt init` would write that the existing config lacks (for example `coord.locks` in a pre-0.9 config).
 - `rmt init` prints the settings merge note, the `.gitignore` lines and the `Would create:`/`Created:` and conflicts headings only when they would change something.
 - `rmt init` always writes `coord.multiRepo`, `coord.locks` (`shared`, `local`, `ttl`) and `state.archive` into `.remontoire.json`.

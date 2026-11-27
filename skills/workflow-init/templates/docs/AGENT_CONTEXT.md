@@ -16,7 +16,7 @@ Read this first. Then read only the files named in your brief.
 - Commit only on your task branch, never on `{{base}}`.
 
 ## Report schema
-Reply with at most ~15 lines:
+Reply with these fields only, one or two lines each:
 - Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 - Commits: short SHA and subject
 - Gate: the command you ran and the one-line result

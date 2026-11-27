@@ -284,6 +284,13 @@ test('init writes version 1 first', () => {
   assert.strictEqual(Object.keys(cfg)[0], 'version');
 });
 
+test('re-reviewer.md takes its model from lowModel', () => {
+  const { repo, file } = setup({ reReviewer: true, lowModel: 'sonnet' });
+  apply(repo, file);
+  const agent = fs.readFileSync(path.join(repo, '.claude', 'agents', 're-reviewer.md'), 'utf8');
+  assert.match(agent, /^model: sonnet$/m);
+});
+
 test('reReviewer false: no re-reviewer agent and no routing rule', () => {
   const { repo, file } = setup({ reReviewer: false });
   assert.ok(!plan(repo, { ...ANSWERS, reReviewer: false }).create.includes('.claude/agents/re-reviewer.md'));
@@ -326,7 +333,7 @@ test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rul
   const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
   assert.ok(agents.includes('Where things live'));
   assert.match(agents, /0 warnings/i);
-  assert.ok(agents.includes('When you agree with me, you are not being helpful.'));
+  assert.ok(agents.includes('agree only after you have checked the reasoning yourself.'));
   assert.ok(agents.includes('READY') && agents.includes('NOT READY'));
   const ctx = fs.readFileSync(path.join(repo, 'docs', 'AGENT_CONTEXT.md'), 'utf8');
   assert.ok(ctx.includes('Where things live'));
