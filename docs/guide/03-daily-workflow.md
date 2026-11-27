@@ -28,7 +28,7 @@ It greps DECISIONS.md and NICE_TO_HAVE.md rather than reading them. If line 1 of
 
 ## 2. Picking a task
 
-The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/remontoire:autopilot on`), which paces it around usage limits. `/remontoire:usage` shows the current 5h and 7d line; `/remontoire:status` shows usage, budget, the coord board, the goal, autopilot and STATUS.md line 1 in one view. See [Usage limits and autopilot](05-usage-and-autopilot.md).
+The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/rmt:autopilot on`), which paces it around usage limits. `/rmt:usage` shows the current 5h and 7d line; `/rmt:status` shows usage, budget, the coord board, the goal, autopilot and STATUS.md line 1 in one view. See [Usage limits and autopilot](05-usage-and-autopilot.md).
 
 Before a long task the agent runs `rmt budget` to see how much of the session budget is left, and picks a shorter task if little remains.
 
@@ -50,7 +50,7 @@ Each session carries one goal. With none set, the `session-goal` hook nudges at 
 rmt goal set "Add proration to the invoice builder" --task "M2.1" --check "npm test"
 ```
 
-The `--check` command is the gate; leave it out for docs-only tasks. `/remontoire:goal` does the same (`set`, `status`, `done`, `clear`), and for `set` without `--check` it offers the repo's test command as the check. On every prompt the hook shows `Session goal: ...` so the objective survives long sessions and compaction. When the work is done the agent runs:
+The `--check` command is the gate; leave it out for docs-only tasks. `/rmt:goal` does the same (`set`, `status`, `done`, `clear`), and for `set` without `--check` it offers the repo's test command as the check. On every prompt the hook shows `Session goal: ...` so the objective survives long sessions and compaction. When the work is done the agent runs:
 
 ```
 rmt goal done
@@ -76,7 +76,7 @@ The main session keeps the strongest model for planning, specs, reviews and debu
 - `medium`: standard tasks touching one to four files with a clear spec.
 - `high`: cross-cutting architecture, subtle invariants, whole-branch reviews, and debugging after two failed gate rounds.
 
-A tag in PLAN.md wins; otherwise the main session classifies without spawning a separate classifier. `models.forceEffort` overrides all of it; `/remontoire:effort low|medium|high` sets it and `/remontoire:effort off` clears it. Which model a tier maps to is in `.remontoire.json`.
+A tag in PLAN.md wins; otherwise the main session classifies without spawning a separate classifier. `models.forceEffort` overrides all of it; `/rmt:effort low|medium|high` sets it and `/rmt:effort off` clears it. Which model a tier maps to is in `.remontoire.json`.
 
 A good brief is self-contained. It starts with "Read docs/AGENT_CONTEXT.md first", names the exact files and spec sections, gives the gate command, and asks for a report in the schema in AGENT_CONTEXT.md. The worker's report has a fixed shape: Status (`DONE`, `DONE_WITH_CONCERNS`, `BLOCKED` or `NEEDS_CONTEXT`), commits, the gate command and its one-line result, and concerns.
 
@@ -111,7 +111,7 @@ The guard only covers commands the agent runs. It does not stop you committing i
 
 ## Landing work
 
-Run `rmt land` (or `/remontoire:land`) from the task branch worktree and follow what it prints. It behaves by `git.mode`. The [README](../../README.md#rmt-land) has the reference.
+Run `rmt land` (or `/rmt:land`) from the task branch worktree and follow what it prints. It behaves by `git.mode`. The [README](../../README.md#rmt-land) has the reference.
 
 ### pr
 
@@ -173,7 +173,7 @@ Before ending a session or switching topics, the agent writes a handoff of at mo
 
 The next session reads exactly this, and so does the session after a context compaction. Autopilot sessions write one at every task boundary.
 
-One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. If you write handoffs yourself, start each line with `HANDOFF <session-name>:` so they are found. `/remontoire:handoff` does the whole sequence: it takes the `status-md` lock, writes the handoff, commits the docs change, releases the lock and signs off with `rmt coord bye`.
+One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. If you write handoffs yourself, start each line with `HANDOFF <session-name>:` so they are found. `/rmt:handoff` does the whole sequence: it takes the `status-md` lock, writes the handoff, commits the docs change, releases the lock and signs off with `rmt coord bye`.
 
 ```
 IN_PROGRESS

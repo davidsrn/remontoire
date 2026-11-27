@@ -30,7 +30,7 @@ rmt config unset usage.sessionUsd
 
 `show` lists every key with its effective value and whether it comes from the file or the default. `set` parses the value as JSON (otherwise as a string) and refuses unknown keys and values of the wrong type; `models.forceEffort` and `host` also check their allowed values. `unset` removes the key from the file, so the default applies again. Bad usage exits 2. The file is rewritten with 2-space indentation, and it is tracked, so commit the change (on a protected branch only if `git.allowOnProtected` covers it).
 
-In Claude Code, `/remontoire:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/remontoire:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
+In Claude Code, `/rmt:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/rmt:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
 
 ## Top level
 
@@ -116,7 +116,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `models.low` | `"haiku"` | Claude model alias for low-effort tasks. |
 | `models.medium` | `"sonnet"` | Claude model alias for medium tasks. |
 | `models.high` | `"opus"` | Claude model alias for high tasks. |
-| `models.forceEffort` | `""` | `"low"`, `"medium"` or `"high"` forces every delegated task to that tier (`/remontoire:effort` sets it; `RMT_FORCE_EFFORT` overrides it). On Claude Code the hook denies launches that pass another model; on Antigravity it rewrites the model. Use it to stretch a limited quota, or to force quality for a risky stretch. |
+| `models.forceEffort` | `""` | `"low"`, `"medium"` or `"high"` forces every delegated task to that tier (`/rmt:effort` sets it; `RMT_FORCE_EFFORT` overrides it). On Claude Code the hook denies launches that pass another model; on Antigravity it rewrites the model. Use it to stretch a limited quota, or to force quality for a risky stretch. |
 | `models.antigravity.low` / `.medium` / `.high` | `"flash"` / `"inherit"` / `"pro"` | The same tiers for Antigravity. |
 
 ## state

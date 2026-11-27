@@ -27,7 +27,7 @@ From GitHub:
 
 ```
 /plugin marketplace add davidsrn/remontoire
-/plugin install remontoire@remontoire
+/plugin install rmt@remontoire
 ```
 
 Or from a local checkout, with `/plugin marketplace add <path-to-this-repo>` and the same install line.
@@ -81,18 +81,18 @@ Existing files are never overwritten. Conflicts are listed, shown to you as diff
 
 ## Slash commands
 
-Claude Code commands, each running the matching `rmt` command and showing the result (namespaced `/remontoire:<name>`):
+Claude Code commands, each running the matching `rmt` command and showing the result (namespaced `/rmt:<name>`):
 
-- `/remontoire:goal [set "<task>" [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
-- `/remontoire:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
-- `/remontoire:autopilot [on|off|status]`
-- `/remontoire:coord [status | claim <res> "<why>" | release <res> | wait <res> | clean]`: `clean` is `rmt coord prune`; on a protected branch it sets `COORD_WHO` when the command refuses without it
-- `/remontoire:land [--cleanup]`: never passes `--run`, merges or tags
-- `/remontoire:doctor`: runs `rmt doctor` and offers to fix each FAIL
-- `/remontoire:usage`: the 5h/7d line
-- `/remontoire:handoff`: takes the `status-md` lock, writes the handoff (at most 5 `HANDOFF <session-name>:` lines) under line 1 of the status file, commits it, releases the lock and runs `rmt coord bye`
-- `/remontoire:config [show | get <key> | set <key> <value> | unset <key>]`: with no arguments, walks through the settings by section
-- `/remontoire:effort [low|medium|high|off]`: sets or unsets `models.forceEffort`; with no arguments shows it
+- `/rmt:goal [set "<task>" [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
+- `/rmt:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
+- `/rmt:autopilot [on|off|status]`
+- `/rmt:coord [status | claim <res> "<why>" | release <res> | wait <res> | clean]`: `clean` is `rmt coord prune`; on a protected branch it sets `COORD_WHO` when the command refuses without it
+- `/rmt:land [--cleanup]`: never passes `--run`, merges or tags
+- `/rmt:doctor`: runs `rmt doctor` and offers to fix each FAIL
+- `/rmt:usage`: the 5h/7d line
+- `/rmt:handoff`: takes the `status-md` lock, writes the handoff (at most 5 `HANDOFF <session-name>:` lines) under line 1 of the status file, commits it, releases the lock and runs `rmt coord bye`
+- `/rmt:config [show | get <key> | set <key> <value> | unset <key>]`: with no arguments, walks through the settings by section
+- `/rmt:effort [low|medium|high|off]`: sets or unsets `models.forceEffort`; with no arguments shows it
 
 `/broadcast` and `/welcome` are described under `rmt broadcast`.
 
@@ -196,7 +196,7 @@ Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agen
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped for `"antigravity"`), plugin version. Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped for `"antigravity"`), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped for `"antigravity"`). Exits 1 if any check fails.
 
 ## Hooks
 
@@ -214,7 +214,7 @@ Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are re
 
 ## Config: .remontoire.json
 
-Missing file or keys mean defaults. A file that is not valid JSON, or not an object, counts as missing (hooks go quiet and `rmt doctor` reports `FAIL config`), and a key of the wrong type falls back to its default. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`; edit it by hand, with `rmt config` or with `/remontoire:config`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `autopilot-compact`, `broadcast-inbox`, `session-brief` and `session-goal` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
+Missing file or keys mean defaults. A file that is not valid JSON, or not an object, counts as missing (hooks go quiet and `rmt doctor` reports `FAIL config`), and a key of the wrong type falls back to its default. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`; edit it by hand, with `rmt config` or with `/rmt:config`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `autopilot-compact`, `broadcast-inbox`, `session-brief` and `session-goal` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
 
 ```json
 {
