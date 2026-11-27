@@ -6,5 +6,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+{{#if nodeLts}}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+{{/if}}
+{{#if nodeNvmrc}}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+{{/if}}
+{{#if stackPython}}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+{{/if}}
+{{#if stackJava}}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+{{/if}}
+{{#if stackGradle}}
+      - uses: gradle/actions/setup-gradle@v4
+{{/if}}
+{{#if preTest}}
+      - name: Pre-test
+        run: {{preTest}}
+{{/if}}
       - name: Test
         run: {{testCommand}}

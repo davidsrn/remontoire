@@ -11,7 +11,7 @@ specs, reviews and debugging stuck problems.
 |---|---|---|
 | Specs | `docs/specs/` | Design docs and rubrics (template: `docs/specs/_TEMPLATE.md`) |
 | Plan | `PLAN.md` | Task checklist and effort tags |
-| State | `STATUS.md` (older lines in `docs/STATUS_ARCHIVE.md`), `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
+| State | `STATUS.md` (older lines in `{{archive}}`), `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
 | Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema |
 | Config | `.remontoire.json` | Git mode, effort routing, thresholds |
 
@@ -44,7 +44,7 @@ Whoever adds or moves a spec or plan updates this table.
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
    lint output; warnings count as FAIL.
 5. Tick the box in PLAN.md, append a dated one-sentence line to STATUS.md, commit, then land the branch: run `rmt land` and follow it.
-   When STATUS.md has more than 30 dated lines, move the oldest to the end of docs/STATUS_ARCHIVE.md in the same commit; line 1 and the current handoff stay.
+   When STATUS.md has more than 30 dated lines, move the oldest to the end of {{archive}} in the same commit; line 1 and the current handoff stay.
 6. When the picked tasks are done, report and wait. Before ending a session or switching topics, write a handoff of at most 5 lines
    at the top of STATUS.md (below line 1), each starting with `HANDOFF <session-name>:` (the session brief and
    `rmt broadcast welcome` only pick up those lines), and end.

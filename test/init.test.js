@@ -199,7 +199,7 @@ test('no template contains adb, gradle, kinematics, movement or emulator', () =>
   const files = walk(TEMPLATES);
   assert.ok(files.length > 0);
   for (const f of files) {
-    const txt = fs.readFileSync(path.join(TEMPLATES, f), 'utf8');
+    const txt = fs.readFileSync(path.join(TEMPLATES, f), 'utf8').replace(/gradle\/actions\/setup-gradle@v4|stackGradle/g, '');
     assert.ok(!/adb|gradle|kinematics|movement|emulator/i.test(txt), f);
   }
 });
@@ -401,5 +401,105 @@ test('multiRepo answer writes coord.multiRepo only when given', () => {
   const { repo, file } = setup({ multiRepo: true });
   apply(repo, file);
   assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).coord.multiRepo, true);
-  assert.strictEqual('coord' in require('../lib/init').configFor(ANSWERS), false);
+  assert.strictEqual(require('../lib/init').configFor(ANSWERS).coord.multiRepo, false);
+});
+
+test('configFor always writes coord.locks from the defaults', () => {
+  const { DEFAULTS } = require('../lib/config');
+  const c = require('../lib/init').configFor(ANSWERS);
+  assert.deepStrictEqual(c.coord, { multiRepo: false, locks: DEFAULTS.coord.locks });
+  assert.deepStrictEqual(c.state, { archive: 'docs/STATUS_ARCHIVE.md' });
+});
+
+test('plan lists duplicate commands and plugin-named hooks in settings.json', () => {
+  const { repo } = setup();
+  fs.mkdirSync(path.join(repo, '.claude', 'commands'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'commands', 'broadcast.md'), 'x');
+  fs.writeFileSync(path.join(repo, '.claude', 'commands', 'welcome.md'), 'x');
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), JSON.stringify({
+    hooks: {
+      UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node scripts/usage-context.js' }, { type: 'command', command: 'node scripts/other.js' }] }],
+      PreToolUse: [{ hooks: [{ type: 'command', command: 'node tools/guard-main-commit.js' }] }],
+    },
+  }));
+  const d = plan(repo, ANSWERS).duplicates;
+  assert.ok(d.includes('.claude/commands/broadcast.md'));
+  assert.ok(d.includes('.claude/commands/welcome.md'));
+  assert.ok(d.some((x) => x.includes('hooks.UserPromptSubmit') && x.includes('usage-context.js')));
+  assert.ok(d.some((x) => x.includes('hooks.PreToolUse') && x.includes('guard-main-commit.js')));
+  assert.ok(!d.some((x) => x.includes('other.js')));
+});
+
+test('main prints the duplicates heading', () => {
+  const { repo, file } = setup();
+  fs.mkdirSync(path.join(repo, '.claude', 'commands'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'commands', 'welcome.md'), 'x');
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.match(r.stdout, /Duplicates of plugin pieces:\r?\n  \.claude\/commands\/welcome\.md/);
+});
+
+test('--render writes conflicting templates into a directory and leaves the repo alone', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'mine\n');
+  const out = path.join(path.dirname(repo), 'rendered');
+  const r = runRmt(['init', file, '--render', out], { cwd: repo });
+  assert.strictEqual(r.code, 0);
+  assert.match(fs.readFileSync(path.join(out, 'AGENTS.md'), 'utf8'), /Demo project|STATUS\.md/);
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+  assert.ok(!fs.existsSync(path.join(repo, 'STATUS.md')));
+  assert.ok(!fs.existsSync(path.join(out, 'STATUS.md')));
+});
+
+test('an existing STATUS_ARCHIVE.md elsewhere is recorded and docs/STATUS_ARCHIVE.md is not created', () => {
+  const { repo, file } = setup();
+  fs.mkdirSync(path.join(repo, 'notes'));
+  fs.writeFileSync(path.join(repo, 'notes', 'STATUS_ARCHIVE.md'), 'old\n');
+  assert.ok(!plan(repo, ANSWERS).create.includes('docs/STATUS_ARCHIVE.md'));
+  apply(repo, file);
+  assert.ok(!fs.existsSync(path.join(repo, 'docs', 'STATUS_ARCHIVE.md')));
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).state.archive, 'notes/STATUS_ARCHIVE.md');
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.ok(agents.includes('notes/STATUS_ARCHIVE.md'));
+  assert.ok(!agents.includes('docs/STATUS_ARCHIVE.md'));
+});
+
+test('the archive path defaults to docs/STATUS_ARCHIVE.md and honours an archive answer', () => {
+  const a = setup();
+  apply(a.repo, a.file);
+  assert.strictEqual(readJson(path.join(a.repo, '.remontoire.json')).state.archive, 'docs/STATUS_ARCHIVE.md');
+  assert.ok(fs.existsSync(path.join(a.repo, 'docs', 'STATUS_ARCHIVE.md')));
+  assert.ok(fs.readFileSync(path.join(a.repo, 'AGENTS.md'), 'utf8').includes('docs/STATUS_ARCHIVE.md'));
+  const b = setup({ archive: 'x/ARCH.md' });
+  apply(b.repo, b.file);
+  assert.strictEqual(readJson(path.join(b.repo, '.remontoire.json')).state.archive, 'x/ARCH.md');
+});
+
+function ciFor(answers, extra) {
+  const { repo, file } = setup({ ci: true, ...answers });
+  if (extra) extra(repo);
+  apply(repo, file);
+  return fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf8');
+}
+
+test('ci.yml sets up the toolchain for the stack answer', () => {
+  const none = ciFor({});
+  assert.ok(!/setup-/.test(none));
+  assert.ok(!none.includes('Pre-test'));
+  const node = ciFor({ stack: 'node' });
+  assert.match(node, /actions\/setup-node@v4/);
+  assert.match(node, /lts\/\*/);
+  assert.match(ciFor({ stack: 'node' }, (r) => fs.writeFileSync(path.join(r, '.nvmrc'), '20\n')), /node-version-file: \.nvmrc/);
+  assert.match(ciFor({ stack: 'python' }), /actions\/setup-python@v5/);
+  const java = ciFor({ stack: 'java' });
+  assert.match(java, /actions\/setup-java@v4/);
+  assert.match(java, /temurin/);
+  assert.ok(!java.includes('setup-gradle'));
+  assert.match(ciFor({ stack: 'java', testCommand: './gradlew test' }), /gradle\/actions\/setup-gradle@v4/);
+  assert.ok(!/setup-/.test(ciFor({ stack: 'none' })));
+});
+
+test('ci.yml adds a Pre-test step before Test only when preTest is given', () => {
+  const y = ciFor({ preTest: 'npm run gen' });
+  assert.ok(y.indexOf('Pre-test') >= 0 && y.indexOf('Pre-test') < y.indexOf('name: Test'));
+  assert.match(y, /run: npm run gen/);
 });
