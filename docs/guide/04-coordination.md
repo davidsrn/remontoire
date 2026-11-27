@@ -6,7 +6,7 @@ To turn it on, answer yes to `coordination` in `/workflow-init`. That adds a Coo
 
 ## The coordination board
 
-State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`). All worktrees of the repo share it. `/workflow-init` adds `.coord/` to `.gitignore`. The full command list is in the [README](../../README.md#rmt-coord).
+State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`). All worktrees of the repo share it. `/workflow-init` adds `.coord/` to `.gitignore`. The full command list is in the [README](../../README.md#rmt-coord). In Claude Code, `/remontoire:coord` runs the same commands (`status`, `claim`, `release`, `wait`, and `clean` for `rmt coord prune`); on a protected branch it picks a `COORD_WHO` label when the command refuses without one.
 
 ### Who is a session
 
@@ -95,7 +95,7 @@ Remove ghosts with:
 rmt coord prune
 ```
 
-It deletes every stale session along with its locks and queue tickets and prints `pruned <who>` for each, or `pruned nothing`.
+It deletes every stale session along with its locks and queue tickets and prints `pruned <who>` for each, or `pruned nothing`. `/remontoire:coord clean` runs it.
 
 ## Broadcasts
 
@@ -137,7 +137,7 @@ You are about to shut down the machine, with several sessions in flight.
    - Wait briefly for running workers' reports and record what they say, without verifying gates.
    - Commit work in progress on its task branch (a WIP commit is fine, never on the base branch) and push the branch to `origin`.
    - Run `rmt autopilot off`.
-   - Write the handoff: take the `status-md` lock with `rmt coord wait status-md "handoff"`, add at most five lines at the top of STATUS.md naming its branch and worktree, its state, anything uncommitted and the next step, commit that on the base branch, push it, and release the lock. The lock stops two sessions editing STATUS.md at once.
+   - Write the handoff: take the `status-md` lock with `rmt coord wait status-md "handoff"`, add at most five lines at the top of STATUS.md naming its branch and worktree, its state, anything uncommitted and the next step, commit that on the base branch, push it, and release the lock. The lock stops two sessions editing STATUS.md at once. `/remontoire:handoff` runs this sequence for a single session without a broadcast.
    - Acknowledge with `rmt broadcast ack <id> "handoff written, branch pushed"`.
    - Run `rmt coord bye`, then end the turn without asking you anything.
 3. The session you typed `/broadcast` in does the same, then runs `rmt broadcast status --wait` and shows you the last line.

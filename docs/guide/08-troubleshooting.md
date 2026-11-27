@@ -183,6 +183,14 @@ Check, in order:
 
 `rmt broadcast status --wait` shows who acknowledged. A session shown as `stale` is a ghost, not a delivery failure: clear it with `rmt coord prune`.
 
+## Hooks fire twice
+
+Symptoms: the same `Session usage` or broadcast text twice, or a commit denial repeated. The repo's `.claude/settings.json` registers a hook script the plugin already registers. Run `rmt init <answers.json>` (a dry run changes nothing) and look for `Duplicates of plugin pieces`, or look for hook commands naming plugin scripts in `.claude/settings.json` yourself. Remove those entries, and any `.claude/commands/broadcast.md` or `welcome.md` copy ([06-hooks.md](06-hooks.md#duplicate-hooks)).
+
+## Reviewer agent missing before the init PR merges
+
+With `git.merge` set to `auto`, the reviewer step needs `.claude/agents/reviewer.md`, but in the PR that adds the scaffold the file exists only on the branch. `rmt land` detects it (present in the worktree, absent from the base and `origin/<base>`) and prints a different step 1: delegate the review to a general-purpose agent whose prompt is the body of the branch's `reviewer.md`, and let it post `PASS` or `FAIL` on the PR as usual. Once the PR is merged, later `rmt land` runs print the normal reviewer step.
+
 ## Other quick answers
 
 - `no CLAUDE_CODE_SESSION_ID` from `rmt autopilot`, `rmt goal` or `rmt budget`: these commands are per session and need a session id. Run them from inside the session (its Bash tool), or set `RMT_SESSION_ID` yourself.

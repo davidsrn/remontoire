@@ -16,6 +16,22 @@ The reference list is in the [README](../../README.md#config-remontoirejson). Th
 
 Run `rmt doctor` after editing ([08-troubleshooting.md](08-troubleshooting.md#rmt-doctor-line-by-line)).
 
+## Editing with rmt config
+
+Instead of editing the file by hand:
+
+```
+rmt config show
+rmt config get usage.sessionUsd
+rmt config set usage.sessionUsd 10
+rmt config set git.protected '["main","dev"]'
+rmt config unset usage.sessionUsd
+```
+
+`show` lists every key with its effective value and whether it comes from the file or the default. `set` parses the value as JSON (otherwise as a string) and refuses unknown keys and values of the wrong type; `models.forceEffort` and `host` also check their allowed values. `unset` removes the key from the file, so the default applies again. Bad usage exits 2. The file is rewritten with 2-space indentation, and it is tracked, so commit the change (on a protected branch only if `git.allowOnProtected` covers it).
+
+In Claude Code, `/remontoire:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/remontoire:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
+
 ## Top level
 
 | Key | Default | What it changes |
@@ -77,6 +93,8 @@ For several sessions in one repo, or several repos sharing devices. See [04-coor
 | `coord.locks.local` | `[]` | Lock names that stay per repo. Listed in the session brief so agents use the same names. |
 | `coord.locks.ttl` | `{}` | Map of lock-name glob to expiry in seconds (`0` = never). First match in key order wins. Decided when the lock is claimed and stored in the lock. Without a match, `task-*` never expires and other locks use `COORD_TTL` or 900 seconds. |
 
+`rmt init` always writes `coord.multiRepo` and the default `coord.locks` (`shared`, `local`, `ttl`), so they are visible in a new file even when you did not opt in.
+
 Example: a database migration lock that should never expire on its own, and short-lived emulator locks:
 
 ```json
@@ -98,7 +116,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `models.low` | `"haiku"` | Claude model alias for low-effort tasks. |
 | `models.medium` | `"sonnet"` | Claude model alias for medium tasks. |
 | `models.high` | `"opus"` | Claude model alias for high tasks. |
-| `models.forceEffort` | `""` | `"low"`, `"medium"` or `"high"` forces every delegated task to that tier. On Claude Code the hook denies launches that pass another model; on Antigravity it rewrites the model. Use it to stretch a limited quota, or to force quality for a risky stretch. |
+| `models.forceEffort` | `""` | `"low"`, `"medium"` or `"high"` forces every delegated task to that tier (`/remontoire:effort` sets it; `RMT_FORCE_EFFORT` overrides it). On Claude Code the hook denies launches that pass another model; on Antigravity it rewrites the model. Use it to stretch a limited quota, or to force quality for a risky stretch. |
 | `models.antigravity.low` / `.medium` / `.high` | `"flash"` / `"inherit"` / `"pro"` | The same tiers for Antigravity. |
 
 ## state
@@ -108,6 +126,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `state.status` | `"STATUS.md"` | The handoff file read by the session brief and compaction hook. |
 | `state.questions` | `"QUESTIONS.md"` | The escalation file. |
 | `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal. |
+| `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where AGENTS.md moves the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
 
 Change these only if your repo already uses other names. Note that the AGENTS.md you scaffolded still names the default files; edit it to match.
 

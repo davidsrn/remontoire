@@ -63,7 +63,7 @@ The repo should be a git repository. Outside one, the skill offers to run `git i
 
 ### Interactive mode
 
-The skill first reads the repo and discovers what it can: the project description, the test command, the host, the git mode and base branch, and whether to write CI. It asks you to confirm those values, then asks the rest as pick-one prompts (in Claude Code through the question tool; in plain text where the host has none). The recommended answer is always first.
+The skill first reads the repo and discovers what it can: the project description, the test command, the stack, the host, the git mode and base branch, and whether to write CI. For the test command it first looks for a wrapper the project documents (a `scripts/*test*` script, or a command named in the README, CONTRIBUTING, `docs/AGENT_CONTEXT.md`, `CLAUDE.md` or `AGENTS.md`) and prefers it over the raw build command. It asks you to confirm those values, then asks the rest as pick-one prompts (in Claude Code through the question tool; in plain text where the host has none). The recommended answer is always first.
 
 What each answer changes:
 
@@ -72,6 +72,7 @@ What each answer changes:
 | `project` | One-line description written into AGENTS.md and other templates. |
 | `host` | `both` (default), `claude` or `antigravity`. Decides which host files are scaffolded. |
 | `testCommand` | The gate in AGENTS.md and the command in the CI workflow. |
+| `stack`, `preTest` | Asked only when `ci` is on. `stack` is `node`, `python`, `java` or `none` (discovered, you confirm it) and picks the toolchain setup in the CI workflow. `preTest` is an optional command CI runs before the tests, such as code generation; leave it empty for none. |
 | `mode` | `pr` (default), `local` or `gitflow`. How work is landed. See [Daily workflow](03-daily-workflow.md#landing-work). |
 | `base` | The base branch, default `main`. It becomes the protected branch. In `gitflow` mode `main` is protected as well. |
 | `merge` | `human` (default) or `auto`. With `auto`, a delegated reviewer posts PASS or FAIL on the PR and the main session merges on PASS and green checks. |
@@ -80,7 +81,7 @@ What each answer changes:
 | `plannerModel`, `workerModel`, `lowModel` | Claude models for the high, medium and low tiers. Written to `models` in the config and into the agent files. |
 | `agyHigh`, `agyMedium`, `agyLow` | The same for Antigravity, taken from `agy models`. |
 | `reReviewer` | Also scaffold the cheaper `re-reviewer` agent. |
-| `ci` | Write `.github/workflows/ci.yml`, which runs the test command on pull requests. |
+| `ci` | Write `.github/workflows/ci.yml`, which runs the test command on pull requests. It sets up the toolchain for `stack` first: Node from `.nvmrc` (else the latest LTS), Python 3, or Java 17 (plus Gradle setup when the test command mentions gradle or the repo has `gradlew`). |
 | `docsOnProtected` | Allow docs-only commits directly on the protected branch. Always on in `local` mode. |
 | `sessionUsd`, `sessionPct` | The per-session budget. See [Usage limits](05-usage-and-autopilot.md). |
 | `statusLine` | Set or wrap the Claude Code status line so spend is recorded. |
@@ -93,13 +94,13 @@ The [README section](../../README.md#workflow-init) has the full numbered list.
 /workflow-init auto
 ```
 
-Auto mode asks nothing. Every answer is the discovered or recommended value. If there is no git repository it runs `git init -b main` with no remote, and a missing base branch is created. It commits the scaffold, but it never pushes, adds a remote, runs `rmt land` or touches an existing file. It ends with one summary: each value and where it came from, the files created, conflicts left untouched, the commit, the manual steps and the `rmt doctor` output. Use it when the defaults are fine and you will tune `.remontoire.json` by hand afterwards.
+Auto mode asks nothing. Every answer is the discovered or recommended value. If there is no git repository it runs `git init -b main` with no remote, and a missing base branch is created. It commits the scaffold, but it never pushes, adds a remote, runs `rmt land` or touches an existing file; conflicts and duplicates are only listed. It ends with one summary: each value and where it came from, the files created, conflicts left untouched, the commit, the manual steps and the `rmt doctor` output. Use it when the defaults are fine and you will tune `.remontoire.json` by hand afterwards.
 
 ### What gets scaffolded
 
 - State and rules: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`.
-- Docs: `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`.
-- Config: `.remontoire.json`.
+- Docs: `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md` (skipped when the repo already has a `STATUS_ARCHIVE.md` elsewhere, see below), `docs/specs/_TEMPLATE.md`.
+- Config: `.remontoire.json`, which always includes `coord.multiRepo`, `coord.locks` and `state.archive`.
 - Claude Code (`host` is `claude` or `both`): `CLAUDE.md`, which imports AGENTS.md, and `.claude/agents/` with `implementer` and `reviewer` (plus `re-reviewer` if you opted in). It also merges `Bash(rmt:*)` into `permissions.allow` in `.claude/settings.json`, so agents can run `rmt` without a prompt each time.
 - Antigravity (`host` is `antigravity` or `both`): `.agents/rules/antigravity.md` and `.agents/agents/` with the same agents.
 - Optionally `.github/workflows/ci.yml`.
@@ -109,6 +110,18 @@ Auto mode asks nothing. Every answer is the discovered or recommended value. If 
 
 If a file the scaffold wants to write already exists, it is left untouched and listed as a conflict. In interactive mode the skill shows you a diff between your file and what the template would render, and you decide per file; any agreed edit is applied by hand. If `.claude/settings.json` exists but is not valid JSON it counts as a conflict too. An existing `statusLine` in the project settings is kept, and `rmt init` prints the command to wrap it by hand.
 
+### Integration mode for conflicts
+
+For a repo that already has its own AGENTS.md, CLAUDE.md or similar, the skill does not just show a diff. It runs `rmt init answers.json --render <scratch dir>`, which writes what each conflicting template would render into a scratch directory (same relative paths) without touching the repo. For each file it shows the diff and proposes a merged version: your project-specific rules kept, the rmt sections added, and repo scripts swapped for their rmt equivalents. A merged version is applied only after you approve it. In auto mode this step is skipped and the conflict stays listed.
+
+### Duplicates
+
+If the repo carries its own copies of pieces the plugin already ships, `rmt init` prints them under `Duplicates of plugin pieces`: `.claude/commands/broadcast.md`, `.claude/commands/welcome.md`, and hook entries in `.claude/settings.json` whose command runs one of the plugin's hook scripts (or a `guard-*-commit.js`). Duplicate hooks run twice; see [Hooks](06-hooks.md#duplicate-hooks). Interactively the skill asks per item whether to remove it; removing a hook edits only that entry in `.claude/settings.json`. In auto mode they are only listed. Nothing is checked when `host` is `antigravity`.
+
+### An existing status archive
+
+If the repo already has a `STATUS_ARCHIVE.md` outside `docs/`, `rmt init` does not write `docs/STATUS_ARCHIVE.md`. It reuses the existing one, records its path as `state.archive` in `.remontoire.json` and renders AGENTS.md with that path. Put `"archive": "<path>"` in the answers file to override it.
+
 ### Dry run
 
 The skill writes your answers to a JSON file and calls `rmt init`. Without `--apply` that is a dry run: it lists what would be created and what conflicts. You can do the same yourself:
@@ -116,7 +129,10 @@ The skill writes your answers to a JSON file and calls `rmt init`. Without `--ap
 ```
 rmt init answers.json
 rmt init answers.json --apply
+rmt init answers.json --render <dir>
 ```
+
+`--render <dir>` is the conflict step above: it only writes rendered templates of the conflicting files into `<dir>`.
 
 ### The commit
 

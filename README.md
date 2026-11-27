@@ -14,7 +14,7 @@ For a longer explanation of how everything works, with examples, read the [user 
 | Core CLI & libs | `lib/`, `bin/` | Tool-neutral `rmt` implementation |
 | Hooks | `hooks/` | Claude Code and `--antigravity` lifecycle adapters |
 | Host manifests | `.claude-plugin/`, `hooks/hooks.json`, `plugin.json`, `hooks.json` | Claude Code and Antigravity plugin definitions |
-| Skills & templates | `skills/`, `commands/` | `/workflow-init`, `/broadcast`, `/welcome`, scaffold templates |
+| Skills & templates | `skills/`, `commands/` | `/workflow-init`, `/broadcast`, `/welcome`, slash commands, scaffold templates |
 | Tests | `test/`, `scripts/run-tests.js` | `node:test` suites and zero-warning runner |
 
 Whoever adds or moves an area updates this table.
@@ -50,13 +50,13 @@ npm link
 
 ## /workflow-init
 
-Run it in a git repository. It first reads the repo to discover `project`, `host`, `testCommand`, `mode`, `base` and `ci`, asks you to confirm those, then asks the remaining questions as pick-one prompts (`AskUserQuestion` in Claude Code, plain text where the host has no question tool). If the chosen base branch does not exist, it offers to create it. Outside a git repository it first offers to initialise one, optionally with a remote. A `dev` or `develop` branch is read as gitflow (protecting `main` too). It ends by committing only the files it wrote: on the current branch in `local` mode or a new repository, otherwise on `chore/remontoire-init` with an offer to run `rmt land`. The answers:
+Run it in a git repository. It first reads the repo to discover `project`, `host`, `testCommand`, `stack`, `mode`, `base` and `ci`, asks you to confirm those, then asks the remaining questions as pick-one prompts (`AskUserQuestion` in Claude Code, plain text where the host has no question tool). If the chosen base branch does not exist, it offers to create it. Outside a git repository it first offers to initialise one, optionally with a remote. A `dev` or `develop` branch is read as gitflow (protecting `main` too). It ends by committing only the files it wrote: on the current branch in `local` mode or a new repository, otherwise on `chore/remontoire-init` with an offer to run `rmt land`. The answers:
 
 `/workflow-init auto` (or asking for no questions) skips every question: each answer is the discovered or recommended value, a missing git repository is created with `git init -b main` and no remote, a missing base branch is created, and the scaffold is committed. It never pushes, adds a remote, runs `rmt land` or touches an existing file; conflicts are listed. It ends with one summary of each value and its source, the files, the commit, the manual steps and `rmt doctor`.
 
 1. `project`: one-line description
 2. `host`: `both` (default), `claude`, or `antigravity`
-3. `testCommand`: the test or build command (used in AGENTS.md gates and CI)
+3. `testCommand`: the test or build command (used in AGENTS.md gates and CI); discovery prefers a wrapper the project documents (a `scripts/*test*` script, or a command named in the README, CONTRIBUTING, `docs/AGENT_CONTEXT.md`, `CLAUDE.md` or `AGENTS.md`) over the raw build command
 4. `mode`: `pr` (default), `local` or `gitflow`
 5. `base`: base branch (default `main`)
 6. `merge`: `human` (default) or `auto`
@@ -65,22 +65,39 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 9. `plannerModel`, `workerModel`, `lowModel` (Claude hosts): offered from the session's own model list in alias form; the recommended planner is the `model` in Claude settings
 10. `agyHigh`, `agyMedium`, `agyLow` (Antigravity hosts): IDs from `agy models`, written to `models.antigravity`; `agyMedium` recommends `inherit`
 11. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? (default false)
-12. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true)
-13. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
-14. `sessionUsd`: per-session spend limit in USD under API billing, an estimate (default 5; `0` = off), written to `usage.sessionUsd`
-15. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
-16. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
+12. `stack` and `preTest` (when `ci` is true): `stack` is `node`, `python`, `java` or `none`, discovered and confirmed; `preTest` is an optional command CI runs before the tests (code generation, asset builds; default none)
+13. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true); the workflow sets up the toolchain from `stack` (Node from `.nvmrc` or the latest LTS, Python 3, Java 17 plus Gradle setup when the test command mentions gradle or `gradlew` exists) and runs `preTest` first
+14. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
+15. `sessionUsd`: per-session spend limit in USD under API billing, an estimate (default 5; `0` = off), written to `usage.sessionUsd`
+16. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
+17. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
 
 It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`, and adds `worktrees/` and `.coord/` to `.gitignore`. Depending on `host`:
 
 - `claude` or `both`: scaffolds `CLAUDE.md` and `.claude/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in), and merges `Bash(rmt:*)` into `.claude/settings.json`.
 - `antigravity` or `both`: scaffolds `.agents/rules/antigravity.md` and `.agents/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in).
 
-Existing files are never overwritten. Conflicts are listed, shown to you as diffs, and left untouched; apply any agreed edits by hand. A dry run (`rmt init <answers.json>`) lists what would be created; `--apply` writes it. Afterwards it prints manual steps (branch protection, `gh auth login`) and runs `rmt doctor`.
+Existing files are never overwritten. Conflicts are listed, shown to you as diffs, and left untouched. For conflicts the skill runs `rmt init <answers.json> --render <dir>`, which writes each conflicting file's rendered template into `<dir>`, and proposes a merged version that keeps the project's rules and adds the rmt sections; it applies one only after you approve it (in `auto` mode conflicts are only listed). `rmt init` also lists duplicates of plugin pieces (`.claude/commands/broadcast.md`, `.claude/commands/welcome.md`, and hook entries in `.claude/settings.json` that run a plugin hook script), which the skill offers to remove one by one (in `auto` mode only listed). An existing `STATUS_ARCHIVE.md` outside `docs/` is reused instead of writing `docs/STATUS_ARCHIVE.md`, and its path is recorded as `state.archive`. A dry run (`rmt init <answers.json>`) lists what would be created; `--apply` writes it. Afterwards it prints manual steps (branch protection, `gh auth login`) and runs `rmt doctor`.
+
+## Slash commands
+
+Claude Code commands, each running the matching `rmt` command and showing the result (namespaced `/remontoire:<name>`):
+
+- `/remontoire:goal [set "<task>" [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
+- `/remontoire:autopilot [on|off|status]`
+- `/remontoire:coord [status | claim <res> "<why>" | release <res> | wait <res> | clean]`: `clean` is `rmt coord prune`; on a protected branch it sets `COORD_WHO` when the command refuses without it
+- `/remontoire:land [--cleanup]`: never passes `--run`, merges or tags
+- `/remontoire:doctor`: runs `rmt doctor` and offers to fix each FAIL
+- `/remontoire:usage`: the 5h/7d line
+- `/remontoire:handoff`: takes the `status-md` lock, writes the handoff (at most 5 `HANDOFF <session-name>:` lines) under line 1 of the status file, commits it, releases the lock and runs `rmt coord bye`
+- `/remontoire:config [show | get <key> | set <key> <value> | unset <key>]`: with no arguments, walks through the settings by section
+- `/remontoire:effort [low|medium|high|off]`: sets or unsets `models.forceEffort`; with no arguments shows it
+
+`/broadcast` and `/welcome` are described under `rmt broadcast`.
 
 ## rmt reference
 
-`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `help`.
+`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `config`, `help`.
 
 ### rmt usage
 
@@ -147,13 +164,24 @@ Run from a task branch worktree.
 - `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
 - `local` mode: prints the `git merge --no-ff`, push and worktree-remove steps; `--run` executes them.
 - `--cleanup`: remove worktrees and branches whose PR `gh pr view` reports as merged. It needs `gh`, so in `local` mode it finds nothing; remove those with the printed `git worktree remove` step.
+- With `git.merge` `auto`, when `.claude/agents/reviewer.md` exists on the branch but not on the base (the init PR is not merged yet), the printed reviewer step says to delegate the review to a general-purpose agent whose prompt is the body of that file.
 
 ### rmt init
 
-`rmt init <answers.json> [--apply]`: dry run or apply the scaffold described above. Used by `/workflow-init`.
+`rmt init <answers.json> [--apply | --render <dir>]`: dry run or apply the scaffold described above; `--render <dir>` writes the rendered template of each conflicting file into `<dir>` without touching the repo. The dry run and `--apply` also print `Duplicates of plugin pieces` when found. Used by `/workflow-init`.
+
+### rmt config
+
+`rmt config [show | get <key> | set <key> <value> | unset <key>]` reads and edits `.remontoire.json` (`.claude/remontoire.json` when only that exists) from the repo root. Keys are dotted paths such as `usage.sessionUsd`.
+
+- `show` (default): every key with its effective value and whether it comes from the `file` or the `default`
+- `get <key>`: print the effective value as JSON
+- `set <key> <value>`: the value is parsed as JSON, otherwise taken as a string (`rmt config set git.protected '["main","dev"]'`). It must match the type of the default; unknown keys are refused, except under the free-form `coord.locks.ttl`. `models.forceEffort` must be `""`, `low`, `medium` or `high`, `host` one of `both`, `claude`, `antigravity`
+- `unset <key>`: remove it from the file (empty parent objects go too) and print the effective value
+
+The file is rewritten with 2-space indentation. Bad usage or an invalid value exits 2, a directory outside a git repository exits 3. The file is tracked, so a change needs a commit.
 
 ### rmt statusline
-
 `rmt statusline` reads Claude Code's status line JSON on stdin, records `cost.total_cost_usd` for the session and prints `rmt $<spend>/$<limit> est.` (in `pct` mode, `rmt $<spend> est.`, since that limit is not in dollars). `rmt statusline -- '<cmd>'` runs your existing status line command and prints its output instead, so the spend is still recorded. Pass the command as one single-quoted argument (as `rmt init` writes it) so its quoting, pipes and `&&` survive; several arguments are joined with spaces. On Windows the wrapped command runs under Git Bash, like Claude Code does (`CLAUDE_CODE_GIT_BASH_PATH`, else the default Git install path). With the status line installed, usage readings also come from Claude Code's status line data (`rate_limits`, claude.ai subscribers), so the endpoint is called only when that is missing or older than 3 min.
 
 ### rmt budget
@@ -185,7 +213,7 @@ Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are re
 
 ## Config: .remontoire.json
 
-Missing file or keys mean defaults. A file that is not valid JSON, or not an object, counts as missing (hooks go quiet and `rmt doctor` reports `FAIL config`), and a key of the wrong type falls back to its default. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `autopilot-compact`, `broadcast-inbox`, `session-brief` and `session-goal` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
+Missing file or keys mean defaults. A file that is not valid JSON, or not an object, counts as missing (hooks go quiet and `rmt doctor` reports `FAIL config`), and a key of the wrong type falls back to its default. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`; edit it by hand, with `rmt config` or with `/remontoire:config`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `autopilot-compact`, `broadcast-inbox`, `session-brief` and `session-goal` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
 
 ```json
 {
@@ -212,7 +240,7 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
     "forceEffort": "",
     "antigravity": { "low": "flash", "medium": "inherit", "high": "pro" }
   },
-  "state": { "status": "STATUS.md", "questions": "QUESTIONS.md", "plan": "PLAN.md" }
+  "state": { "status": "STATUS.md", "questions": "QUESTIONS.md", "plan": "PLAN.md", "archive": "docs/STATUS_ARCHIVE.md" }
 }
 ```
 
@@ -227,10 +255,10 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
 - `autopilot.compactAt`: context-used percentage (default 60, `0` = off) at which an autopilot main session is asked to write the STATUS handoff and commit before compaction.
 - The usage thresholds (`usage.contextAt`, `usage.denyAgentAt`, `usage.wrapUpAt`, `autopilot.pause5h`, `autopilot.stop7d`) take any number; `100` means run to the limit.
 - `keepalive.seconds`: idle time before a keepalive wake.
-- `coord.multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine (default `false`). `coord.locks.shared` (globs, default `phone`, `watch`, `emu-*`) names the shared locks; `coord.locks.local` lists repo-only lock names for agents. `coord.staleHours` (default `12`, `0` = never) is the age after which a session that ran no `hello` or `beat` counts as a ghost: it is marked `[STALE <N>h]`, listed as `stale` (not pending) by `rmt broadcast status`, and removed by `rmt coord prune`.  `coord.locks.ttl` (object, default `{}`) maps lock-name globs to an expiry in seconds (`0` = never expires), first match in key order, e.g. `{ "db-*": 0, "emu-*": 60 }`; the value is decided when the lock is claimed, from the claimant repo's config, and stored in the lock, so shared locks stay consistent across repos. Without a match `task-*` never expires and others use `COORD_TTL` or 900 s.
+- `coord.multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine (default `false`). `coord.locks.shared` (globs, default `phone`, `watch`, `emu-*`) names the shared locks; `coord.locks.local` lists repo-only lock names for agents. `coord.staleHours` (default `12`, `0` = never) is the age after which a session that ran no `hello` or `beat` counts as a ghost: it is marked `[STALE <N>h]`, listed as `stale` (not pending) by `rmt broadcast status`, and removed by `rmt coord prune`.  `coord.locks.ttl` (object, default `{}`) maps lock-name globs to an expiry in seconds (`0` = never expires), first match in key order, e.g. `{ "db-*": 0, "emu-*": 60 }`; the value is decided when the lock is claimed, from the claimant repo's config, and stored in the lock, so shared locks stay consistent across repos. Without a match `task-*` never expires and others use `COORD_TTL` or 900 s. `rmt init` always writes `coord.multiRepo` and the default `coord.locks` (`shared`, `local`, `ttl`) into the new file.
 - `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
-- `state`: file names of the status, questions and plan files.
+- `state`: file names of the status, questions and plan files, and `state.archive` (default `docs/STATUS_ARCHIVE.md`), where AGENTS.md moves old STATUS lines. `rmt init` always writes `state.archive`: the path of an existing `STATUS_ARCHIVE.md` it found outside `docs/`, else the default.
 
 ## Environment variables
 

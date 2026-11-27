@@ -104,6 +104,10 @@ Registered in the root `hooks.json` of the plugin; each command passes `--antigr
 
 There is no usage, autopilot, keepalive or compaction hook on Antigravity. Those features are Claude Code only; Antigravity gets an AGENTS.md rule instead for handoff and compaction (see [05-usage-and-autopilot.md](05-usage-and-autopilot.md#context-checkpoints-and-compaction)).
 
+## Duplicate hooks
+
+The plugin registers its hooks itself. If a repo's own `.claude/settings.json` also lists one of the same scripts (for example from an earlier copy of the scripts into the repo), that hook runs twice per event: its context text appears twice and a deny is issued twice. `rmt init` detects these entries (a hook command naming a plugin hook script, or a `guard-*-commit.js`), prints them under `Duplicates of plugin pieces` together with repo copies of `/broadcast` and `/welcome` (`.claude/commands/broadcast.md`, `.claude/commands/welcome.md`), and `/workflow-init` offers to remove each one ([02-setup.md](02-setup.md#duplicates)). The check is skipped when `host` is `antigravity`.
+
 ## A repo without .remontoire.json
 
 The config file is how a repo opts in. Without it (or with a file that is not valid JSON, which counts as missing):
