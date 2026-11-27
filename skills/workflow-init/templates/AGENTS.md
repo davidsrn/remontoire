@@ -100,4 +100,7 @@ Whoever adds or moves a spec or plan updates this table.
 - To get a busy resource, use `rmt coord wait <res> "<why>"` (in the background if your tool supports it); do not poll or message.
 - Run `beat <res>` during runs longer than 10 min (locks expire after 15 min without a heartbeat).
 - Check `rmt coord status` instead of asking other sessions what they are doing.
+- Before a history rewrite, force-push, remote change or branch switch in the main checkout, tell the sessions on the coord board first.
+- Switch branches only in your own worktree, never in the main checkout.
+- To reach other sessions, use the host's session messaging when it has one; otherwise `rmt broadcast say "<text>"`.
 {{/if}}

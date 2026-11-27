@@ -85,6 +85,10 @@ rmt coord status
 
 prints each session as `<who> | <what> | <working directory> | <time>`, then one `LOCK <name> <holder> <held for> <since last heartbeat> <why>` line per lock, then a `QUEUE <name>: ...` line for each lock with a queue. It prints `empty` when nothing is registered. Check it instead of asking other sessions what they are doing.
 
+### When to tell other sessions
+
+Locks do not cover changes that affect everyone, so AGENTS.md asks a session to tell the sessions on the board before a history rewrite, a force-push, a remote change or a branch switch in the main checkout. Each session switches branches only in its own worktree. Use the host's session messaging when it has one; otherwise `rmt broadcast say "<text>"` reaches every session in the repo.
+
 ### Stale sessions
 
 A session that crashed or was closed without `bye` stays on the board. After `coord.staleHours` (default 12; `0` turns this off) with no `hello` or `beat`, its line gets a `[STALE <N>h]` suffix, `rmt broadcast status` lists it as `stale` instead of pending, and broadcasts stop waiting for it. A long-running session should `beat` any lock now and then: `beat` also refreshes the session's own entry, so a live session never looks stale.
