@@ -72,3 +72,27 @@ test('README and CHANGELOG mention auto mode', () => {
   const unreleased = read('CHANGELOG.md').split(/\n## \[/)[1];
   assert.match(unreleased, /auto/);
 });
+
+test('Steps handle duplicates and render-based conflict integration', () => {
+  const three = item(section(SKILL, '## Steps'), 3);
+  assert.match(three, /ask the user per item/);
+  assert.match(three, /only that hook entry/);
+  assert.match(three, /--render/);
+  assert.match(three, /only after the user approves/);
+  assert.match(three, /In auto mode only list them/);
+});
+
+test('discovery prefers documented test wrappers and finds the stack', () => {
+  const disc = section(SKILL, '## Discovery (before asking anything)');
+  assert.match(disc, /scripts\/\*test\*/);
+  assert.match(disc, /CONTRIBUTING/);
+  assert.match(disc, /prefer a documented wrapper/);
+  assert.match(disc, /`stack`/);
+});
+
+test('questions cover stack and preTest and the answers example carries them', () => {
+  const q = section(SKILL, '## Questions');
+  assert.match(q, /`stack` and `preTest`/);
+  assert.match(q, /recommend none/);
+  assert.match(item(section(SKILL, '## Steps'), 1), /"stack":"node","preTest":""/);
+});

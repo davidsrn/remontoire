@@ -19,7 +19,7 @@ Auto mode runs when the arguments contain `auto` (for example `/workflow-init au
 - Answers: every question with a default or recommendation takes it. `statusLine` follows its rule: `set` or `wrap` only when `rmtOnPath` is true, otherwise `skip` and a manual step. `project` uses the discovered value; only when nothing is discovered, the repository folder name.
 - Fallbacks where there is no recommendation: `agyHigh` is the current session model when `agy models` lists it, else `inherit`; `agyLow` is `inherit`; `workerModel` and `lowModel` are the `plannerModel` value when no model list is in context.
 - Not a git repository: `git init -b main`, no remote, so `mode` is `local`. Missing base branch on a repository with commits: `git branch <base>`.
-- Conflicts (including `.claude/settings.json`): never edit or overwrite an existing file. Leave each one untouched and list it with `git diff --no-index <file> <rendered>` or the `rmt init` conflict list.
+- Conflicts (including `.claude/settings.json`): never edit or overwrite an existing file. Leave each one untouched and list it with `git diff --no-index <file> <rendered>` or the `rmt init` conflict list. Duplicates are listed, not removed.
 - Commit: always, staging only what init wrote. A repository created in this run commits only init's files. `pr` and `gitflow` with existing commits commit on `chore/remontoire-init`, never on the protected base, because the guard hook blocks it.
 - Never push, add a remote or run `rmt land`; put them in the manual steps.
 - Finish with `rmt doctor`; report any `FAIL` line in the summary instead of fixing it interactively.
@@ -34,7 +34,8 @@ If `git rev-parse --is-inside-work-tree` fails, ask before anything else: initia
 Read the repo and fill in what it answers; note the source of each value.
 
 - `project`: `description` in `package.json`, `pyproject.toml` or `Cargo.toml`, else the first sentence of the README.
-- `testCommand`: `npm test` when `package.json` has a real `scripts.test`; else a `test` target in a Makefile, `pytest` for a Python project, `cargo test`, `go test ./...`. Offer `echo ok` as a placeholder when nothing is found.
+- `testCommand`: first look for a wrapper the project documents: scripts such as `scripts/*test*` or a gradle-quiet style wrapper, and commands named in the README, CONTRIBUTING, `docs/AGENT_CONTEXT.md`, `CLAUDE.md` or `AGENTS.md`; prefer a documented wrapper over the raw build command. Then `npm test` when `package.json` has a real `scripts.test`; else a `test` target in a Makefile, `pytest` for a Python project, `cargo test`, `go test ./...`. Offer `echo ok` as a placeholder when nothing is found.
+- `stack`: `node` (`package.json`), `python` (`pyproject.toml`, `requirements.txt`), `java` (`build.gradle*`, `pom.xml`) or `none`. Used for the CI toolchain setup.
 - `host`: `claude` if only `.claude/` exists, `antigravity` if only `.agents/` exists, else `both`.
 - `base` and `mode`: `git remote` and `git branch -a`. A `develop` or `dev` branch is a gitflow signal: with a remote it means `gitflow` with that branch as base; without a remote it means `local` with that branch as base, and when `main` also exists `protected` is `[<base>, "main"]`. Otherwise a remote means `pr` with the default branch as base, and no remote means `local` with the current branch as base.
 - `ci`: `true` when the remote is on GitHub or `.github/` exists, else `false`.
@@ -56,11 +57,12 @@ Read the repo and fill in what it answers; note the source of each value.
 9. `plannerModel`, `workerModel`, `lowModel` (host `claude` or `both`): Claude models for planning and review, implementation, and low-effort tasks. Recommended values come from discovery.
 10. `agyHigh`, `agyMedium`, `agyLow` (host `antigravity` or `both`): Antigravity model IDs for the high, medium and low effort tiers. `agyMedium` recommends `inherit` (the session model); `agyHigh` and `agyLow` have no recommendation.
 11. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? Default `false`.
-12. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? Default `true`.
-13. `docsOnProtected`: allow docs-only commits directly on the protected branch (always true for `local` mode)? Default `false`.
-14. `sessionUsd`: per-session spend limit in USD under API billing, an estimate from Claude Code's list prices (`0` = off). Recommended `5`.
-15. `sessionPct`: per-session limit as a percent of the 5h window for subscription use, an estimate (account-wide; `0` = no budget). Recommended `0`.
-16. `statusLine` (host `claude` or `both`, only when `sessionUsd` > 0): `set` (show `rmt statusline`), `wrap` (keep the existing status line and add the estimate; recommended when `statusLineExisting` is set), or `skip`. Recommended `set` when none exists. A `statusLine` already in the project `.claude/settings.json` is never replaced.
+12. `stack` and `preTest` (only when `ci` is true): `stack` is discovered (`node`, `python`, `java` or `none`) and is confirmed, not asked from scratch. `preTest` is an optional command CI runs before the tests (code generation, asset builds); recommend none and omit the key when there is none.
+13. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? Default `true`.
+14. `docsOnProtected`: allow docs-only commits directly on the protected branch (always true for `local` mode)? Default `false`.
+15. `sessionUsd`: per-session spend limit in USD under API billing, an estimate from Claude Code's list prices (`0` = off). Recommended `5`.
+16. `sessionPct`: per-session limit as a percent of the 5h window for subscription use, an estimate (account-wide; `0` = no budget). Recommended `0`.
+17. `statusLine` (host `claude` or `both`, only when `sessionUsd` > 0): `set` (show `rmt statusline`), `wrap` (keep the existing status line and add the estimate; recommended when `statusLineExisting` is set), or `skip`. Recommended `set` when none exists. A `statusLine` already in the project `.claude/settings.json` is never replaced.
 
 ## Flow
 
@@ -74,10 +76,11 @@ Read the repo and fill in what it answers; note the source of each value.
 ## Steps
 
 1. Write the answers as JSON to the scratchpad, for example:
-   `{"project":"...","host":"both","testCommand":"...","mode":"pr","base":"main","merge":"human","coordination":false,"multiRepo":false,"plannerModel":"opus","workerModel":"sonnet","lowModel":"haiku","agyHigh":"<id>","agyMedium":"inherit","agyLow":"<id>","reReviewer":false,"ci":true,"docsOnProtected":false,"sessionUsd":5,"sessionPct":0,"statusLine":"set","statusLineExisting":""}`
-   Omit `statusLine` and `statusLineExisting` for host `antigravity`. Omit the model keys for a host that is not selected. Add `"protected":[...]` only when discovery set it; otherwise `rmt init` derives it from `mode` and `base`.
-2. Run `rmt init <file>` from the repo root. Show the user the create list, the conflicts and any settings merge.
-3. For each conflict, show a diff between the existing file and what the template would render, and ask the user per file what to do. Conflicting files are never touched by `rmt init`; apply any agreed edits by hand. In auto mode skip the questions and the edits: leave each conflict untouched and list it in the summary.
+   `{"project":"...","host":"both","testCommand":"...","mode":"pr","base":"main","merge":"human","coordination":false,"multiRepo":false,"plannerModel":"opus","workerModel":"sonnet","lowModel":"haiku","agyHigh":"<id>","agyMedium":"inherit","agyLow":"<id>","reReviewer":false,"ci":true,"stack":"node","preTest":"","docsOnProtected":false,"sessionUsd":5,"sessionPct":0,"statusLine":"set","statusLineExisting":""}`
+   Omit `preTest` when there is none and `stack` when `ci` is false. `rmt init` reports an existing `STATUS_ARCHIVE.md` outside `docs/` and records its path in `state.archive`; add `"archive":"<path>"` only to override. Omit `statusLine` and `statusLineExisting` for host `antigravity`. Omit the model keys for a host that is not selected. Add `"protected":[...]` only when discovery set it; otherwise `rmt init` derives it from `mode` and `base`.
+2. Run `rmt init <file>` from the repo root. Show the user the create list, the conflicts, any settings merge and the `Duplicates of plugin pieces` list.
+3. Duplicates and conflicts. Duplicates: list each one (`.claude/commands/broadcast.md`, `.claude/commands/welcome.md`, hook entries in `.claude/settings.json` whose script matches a plugin hook) and ask the user per item whether to remove it, since the plugin ships the same piece. Removing a hook edits only that hook entry in `.claude/settings.json`. In auto mode only list them in the summary.
+   Conflicts, integration mode: run `rmt init <file> --render <scratch dir>` to write each conflicting file's rendered template into the scratch directory (same relative paths) without touching the repo. For each file show the diff against the existing one and propose a merged version that keeps the project-specific rules and adds the rmt sections and command swaps (repo scripts replaced by their rmt equivalents). Apply a merged version only after the user approves it. In auto mode skip the questions and the edits: leave each conflict untouched and list it in the summary.
 4. Run `rmt init <file> --apply`.
 5. Commit the scaffold. Ask first (commit recommended, or leave uncommitted). Stage only what init wrote: the create list, `.remontoire.json`, `.gitignore`, `.claude/settings.json` when merged, and conflict files edited by hand; never `git add -A`, except for the first commit of a repository created in this run, where you show `git status` and ask whether to include the existing files (in auto mode skip this question and commit only init's files). The message is `chore: add remontoire workflow`.
    - `local` mode, or a repository with no commits: commit on the current branch.
