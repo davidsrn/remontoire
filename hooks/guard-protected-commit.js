@@ -13,6 +13,20 @@ const allow = () => {
   if (isAgy) process.stdout.write('{"decision":"allow"}');
 };
 
+function deny(reason) {
+  if (isAgy) {
+    process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
+  } else {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: reason,
+      },
+    }));
+  }
+}
+
 readStdin((raw) => {
   try {
     const input = JSON.parse(raw);
@@ -31,8 +45,11 @@ readStdin((raw) => {
     if (fs.existsSync(path.resolve(dir, mh))) return allow();
     const args = (hit[2] || '').replace(/"[^"]*"|'[^']*'/g, '');
     const all = /(?:^|\s)--all\b/.test(args) || /(?:^|\s)-[a-zA-Z]*a[a-zA-Z]*(?=\s|$)/.test(args);
-    let files = nulLines(git(dir, ['-c', 'core.quotepath=false', 'diff', '--cached', '--name-only', '-z']));
-    if (all) files = files.concat(nulLines(git(dir, ['-c', 'core.quotepath=false', 'diff', '--name-only', '-z'])));
+    const files = nulLines(git(dir, ['-c', 'core.quotepath=false', 'diff', '--cached', '--name-only', '-z']));
+    const unstaged = all ? nulLines(git(dir, ['-c', 'core.quotepath=false', 'diff', '--name-only', '-z'])) : [];
+    if (unstaged.length) {
+      return deny('Do not use git commit -a on ' + current + ': other sessions in this checkout may have edits in progress, and -a would commit them too (unstaged: ' + unstaged.join(', ') + '). Stage only your own files with git add <path> and commit without -a.');
+    }
     const release = cmd.includes('chore(release)');
     const bad = [...new Set(files)].filter((f) => {
       if (config.git.allowOnProtected.some((p) => match(p, f))) return false;
@@ -40,18 +57,7 @@ readStdin((raw) => {
       return true;
     });
     if (!bad.length) return allow();
-    const reason = 'Task work is not committed on ' + current + ' (protected in ' + configPath + '). Disallowed files: ' + bad.join(', ') + '. Use a worktree under ' + config.git.worktreeDir + '/' + current + ' and land it with rmt land.';
-    if (isAgy) {
-      process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
-    } else {
-      process.stdout.write(JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: reason,
-        },
-      }));
-    }
+    deny('Task work is not committed on ' + current + ' (protected in ' + configPath + '). Disallowed files: ' + bad.join(', ') + '. Use a worktree under ' + config.git.worktreeDir + '/' + current + ' and land it with rmt land.');
   } catch (e) {
     allow();
   }

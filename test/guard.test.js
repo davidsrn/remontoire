@@ -105,6 +105,31 @@ test('-C form with -a denies', () => {
   assert.ok(denied(run(path.dirname(dir), 'git -C "' + dir + '" commit -a -m x')));
 });
 
+test('-a with only unstaged docs on main denies and names the files', () => {
+  const { dir, g } = setup(LOCAL);
+  write(dir, 'STATUS.md', 's\n');
+  g('add', 'STATUS.md');
+  g('commit', '-m', 'status');
+  write(dir, 'STATUS.md', 's2\n');
+  const r = run(dir, 'git commit -am "docs"');
+  assert.ok(denied(r));
+  assert.match(r.stdout, /git add <path>/);
+  assert.match(r.stdout, /STATUS\.md/);
+});
+
+test('-a with nothing unstaged on main allows staged docs', () => {
+  const { dir, g } = setup(LOCAL);
+  write(dir, 'docs/a.txt');
+  g('add', 'docs/a.txt');
+  assert.strictEqual(run(dir, 'git commit -a -m x').stdout, '');
+});
+
+test('-a on a task branch is not checked', () => {
+  const { wt } = setup(LOCAL);
+  write(wt, 'tracked.kt', 'k2\n');
+  assert.strictEqual(run(wt, 'git commit -am x').stdout, '');
+});
+
 test('commit without -a ignores unstaged', () => {
   const { dir } = setup(LOCAL);
   write(dir, 'tracked.kt', 'k2\n');
