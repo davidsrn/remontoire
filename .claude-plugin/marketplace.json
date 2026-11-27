@@ -1,6 +1,6 @@
 {
   "name": "remontoire",
-  "description": "Private marketplace for the remontoire agent workflow plugin.",
+  "description": "Marketplace for the remontoire agent workflow plugin.",
   "owner": { "name": "davidsrn" },
   "plugins": [
     {

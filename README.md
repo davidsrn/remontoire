@@ -21,12 +21,14 @@ Whoever adds or moves a spec or plan updates this table.
 
 ### Claude Code
 
-From a local checkout used as a marketplace:
+From GitHub:
 
 ```
-/plugin marketplace add <path-to-this-repo>
+/plugin marketplace add davidsrn/remontoire
 /plugin install remontoire@remontoire
 ```
+
+Or from a local checkout, with `/plugin marketplace add <path-to-this-repo>` and the same install line.
 
 The `rmt` CLI lives in `bin/`; Claude Code adds an installed plugin's `bin/` to the PATH of its Bash tool. The status line (`rmt statusline`, used by the session budget) does not necessarily get that PATH: run `npm link` in a remontoire checkout so `rmt` resolves there too. Without it the status line shows nothing from `rmt` and `rmt doctor` prints `FAIL budget: usd unmeasured`.
 
@@ -36,7 +38,7 @@ Optional, for finding code without grepping or reading whole files: the Greptile
 
 ### Antigravity
 
-Load or symlink this repository as a plugin (e.g. `~/.gemini/config/plugins/remontoire` or in `.agents/plugins.json`). Root `plugin.json`, `hooks.json`, `assets/logo.svg`, and `skills/` are native Antigravity entries.
+Clone the repository (`git clone https://github.com/davidsrn/remontoire.git`), then load or symlink the checkout as a plugin (e.g. `~/.gemini/config/plugins/remontoire` or in `.agents/plugins.json`). Root `plugin.json`, `hooks.json`, `assets/logo.svg`, and `skills/` are native Antigravity entries.
 
 To put `rmt` on your shell `PATH`, run once inside the plugin checkout:
 
