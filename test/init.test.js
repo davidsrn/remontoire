@@ -204,20 +204,25 @@ test('no template contains adb, gradle, kinematics, movement or emulator', () =>
   }
 });
 
-test('existing remontoire.json is a conflict and is untouched', () => {
+test('existing .claude/remontoire.json marks the repo initialised and is untouched', () => {
   const { repo, file } = setup();
   fs.mkdirSync(path.join(repo, '.claude'));
   fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), '{"git":{"mode":"local"}}');
-  assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.claude/remontoire.json']);
+  const p = plan(repo, ANSWERS);
+  assert.strictEqual(p.initialised, true);
+  assert.strictEqual(p.configPath, '.claude/remontoire.json');
+  assert.deepStrictEqual(p.conflicts, []);
   apply(repo, file);
   assert.strictEqual(fs.readFileSync(path.join(repo, '.claude', 'remontoire.json'), 'utf8'), '{"git":{"mode":"local"}}');
   assert.ok(!fs.existsSync(path.join(repo, '.remontoire.json')));
 });
 
-test('existing root .remontoire.json is a conflict and is untouched', () => {
+test('existing root .remontoire.json marks the repo initialised and is untouched', () => {
   const { repo, file } = setup();
   fs.writeFileSync(path.join(repo, '.remontoire.json'), '{"host":"claude"}');
-  assert.deepStrictEqual(plan(repo, ANSWERS).conflicts, ['.remontoire.json']);
+  const p = plan(repo, ANSWERS);
+  assert.strictEqual(p.initialised, true);
+  assert.deepStrictEqual(p.conflicts, []);
   apply(repo, file);
   assert.strictEqual(fs.readFileSync(path.join(repo, '.remontoire.json'), 'utf8'), '{"host":"claude"}');
 });
@@ -326,6 +331,78 @@ test('AGENTS.md template step 3 sets a session goal with the test command', () =
   assert.ok(out.includes('rmt goal set'));
   assert.ok(out.includes('--check "npm test"'));
   assert.ok(out.includes('rmt goal done'));
+});
+
+test('dry run on an initialised repo reports only real changes', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.strictEqual(r.code, 0);
+  assert.match(r.stdout, /Already initialised \(\.remontoire\.json found\)\./);
+  assert.doesNotMatch(r.stdout, /Would create|Created:|Conflicts|Settings merge|Also:|Drift|gitignore/);
+});
+
+test('settings merge and gitignore are reported only when they would change', () => {
+  const { repo, file } = setup();
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'worktrees/\n');
+  let r = runRmt(['init', file], { cwd: repo });
+  assert.match(r.stdout, /Settings merge: .*Bash\(rmt:\*\)/);
+  assert.match(r.stdout, /\.gitignore lines \.coord\/\r?$/m);
+  apply(repo, file);
+  const settings = path.join(repo, '.claude', 'settings.json');
+  const before = fs.statSync(settings).mtimeMs;
+  assert.strictEqual(plan(repo, ANSWERS).settingsChanged, false);
+  assert.deepStrictEqual(plan(repo, ANSWERS).ignoreMissing, []);
+  apply(repo, file);
+  assert.strictEqual(fs.statSync(settings).mtimeMs, before);
+  r = runRmt(['init', file], { cwd: repo });
+  assert.doesNotMatch(r.stdout, /Settings merge|gitignore/);
+});
+
+test('empty create and conflicts lists print no heading', () => {
+  const { repo, file } = setup();
+  let r = runRmt(['init', file], { cwd: repo });
+  assert.match(r.stdout, /Would create:/);
+  assert.doesNotMatch(r.stdout, /Conflicts/);
+  apply(repo, file);
+  r = runRmt(['init', file], { cwd: repo });
+  assert.doesNotMatch(r.stdout, /Would create:|Conflicts/);
+});
+
+test('initialised repo: missing files are created, existing ones are drift, never conflicts', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  fs.unlinkSync(path.join(repo, 'QUESTIONS.md'));
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'mine\n');
+  const p = plan(repo, ANSWERS);
+  assert.deepStrictEqual(p.create, ['QUESTIONS.md']);
+  assert.deepStrictEqual(p.drift, ['AGENTS.md']);
+  assert.deepStrictEqual(p.conflicts, []);
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.match(r.stdout, /Would create:\r?\n  QUESTIONS\.md/);
+  assert.match(r.stdout, /Drift from current templates:\r?\n  AGENTS\.md .*rmt init <file> --render <dir>/);
+  apply(repo, file);
+  assert.ok(fs.existsSync(path.join(repo, 'QUESTIONS.md')));
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
+});
+
+test('drift ignores CRLF line endings', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const f = path.join(repo, 'AGENTS.md');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r?\n/g, '\r\n'));
+  assert.deepStrictEqual(plan(repo, ANSWERS).drift, []);
+});
+
+test('--render in an initialised repo renders the drifted files', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'mine\n');
+  const out = path.join(path.dirname(repo), 'rendered');
+  const r = runRmt(['init', file, '--render', out], { cwd: repo });
+  assert.strictEqual(r.code, 0);
+  assert.match(fs.readFileSync(path.join(out, 'AGENTS.md'), 'utf8'), /Demo project/);
+  assert.deepStrictEqual(fs.readdirSync(out), ['AGENTS.md']);
 });
 
 test('configFor writes usage budgets only when answered', () => {
