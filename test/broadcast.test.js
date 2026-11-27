@@ -33,6 +33,17 @@ test('byebye text says rmt coord, not scripts/coord.sh', () => {
   assert.ok(env);
 });
 
+test('byebye handoff names the configured base branch and path staging', () => {
+  const repo = require('./helpers').tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { base: 'develop' } }));
+  const { message } = require('../lib/broadcast');
+  const m = message({ id: 2, cmd: 'byebye', minutes: 10, text: '' }, false, repo);
+  assert.match(m, /commit it on develop, push develop/);
+  assert.match(m, /never task work on develop/);
+  assert.match(m, /by path/);
+  assert.doesNotMatch(m, /undefined/);
+});
+
 test('status shows ack', () => {
   const { rmt, lastId } = setup();
   rmt(['byebye', '10']);
