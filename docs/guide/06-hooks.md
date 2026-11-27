@@ -30,7 +30,7 @@ Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
 
 ### guard-protected-commit
 
-Fires before every Bash or PowerShell tool call that contains a `git commit`. It looks at the current branch (honoring `git -C <dir>`). If the branch is listed in `git.protected`, it lists the files in the commit (staged files, plus modified files when the command uses `-a` or `--all`) and denies if any is not allowed.
+Fires before every Bash or PowerShell tool call that contains a `git commit`. It looks at the current branch (honoring `git -C <dir>`). If the branch is listed in `git.protected`, it lists the staged files and denies if any is not allowed. A commit with `-a` or `--all` is denied while tracked files have unstaged changes, because in a shared checkout they may be another session's edits in progress; the agent is told to stage its own files with `git add <path>`.
 
 A file is allowed when it matches a glob in `git.allowOnProtected`. In a commit whose message contains `chore(release)`, files matching `git.releaseFiles` are allowed too. The session sees something like:
 

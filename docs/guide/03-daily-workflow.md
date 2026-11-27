@@ -103,9 +103,11 @@ The worker commits there, and the main session verifies the gate there too. The 
 
 ### The protected-branch guard
 
-The `guard-protected-commit` hook watches the agent's shell commands. When it sees a `git commit` while the current branch is in `git.protected`, it denies the call if the commit includes files not matched by `git.allowOnProtected`, and tells the agent to use a worktree and `rmt land`. It checks staged files, and unstaged tracked files too when the commit uses `-a` or `--all`. It lets a merge in progress through. In a `chore(release)` commit, files matching `git.releaseFiles` are also allowed.
+The `guard-protected-commit` hook watches the agent's shell commands. When it sees a `git commit` while the current branch is in `git.protected`, it denies the call if the commit includes files not matched by `git.allowOnProtected`, and tells the agent to use a worktree and `rmt land`. It checks staged files. A commit with `-a` or `--all` is denied outright while tracked files have unstaged changes: the main checkout is shared, and `-a` would pick up another session's edits in progress, so the agent stages its own files by path instead. It lets a merge in progress through. In a `chore(release)` commit, files matching `git.releaseFiles` are also allowed.
 
 By default `allowOnProtected` is empty, so nothing is allowed on the protected branch in `pr` and `gitflow` modes. If you answered yes to `docsOnProtected`, or you use `local` mode, it allows Markdown files, `docs/`, the config file and the host folders. That is why small edits to PLAN, STATUS, DECISIONS and QUESTIONS can go straight on the base branch while code cannot.
+
+Those docs commits follow a fixed order so the base branch never claims more than it has: the PLAN tick and the STATUS line for a task are written only after its merge is on the base branch, under the `status-md` lock (`rmt coord wait status-md`, pull, edit, `git add <path>`, commit, push, release). Task branches leave those files alone, because their copy goes stale as the base branch moves. Without docs on the base branch, the tick is committed on the task branch right before landing, so it merges together with the code.
 
 The guard only covers commands the agent runs. It does not stop you committing in your own terminal. Pair it with branch protection on the remote.
 

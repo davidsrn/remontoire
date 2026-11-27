@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- `rmt broadcast byebye` told sessions to commit and push the handoff on `main` instead of the configured `git.base` (wrong in gitflow repos with `develop`), and now says to stage only the status file by path. `/rmt:handoff` says the same.
+
 ### Added
 - `rmt doctor` check `plugin id`: fails when `enabledPlugins` or permission rules in the user or repo Claude Code settings, or `installed_plugins.json`, still name the old `remontoire@` id or `remontoire:` commands, and prints the uninstall/install steps.
 - Slash commands `/rmt:goal`, `status`, `autopilot`, `coord`, `land`, `doctor`, `usage`, `handoff`, `config` and `effort`, each running the matching `rmt` command; `/rmt:handoff` writes the STATUS handoff under the `status-md` lock, commits it and signs off.
@@ -14,6 +17,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - CI workflow toolchain setup from the new `/workflow-init` answers `stack` (`node`, `python`, `java`) and `preTest` (a command run before the tests).
 
 ### Changed
+- `guard-protected-commit` denies `git commit -a`/`--all` on a protected branch while tracked files have unstaged changes, since in the shared main checkout those can be another session's edits; stage by path instead. Before, `-a` with only allowed files (for example a half-written STATUS.md) went through.
+- AGENTS.md template: the PLAN tick and STATUS line for a task are written only after its merge is on the base branch (or, without docs on the base branch, on the task branch right before landing), never before; docs commits on the base branch take the `status-md` lock, pull, stage by path and push; task branches leave the docs alone when the base branch allows them. Before, step 5 ticked and committed before `rmt land`.
 - The Claude Code plugin is now named `rmt`: slash commands are `/rmt:<name>` and the install id is `rmt@remontoire`. Existing installs: run `/plugin uninstall remontoire@remontoire` before `/plugin install rmt@remontoire` (with both installed every hook runs twice), and rename `remontoire:` permission rules to `rmt:`. Repos set up with `/workflow-init` need no changes.
 - Agent templates: `re-reviewer.md` takes its model from `lowModel` instead of a hardcoded `haiku`; reviewers list every Critical or Important finding and group minor ones, staying under about 15 lines unless more serious findings do not fit; the reviewer and AGENTS.md stance lines say plainly to check before agreeing; AGENTS.md names `autopilot.pause5h`/`stop7d` instead of fixed percentages and says every lock except `task-<id>` expires after its TTL without a heartbeat.
 - `rmt init` treats a repo with `.remontoire.json` (or `.claude/remontoire.json`) as initialised: it lists missing template files and drift from the current templates instead of conflicts, `--render` renders the drifted files and `--apply` only creates missing files. It also lists config keys the current `rmt init` would write that the existing config lacks (for example `coord.locks` in a pre-0.9 config).
