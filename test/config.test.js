@@ -154,3 +154,74 @@ test('effort routing helpers resolve tiers and forceEffort overrides', () => {
     else process.env.RMT_FORCE_EFFORT = prev;
   }
 });
+
+test('rmt config', async (t) => {
+  const { runRmt } = require('./helpers');
+  const rmt = (repo, ...args) => runRmt(['config', ...args], { cwd: repo });
+  const rd = (repo, f = '.remontoire.json') => JSON.parse(fs.readFileSync(path.join(repo, f), 'utf8'));
+
+  await t.test('show lists defaults, file keys and unknown keys', () => {
+    const repo = tmpRepo();
+    fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { mode: 'local' }, extra: 1 }));
+    const r = rmt(repo);
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^git\.mode = "local"  \[file\]$/m);
+    assert.match(r.stdout, /^git\.base = "main"  \[default\]$/m);
+    assert.match(r.stdout, /^usage\.contextAt = \[50,80,90\]  \[default\]$/m);
+    assert.match(r.stdout, /^extra = 1  \[file \(not in defaults\)\]$/m);
+  });
+
+  await t.test('get prints JSON', () => {
+    const repo = tmpRepo();
+    assert.strictEqual(rmt(repo, 'get', 'git.protected').stdout.trim(), '["main"]');
+    assert.strictEqual(rmt(repo, 'get', 'nope').code, 2);
+  });
+
+  await t.test('set creates file, parses JSON, preserves the rest', () => {
+    const repo = tmpRepo();
+    assert.strictEqual(rmt(repo, 'set', 'usage.wrapUpAt', '97').code, 0);
+    assert.deepStrictEqual(rd(repo), { usage: { wrapUpAt: 97 } });
+    assert.strictEqual(rmt(repo, 'set', 'git.protected', '["main","dev"]').code, 0);
+    assert.strictEqual(rmt(repo, 'set', 'coord.multiRepo', 'true').code, 0);
+    assert.strictEqual(rmt(repo, 'set', 'git.base', 'trunk').code, 0);
+    assert.deepStrictEqual(rd(repo), { usage: { wrapUpAt: 97 }, git: { protected: ['main', 'dev'], base: 'trunk' }, coord: { multiRepo: true } });
+    assert.ok(fs.readFileSync(path.join(repo, '.remontoire.json'), 'utf8').startsWith('{\n  "usage": {\n    "wrapUpAt": 97'));
+  });
+
+  await t.test('set writes to .claude/remontoire.json when that is the one found', () => {
+    const repo = tmpRepo();
+    writeCfg(repo, '{"git":{"mode":"local"}}');
+    assert.strictEqual(rmt(repo, 'set', 'git.base', 'dev').code, 0);
+    assert.deepStrictEqual(rd(repo, '.claude/remontoire.json'), { git: { mode: 'local', base: 'dev' } });
+    assert.ok(!fs.existsSync(path.join(repo, '.remontoire.json')));
+  });
+
+  await t.test('set rejects invalid values with exit 2 and writes nothing', () => {
+    const repo = tmpRepo();
+    for (const a of [['usage.wrapUpAt', 'abc'], ['coord.multiRepo', '"yes"'], ['git.protected', '"main"'], ['models.forceEffort', 'max'], ['host', 'vim'], ['bogus.key', '1'], ['git.base']]) {
+      assert.strictEqual(rmt(repo, 'set', ...a).code, 2, a.join(' '));
+    }
+    assert.ok(!fs.existsSync(path.join(repo, '.remontoire.json')));
+    assert.strictEqual(rmt(repo, 'set', 'models.forceEffort', 'high').code, 0);
+    assert.strictEqual(rmt(repo, 'set', 'models.forceEffort', '').code, 0);
+    assert.strictEqual(rmt(repo, 'set', 'host', 'claude').code, 0);
+    assert.strictEqual(rmt(repo, 'set', 'git.base', '123').code, 0);
+    assert.strictEqual(rd(repo).git.base, '123');
+  });
+
+  await t.test('unset removes only that key and prunes empty parents', () => {
+    const repo = tmpRepo();
+    fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { base: 'dev' }, usage: { wrapUpAt: 97, denyAgentAt: 80 } }));
+    assert.strictEqual(rmt(repo, 'unset', 'git.base').code, 0);
+    assert.strictEqual(rmt(repo, 'unset', 'usage.wrapUpAt').code, 0);
+    assert.deepStrictEqual(rd(repo), { usage: { denyAgentAt: 80 } });
+    assert.strictEqual(rmt(repo, 'unset', 'usage.wrapUpAt').code, 0);
+  });
+
+  await t.test('bad usage exits 2, outside git exits 3', () => {
+    const repo = tmpRepo();
+    assert.strictEqual(rmt(repo, 'frob').code, 2);
+    assert.strictEqual(rmt(repo, 'get').code, 2);
+    assert.strictEqual(runRmt(['config', 'show'], { cwd: path.dirname(repo) }).code, 3);
+  });
+});
