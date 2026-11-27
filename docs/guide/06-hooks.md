@@ -1,0 +1,124 @@
+# 6. Hooks
+
+Hooks are small scripts the host runs at fixed points in a session. They are how remontoire acts without you asking: it adds a brief when a session starts, refuses a commit on a protected branch, tells the session about usage, and delivers broadcast messages. The one-line-per-hook reference is in the [README](../../README.md#hooks); this page explains what each hook does for you.
+
+Three properties hold for every hook:
+
+- They fail open. Any error, bad input or missing file makes the hook do nothing: exit 0 with no output on Claude Code, an "allow" or `{}` reply on Antigravity. A broken hook never blocks your work.
+- Most are silent in a repo without a `.remontoire.json` (see [below](#a-repo-without-remontoirejson)).
+- Only two things can be denied: a `git commit` on a protected branch, and an `Agent` launch (Claude Code) when usage, a lockout, the budget or `models.forceEffort` says no. Everything else adds context or wakes the session.
+
+## What "session sees" means
+
+A hook can print text. On Claude Code, text from `SessionStart` and `UserPromptSubmit` hooks is added to the conversation as context. `PreToolUse` hooks can add context to the tool call or deny it with a reason the model reads. `PostToolUse` hooks add context after a tool ran. On Antigravity, the same effect is a `systemMessage` injected into the session. A deny always carries a reason, and the model sees it and adjusts, so you rarely see the deny yourself.
+
+Hooks that wake a session (`cache-keepalive`, `autopilot-resume`, `broadcast-inbox` on Claude Code) are registered on the `Stop` event as background hooks. They wait, and when it is time they exit with code 2 and write a message; Claude Code treats that as a new message to the idle session.
+
+## Claude Code
+
+Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
+
+| Event | Matcher | Hooks (in order) |
+|---|---|---|
+| `PreToolUse` | `Bash\|PowerShell` | `guard-protected-commit` |
+| `PreToolUse` | `Agent` | `usage-context` |
+| `UserPromptSubmit` | | `usage-context`, `cache-keepalive`, `autopilot-resume`, `broadcast-inbox`, `session-goal` |
+| `Stop` | | `cache-keepalive`, `autopilot-resume`, `broadcast-inbox` (all background, can wake the session) |
+| `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal`, `autopilot-compact` |
+| `PreCompact` | | `autopilot-compact` |
+| `PostToolUse` | | `broadcast-inbox` |
+
+### guard-protected-commit
+
+Fires before every Bash or PowerShell tool call that contains a `git commit`. It looks at the current branch (honoring `git -C <dir>`). If the branch is listed in `git.protected`, it lists the files in the commit (staged files, plus modified files when the command uses `-a` or `--all`) and denies if any is not allowed.
+
+A file is allowed when it matches a glob in `git.allowOnProtected`. In a commit whose message contains `chore(release)`, files matching `git.releaseFiles` are allowed too. The session sees something like:
+
+```
+Task work is not committed on main (protected in .remontoire.json). Disallowed files: src/app.js.
+Use a worktree under worktrees/main and land it with rmt land.
+```
+
+A merge in progress (a `MERGE_HEAD` exists) is always allowed, so resolving a merge on `main` is not blocked. The hook only reads the command text, so it guards commits made by the agent, not commits you type in your own terminal.
+
+`/workflow-init` sets `git.protected` to your base branch and, in `local` mode or when you answer yes to docs-only commits, allows docs and config files on it. See [07-configuration.md](07-configuration.md#git).
+
+### usage-context
+
+Fires before an `Agent` (subagent) launch, and on a prompt only when that prompt carries a `<task-notification>` or `Subagent hand-back` (that is, a worker reporting back). The `web-fetch` agent is skipped. What it does, in order:
+
+1. If `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set, denies the launch unless it passes the model for that tier, and tells the session which model to pass.
+2. Reads usage ([05-usage-and-autopilot.md](05-usage-and-autopilot.md)) and adds `Session usage 5h: ...`, plus the usage rules text when a config exists.
+3. Applies the lockout ladder, the session budget warning or stop, and the context checkpoint message.
+4. Denies the launch if 5-hour usage is at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on), if a lockout has lasted over 5 minutes, if the budget is spent, or if autopilot is on and usage is permanently unreadable.
+
+On a prompt the same text is only added, never denied.
+
+### cache-keepalive
+
+On `Stop`, if background tasks are still running, waits `keepalive.seconds` (default 3300) and then wakes the idle session with a message asking for a one-line reply, so the prompt cache stays warm. At most three wakes in a row; a prompt of yours resets the count. Runs without a config too. See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#cache-keepalive).
+
+### autopilot-resume
+
+Only when autopilot is on in the main session. On `Stop`, if 5-hour usage is at or above the pause threshold, sleeps until the 5-hour reset and wakes the session to continue. It does not wake a session whose weekly limit is hit, whose budget is spent, or whose goal is done. On `UserPromptSubmit` it clears a "paused by lockout" marker when you type a real prompt. Subagents are ignored.
+
+### broadcast-inbox
+
+Delivers messages sent with `rmt broadcast` or `/broadcast` ([04-coordination.md](04-coordination.md)).
+
+- `SessionStart`: records the newest message as already seen, so a new session is not told to act on an old `byebye`.
+- `UserPromptSubmit` and `PostToolUse`: delivers any unseen message to the main session, as prompt text or tool context.
+- `Stop`: polls every 5 seconds (`BROADCAST_POLL_SECONDS`) while the session is idle, and wakes it when a message arrives.
+- Subagents get their own seen-state and receive only `byebye`, `pause` and `say`, told to stop at the next safe point and report.
+
+Messages expire: `byebye` after its minutes plus 30, everything else after 60 minutes.
+
+### session-brief
+
+On `SessionStart`, in the main session only, prints a brief taken from the main checkout: STATUS.md line 1, the models per tier (and an override warning if `forceEffort` is set), up to four recent `HANDOFF` lines, the coordination board, the lock names, the last broadcast if it is recent, and, in `pr` and `gitflow` modes, merged PRs whose worktrees can be cleaned with `rmt land --cleanup`. With `usage.sessionPct` set it also records the session's pct-budget baseline, waiting at most 3 seconds for usage. If STATUS.md does not exist, it prints nothing.
+
+### session-goal
+
+On `SessionStart` and `UserPromptSubmit`, prints the session goal. With a goal: `Session goal: ... Stay on it; for unrelated requests, suggest a new session.` With a finished goal: a wrap-up instruction. With no goal, only at session start: a nudge to run `rmt goal set`. It never refuses a request. See [03-daily-workflow.md](03-daily-workflow.md).
+
+### autopilot-compact
+
+Only for the main session with autopilot on. On `PreCompact`, prints instructions for the compaction summary (keep the latest handoff, plan step, running workers, goal, last commit). On `SessionStart` after a compaction, prints a reload prompt with STATUS line 1 and the latest handoff, and clears the checkpoint marker so the next context fill can trigger a new checkpoint.
+
+## Antigravity
+
+Registered in the root `hooks.json` of the plugin; each command passes `--antigravity` so the hook reads and writes Antigravity's JSON shapes. Antigravity has fewer events, and only a subset of the hooks apply.
+
+| Event | Matcher | Hooks |
+|---|---|---|
+| `PreToolUse` | `run_command` | `guard-protected-commit` |
+| `PreToolUse` | `invoke_subagent` | `effort-override` |
+| `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal` |
+| `PreInvocation` | | `broadcast-inbox`, `session-goal` |
+| `Stop` | | `broadcast-inbox` |
+
+- `guard-protected-commit` works as on Claude Code. A denial is `{"decision":"deny","reason":...}`; anything else is `{"decision":"allow"}`.
+- `effort-override` does not deny. When `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set, it rewrites the `Model` argument of a subagent launch to the Antigravity model for that tier (`models.antigravity.*`), so the session cannot pick a different one.
+- `session-brief` and `session-goal` print the same text as on Claude Code, injected as a system message. The brief does not record a pct-budget baseline.
+- `broadcast-inbox` delivers messages at `PreInvocation` (before each model call). At `Stop` it runs synchronously: if a message is waiting, it answers `continue` with the message as the reason, so the session does not end. It does not poll for later arrivals, so an idle Antigravity session gets a message at its next invocation, not before.
+
+There is no usage, autopilot, keepalive or compaction hook on Antigravity. Those features are Claude Code only; Antigravity gets an AGENTS.md rule instead for handoff and compaction (see [05-usage-and-autopilot.md](05-usage-and-autopilot.md#context-checkpoints-and-compaction)).
+
+## A repo without .remontoire.json
+
+The config file is how a repo opts in. Without it (or with a file that is not valid JSON, which counts as missing):
+
+| Hook | Behavior |
+|---|---|
+| `guard-protected-commit` | Allows everything |
+| `session-brief` | Does nothing |
+| `session-goal` | Does nothing |
+| `broadcast-inbox` | Does nothing |
+| `autopilot-resume`, `autopilot-compact` | Do nothing |
+| `effort-override` | Does nothing |
+| `usage-context` | Still adds the plain `Session usage 5h: ...` line on `Agent` launches. No rules text, no `forceEffort`, no budget, no lockout ladder, no checkpoint, no denies from thresholds. If usage cannot be read, it stays silent. |
+| `cache-keepalive` | Still runs, with the default interval |
+
+So installing the plugin does not change how other repos behave, apart from the usage line and the keepalive. To opt a repo in, run `/workflow-init` ([02-setup.md](02-setup.md)).
+
+One related point: the config is read from the checkout the session is running in. A worktree reads the copy of `.remontoire.json` committed on its branch, so a config that was never committed will not be seen from a task worktree.

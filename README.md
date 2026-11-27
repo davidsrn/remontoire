@@ -4,6 +4,8 @@ A dual-host workflow plugin for **Claude Code** and **Antigravity**: plain-file 
 
 Requires Node >= 18 (standard library only, no npm install) and git. `gh` is needed for the `pr` and `gitflow` modes.
 
+For a longer explanation of how everything works, with examples, read the [user guide](docs/guide/README.md).
+
 ## Where things live
 
 | Area | Path | Purpose |
@@ -59,14 +61,15 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 5. `base`: base branch (default `main`)
 6. `merge`: `human` (default) or `auto`
 7. `coordination`: several parallel sessions in this repo? (default false)
-8. `plannerModel`, `workerModel`, `lowModel` (Claude hosts): offered from the session's own model list in alias form; the recommended planner is the `model` in Claude settings
-9. `agyHigh`, `agyMedium`, `agyLow` (Antigravity hosts): IDs from `agy models`, written to `models.antigravity`; `agyMedium` recommends `inherit`
-10. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? (default false)
-11. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true)
-12. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
-13. `sessionUsd`: per-session spend limit in USD under API billing, an estimate (default 5; `0` = off), written to `usage.sessionUsd`
-14. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
-15. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
+8. `multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine? (default false; switch later with `rmt coord multirepo on|off`)
+9. `plannerModel`, `workerModel`, `lowModel` (Claude hosts): offered from the session's own model list in alias form; the recommended planner is the `model` in Claude settings
+10. `agyHigh`, `agyMedium`, `agyLow` (Antigravity hosts): IDs from `agy models`, written to `models.antigravity`; `agyMedium` recommends `inherit`
+11. `reReviewer`: add a low-cost re-reviewer for small fix re-reviews? (default false)
+12. `ci`: write `.github/workflows/ci.yml` running the test command on pull requests? (default true)
+13. `docsOnProtected`: allow docs-only commits on the protected branch (default false; always on for `local`)
+14. `sessionUsd`: per-session spend limit in USD under API billing, an estimate (default 5; `0` = off), written to `usage.sessionUsd`
+15. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
+16. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
 
 It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`. Depending on `host`:
 

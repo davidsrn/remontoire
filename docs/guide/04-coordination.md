@@ -1,0 +1,251 @@
+# 4. Coordination
+
+One session in a repo needs none of this. When two or more sessions work in the same repo at once, they need a way to say who is doing what, to take turns on shared things like a phone or an emulator, and to be told "wrap up" all at once. remontoire provides three tools for that: the coordination board (`rmt coord`), broadcasts (`rmt broadcast`, `/broadcast`, `/welcome`) and an optional multi-repo mode.
+
+To turn it on, answer yes to `coordination` in `/workflow-init`. That adds a Coordination section to AGENTS.md that tells agents to register, claim and release. The commands work either way.
+
+## The coordination board
+
+State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`). All worktrees of the repo share it. `/workflow-init` adds `.coord/` to `.gitignore`. The full command list is in the [README](../../README.md#rmt-coord).
+
+### Who is a session
+
+Every command acts as a name:
+
+- `$COORD_WHO` if set.
+- Otherwise the current branch name, with any character other than letters, digits, `.`, `_` and `-` replaced by `-`. A session working in `worktrees/feat-invoices` on branch `feat-invoices` is `feat-invoices`.
+
+On `main` or `master` (or a detached HEAD) there is no useful name, so `hello`, `claim`, `beat`, `release`, `wait` and `bye` refuse to run there unless `COORD_WHO` is set. Pick a fixed unique name such as `claude-docs` and prefix every call, because shell state does not persist between an agent's commands:
+
+```
+COORD_WHO=claude-docs rmt coord hello "rewriting the README"
+```
+
+### Registering
+
+```
+rmt coord hello "invoice proration"
+```
+
+writes a line for this session on the board with what it is doing. A session should run `hello` at the start and `rmt coord bye` at the end. `bye` removes the session, every lock it holds and its place in every queue.
+
+### Locks
+
+A lock is a named resource only one session holds at a time.
+
+```
+rmt coord claim task-M2.1 "proration"
+rmt coord release task-M2.1
+```
+
+`claim` prints `claimed <name>`, or exits 1 with `held <name> by <who> for <time> (<why>)`. Claiming a lock you already hold counts as a heartbeat. `release` frees it and only works for the holder.
+
+Lock names may contain letters, digits, `.`, `_` and `-`.
+
+Two kinds of names are common:
+
+- `task-<id>`: one per PLAN.md task, claimed before starting it, so two sessions never take the same task. These never expire.
+- Device and environment names such as `phone`, `watch`, `emu-5554`: claimed before installing to or running on that device, released right after.
+
+Use only the names listed in `coord.locks.shared` and `coord.locks.local` in `.remontoire.json`. The session brief prints them as a `Lock names:` line. If a new shared resource appears, add its name to the config instead of inventing one on the fly, so every agent uses the same one.
+
+### Waiting for a busy lock
+
+```
+rmt coord wait phone "run UI tests" 600
+```
+
+`wait` joins a first-in, first-out queue. It prints `claimed phone` when it is your turn and exits 0. The third argument is a timeout in seconds; on timeout it exits 2. Leave it out to wait indefinitely. While it waits it checks every 10 seconds (`COORD_POLL`). A plain `claim` on a lock that has a queue is refused with `queued <name>: <who...>; use wait`, so nobody jumps the line. Agents are told to run `wait` in the background when their tool supports it, and not to poll or message other sessions.
+
+### Heartbeats and lock TTLs
+
+Locks other than `task-*` expire after 15 minutes without a heartbeat. A long run must refresh its lock:
+
+```
+rmt coord beat phone
+```
+
+An expired lock can be taken over: the next `claim` that finds it stale replaces it and prints `(took over stale lock from <who>)`. The board marks such a lock `[STALE]`.
+
+You can change expiry per lock name with `coord.locks.ttl`, a map of glob patterns to seconds, where `0` means never expires and the first matching key wins:
+
+```
+"coord": { "locks": { "ttl": { "db-*": 0, "emu-*": 60 } } }
+```
+
+The value is fixed when the lock is claimed, from the claimant's config, and stored in the lock. Without a match, `task-*` never expires and everything else uses `COORD_TTL` or 900 seconds.
+
+If a `task-*` lock is stuck because its owner is gone, `rmt coord release task-M2.1 --force` removes it and records the forced release in a log. `--force` works on `task-*` locks only.
+
+### Reading the board
+
+```
+rmt coord status
+```
+
+prints each session as `<who> | <what> | <working directory> | <time>`, then one `LOCK <name> <holder> <held for> <since last heartbeat> <why>` line per lock, then a `QUEUE <name>: ...` line for each lock with a queue. It prints `empty` when nothing is registered. Check it instead of asking other sessions what they are doing.
+
+### Stale sessions
+
+A session that crashed or was closed without `bye` stays on the board. After `coord.staleHours` (default 12; `0` turns this off) with no `hello` or `beat`, its line gets a `[STALE <N>h]` suffix, `rmt broadcast status` lists it as `stale` instead of pending, and broadcasts stop waiting for it. A long-running session should `beat` any lock now and then: `beat` also refreshes the session's own entry, so a live session never looks stale.
+
+Remove ghosts with:
+
+```
+rmt coord prune
+```
+
+It deletes every stale session along with its locks and queue tickets and prints `pruned <who>` for each, or `pruned nothing`.
+
+## Broadcasts
+
+A broadcast is a message from you to every session in the repo. Send one from any session with the slash command (Claude Code) or the CLI:
+
+```
+/broadcast say use the new retry helper from now on
+rmt broadcast say "use the new retry helper from now on"
+```
+
+| Command | What sessions are told |
+|---|---|
+| `byebye [minutes]` | You are shutting down in that many minutes (default 10). Wrap up and leave everything resumable. |
+| `pause` | Launch nothing new, let workers finish, commit work in progress, turn autopilot off, acknowledge, and wait. |
+| `resume` | Carry on with what you paused. |
+| `report` | Acknowledge with `<task> \| <branch> \| <state> \| <blockers>`, then carry on. |
+| `sync` | `main` moved on origin: `git pull --ff-only` on it, merge it into your task branch, rerun the gate if the merge touched your files. |
+| `say <text>` | A free-form message from you. |
+
+Delivery is by hook. A running session sees the message at its next tool call or prompt; an idle one is woken by the Stop hook. A session that starts after a broadcast does not receive it, but its session brief notes that a recent one exists. Broadcasts expire after 60 minutes, and a byebye after its minutes plus 30. Running workers (subagents) get a shorter version: stop at the next safe point, commit what you have, end with a report listing what is unfinished.
+
+Every message ends with a request to acknowledge, which sessions do with `rmt broadcast ack <id> "<note>"`. See who has:
+
+```
+rmt broadcast status
+rmt broadcast status --wait
+```
+
+`status` lists each session as `acked`, `pending` or `stale`. With `--wait` it blocks until every non-stale session on the coord board has acked, then prints `All sessions on the coord board have acked.` If a deadline passes first it names the missing sessions and exits 2. The deadline is the byebye minutes, or 300 seconds for other messages, or the number of seconds you pass.
+
+The sending session receives its own broadcast like all the others and follows it. After `report`, it waits about a minute and then runs `rmt broadcast status` to show you the acknowledgements.
+
+### The byebye flow, end to end
+
+You are about to shut down the machine, with several sessions in flight.
+
+1. In any session, run `/broadcast byebye 10`. This calls `rmt broadcast byebye 10`.
+2. Every session picks it up. Each one is told to do the following, in order:
+   - Wait briefly for running workers' reports and record what they say, without verifying gates.
+   - Commit work in progress on its task branch (a WIP commit is fine, never on the base branch) and push the branch to `origin`.
+   - Run `rmt autopilot off`.
+   - Write the handoff: take the `status-md` lock with `rmt coord wait status-md "handoff"`, add at most five lines at the top of STATUS.md naming its branch and worktree, its state, anything uncommitted and the next step, commit that on the base branch, push it, and release the lock. The lock stops two sessions editing STATUS.md at once.
+   - Acknowledge with `rmt broadcast ack <id> "handoff written, branch pushed"`.
+   - Run `rmt coord bye`, then end the turn without asking you anything.
+3. The session you typed `/broadcast` in does the same, then runs `rmt broadcast status --wait` and shows you the last line.
+4. When it says `All sessions on the coord board have acked: safe to shut down.`, shut down. If it says the deadline was reached and names missing sessions, look at those sessions before you power off.
+
+Later, when you are back:
+
+5. In any session, run `/welcome`. It runs `rmt broadcast welcome`, which prints one block per session that acknowledged the last byebye. Each block names the session, its worktree if it still exists, and the start of its handoff line.
+6. Open one new session per block and paste the prompt. Each tells the new session to follow AGENTS.md "Every run", check `git status` in the worktree, run `rmt coord status`, and continue that work.
+7. `/welcome` also suggests the order: sessions with device or blocking work first, docs last.
+
+Only sessions that acknowledged appear in the welcome output. If nobody acknowledged, it tells you to read the handoff lines at the top of STATUS.md.
+
+## Multi-repo mode
+
+By default, each repo has its own board. If several repos on your machine share physical resources, such as one phone or one emulator, they can share those locks.
+
+Switch it on in a repo:
+
+```
+rmt coord multirepo on
+rmt coord multirepo status
+rmt coord multirepo off
+```
+
+or answer the `multiRepo` question in `/workflow-init`, or set `coord.multiRepo` to `true` in `.remontoire.json`. Do it in each repo that should take part.
+
+With the mode on:
+
+- Lock names matching `coord.locks.shared` (default `phone`, `watch`, `emu-*`) live in a shared directory, `~/.remontoire/coord` (override with `RMT_SHARED_DIR`). A claim in one opted-in repo blocks the others, and `wait` queues across them.
+- All other locks stay per repo. `task-*` and `status-md` are never shared. `coord.locks.local` lists repo-only names for agents to use.
+- `rmt coord status` and the session brief also list shared locks and the sessions of other repos as `<repo>/<who>`.
+- `rmt broadcast <cmd> --all` reaches every opted-in repo. For example `/broadcast --all byebye`. From a repo with the mode off, `--all` is refused. `status`, `--wait` and `/welcome` then cover all those repos, and welcome prints each block with its repo path.
+
+Locks held at the moment you switch stay where they were taken until released. The command prints a warning listing them. `rmt doctor` has a `multi-repo` line.
+
+## Worked example: two sessions
+
+The repo is `acme-api`. You have two sessions open: one adds invoice proration on branch `feat-invoices`, the other fixes an auth timeout on branch `fix-auth-timeout`. Each has its own worktree under `worktrees/`. Both run mobile UI tests against one emulator, so the config has `emu-*` in `coord.locks.shared`.
+
+Session A starts:
+
+```
+$ rmt coord hello "invoice proration"
+hello feat-invoices
+$ rmt coord claim task-M2.1 "proration"
+claimed task-M2.1
+```
+
+Session B starts:
+
+```
+$ rmt coord hello "auth timeout fix"
+hello fix-auth-timeout
+$ rmt coord claim task-M2.1 "auth"
+held task-M2.1 by feat-invoices for 45s (proration)
+```
+
+B sees that M2.1 is taken and picks M2.2 instead. It claims `task-M2.2` and carries on.
+
+Both reach the UI test stage. A needs the emulator first:
+
+```
+$ rmt coord claim emu-5554 "UI tests"
+claimed emu-5554
+```
+
+B tries and finds it held, so it queues in the background:
+
+```
+$ rmt coord wait emu-5554 "UI tests" 1800
+```
+
+While A's tests run for 20 minutes, A beats the lock every few minutes so it does not expire after 15:
+
+```
+$ rmt coord beat emu-5554
+```
+
+Anyone can look at the board:
+
+```
+$ rmt coord status
+feat-invoices | invoice proration | /work/acme-api/worktrees/feat-invoices | 2026-11-27 09:02
+fix-auth-timeout | auth timeout fix | /work/acme-api/worktrees/fix-auth-timeout | 2026-11-27 09:04
+LOCK task-M2.1 feat-invoices 12m 12m proration
+LOCK task-M2.2 fix-auth-timeout 11m 11m auth
+LOCK emu-5554 feat-invoices 8m 1m UI tests
+QUEUE emu-5554: fix-auth-timeout
+```
+
+When A finishes:
+
+```
+$ rmt coord release emu-5554
+released emu-5554
+```
+
+B's `wait` returns `claimed emu-5554` within a poll interval and its tests start. When B is done it releases the emulator. Neither session asked the other anything.
+
+Later you decide to stop for the day. In either session:
+
+```
+/broadcast byebye 10
+```
+
+Both sessions commit their branches, push them, write handoffs to STATUS.md one after the other (the `status-md` lock makes B wait until A has released it), acknowledge, and run `rmt coord bye`. The sending session's `rmt broadcast status --wait` prints that both have acked and it is safe to shut down.
+
+Next morning, `/welcome` prints two blocks, one for `feat-invoices` and one for `fix-auth-timeout`, each with the worktree and the start of its handoff. You open two new sessions and paste one block into each.
+
+Next: [Usage limits, session budget and autopilot](05-usage-and-autopilot.md).

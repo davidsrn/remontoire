@@ -1,0 +1,203 @@
+# 7. Configuration
+
+Everything configurable lives in one file at the repo root, `.remontoire.json`. `/workflow-init` writes it ([02-setup.md](02-setup.md)). You can edit it by hand at any time; hooks and `rmt` read it fresh on each run, so changes apply to the next call without a restart.
+
+The reference list is in the [README](../../README.md#config-remontoirejson). This page groups the keys, says what each one changes in practice, and shows complete examples.
+
+## How the file is read
+
+- `.remontoire.json` at the repo root is used. If it is missing, `.claude/remontoire.json` is used as a fallback.
+- Every key is optional. A missing key takes its default.
+- A key with the wrong type (a string where a number belongs) is ignored and the default is used, without a warning.
+- A file that is not valid JSON, or not a JSON object, counts as missing: hooks go quiet and `rmt doctor` reports `FAIL config`.
+- `host` must be `both`, `claude` or `antigravity`; anything else becomes `both`.
+- A `version` higher than the plugin understands (currently `1`) makes `rmt doctor` fail with a request to update the plugin.
+- The config is read from the checkout you are in. A task worktree reads the copy committed on its branch.
+
+Run `rmt doctor` after editing ([08-troubleshooting.md](08-troubleshooting.md#rmt-doctor-line-by-line)).
+
+## Top level
+
+| Key | Default | What it changes |
+|---|---|---|
+| `version` | `1` | Schema version. Leave it. |
+| `host` | `"both"` | Which agent host the repo is set up for. Chosen at `/workflow-init`, where it decides which files are scaffolded. At run time it only affects `rmt doctor`, which skips the usage and budget checks when it is `"antigravity"`. Change it if you stop using one host. |
+
+## git
+
+| Key | Default | What it changes | When to change it |
+|---|---|---|---|
+| `git.mode` | `"pr"` | How finished work lands. `pr`: `rmt land` pushes the branch and opens a pull request. `local`: `rmt land` prints the local `--no-ff` merge steps (`--run` executes them). `gitflow`: like `pr`, for a repo with a `dev` or `develop` branch. | Solo repo with no remote: `local`. Repo with `develop`: `gitflow`. |
+| `git.base` | `"main"` | The branch pull requests target and worktrees branch from. `rmt doctor` checks it exists locally or on `origin`. | Your trunk is not `main`. |
+| `git.protected` | `["main"]` | Branches where `git commit` is guarded by the commit hook. | Add `main` alongside `develop` in gitflow. |
+| `git.allowOnProtected` | `[]` | Globs of files that may be committed directly on a protected branch. `/workflow-init` fills it with docs and config globs in `local` mode, or when you answer yes to docs-only commits. | You want to commit STATUS, PLAN and docs on `main` without a worktree. |
+| `git.merge` | `"human"` | `human`: you merge. `auto`: `rmt land` prints the reviewer and merge steps for the session. remontoire never merges for you. | Rarely. |
+| `git.worktreeDir` | `"worktrees"` | Where task worktrees live, relative to the main checkout. | The name collides with something in your repo. |
+| `git.releaseFiles` | `[]` | Globs allowed in a `chore(release)` commit on a protected branch (for a version bump file and changelog). | You cut releases from the protected branch. |
+
+## usage
+
+Percentages are 5-hour window utilization. How they play together is in [05-usage-and-autopilot.md](05-usage-and-autopilot.md#usage-thresholds-and-what-each-does).
+
+| Key | Default | What it changes |
+|---|---|---|
+| `usage.contextAt` | `[50, 80, 90]` | Three numbers quoted in the usage rules text. The second is "hand off only short tasks", the third "launch nothing new". They trigger nothing. |
+| `usage.denyAgentAt` | `90` | With autopilot off, `Agent` launches are denied at or above this. Lower it to leave yourself headroom. |
+| `usage.wrapUpAt` | `95` | Quoted as the "wrap up" level. Text only. |
+| `usage.sessionUsd` | `5` | Session spend limit in dollars, used under API billing. `0` turns it off. |
+| `usage.sessionPct` | `0` | Session limit in points of the 5-hour window, used on a subscription. `0` means no budget. |
+| `usage.budgetWarnAt` | `0.8` | Fraction of the limit at which the session is warned. |
+
+Both budgets are estimates. See [Session budget](05-usage-and-autopilot.md#session-budget).
+
+## autopilot
+
+| Key | Default | What it changes |
+|---|---|---|
+| `autopilot.pause5h` | `80` | At or above this 5-hour usage, an autopilot session is told to pause, and the Stop hook waits for the reset. Raise it to squeeze more work per window, lower it if workers run long and overshoot. |
+| `autopilot.stop7d` | `90` | At or above this weekly usage, nothing resumes. |
+| `autopilot.padSeconds` | `120` | Extra seconds after the reset before waking. |
+| `autopilot.compactAt` | `60` | Context-used percentage at which an autopilot session writes a handoff before compaction. `0` turns it off. |
+
+## keepalive
+
+| Key | Default | What it changes |
+|---|---|---|
+| `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. |
+
+## coord
+
+For several sessions in one repo, or several repos sharing devices. See [04-coordination.md](04-coordination.md).
+
+| Key | Default | What it changes |
+|---|---|---|
+| `coord.multiRepo` | `false` | Lets repos on this machine share device locks and receive `--all` broadcasts. Switch with `rmt coord multirepo on\|off`. |
+| `coord.staleHours` | `12` | Age after which a session with no `hello` or `beat` is marked `[STALE]`, ignored by `rmt broadcast status`, and removed by `rmt coord prune`. `0` means never. |
+| `coord.locks.shared` | `["phone", "watch", "emu-*"]` | Glob names of locks shared across repos in multi-repo mode. |
+| `coord.locks.local` | `[]` | Lock names that stay per repo. Listed in the session brief so agents use the same names. |
+| `coord.locks.ttl` | `{}` | Map of lock-name glob to expiry in seconds (`0` = never). First match in key order wins. Decided when the lock is claimed and stored in the lock. Without a match, `task-*` never expires and other locks use `COORD_TTL` or 900 seconds. |
+
+Example: a database migration lock that should never expire on its own, and short-lived emulator locks:
+
+```json
+"coord": { "locks": { "local": ["db-migrate"], "ttl": { "db-*": 0, "emu-*": 60 } } }
+```
+
+## goal
+
+| Key | Default | What it changes |
+|---|---|---|
+| `goal.checkTimeoutSeconds` | `600` | How long `rmt goal done` lets the check command run before killing it and its child processes. Raise it for a slow test suite. |
+
+## models
+
+Three-tier routing: the session classifies delegated tasks as `low`, `medium` or `high` effort and passes the matching model.
+
+| Key | Default | What it changes |
+|---|---|---|
+| `models.low` | `"haiku"` | Claude model alias for low-effort tasks. |
+| `models.medium` | `"sonnet"` | Claude model alias for medium tasks. |
+| `models.high` | `"opus"` | Claude model alias for high tasks. |
+| `models.forceEffort` | `""` | `"low"`, `"medium"` or `"high"` forces every delegated task to that tier. On Claude Code the hook denies launches that pass another model; on Antigravity it rewrites the model. Use it to stretch a limited quota, or to force quality for a risky stretch. |
+| `models.antigravity.low` / `.medium` / `.high` | `"flash"` / `"inherit"` / `"pro"` | The same tiers for Antigravity. |
+
+## state
+
+| Key | Default | What it changes |
+|---|---|---|
+| `state.status` | `"STATUS.md"` | The handoff file read by the session brief and compaction hook. |
+| `state.questions` | `"QUESTIONS.md"` | The escalation file. |
+| `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal. |
+
+Change these only if your repo already uses other names. Note that the AGENTS.md you scaffolded still names the default files; edit it to match.
+
+## Example configs
+
+### Solo, local mode
+
+One person, no remote or no pull requests. Work happens in worktrees, `rmt land` merges locally, docs can be committed on `main`.
+
+```json
+{
+  "version": 1,
+  "host": "claude",
+  "git": {
+    "mode": "local",
+    "base": "main",
+    "protected": ["main"],
+    "allowOnProtected": ["**/*.md", "docs/**", ".remontoire.json", ".claude/**", ".gitignore"],
+    "merge": "human"
+  },
+  "usage": { "sessionPct": 15 },
+  "models": { "low": "haiku", "medium": "sonnet", "high": "opus" }
+}
+```
+
+`sessionPct: 15` caps one session at about 15 points of the 5-hour window. Everything not listed keeps its default.
+
+### Team, pr mode with coordination
+
+Several people or several agent sessions, pull requests required, devices shared between repos.
+
+```json
+{
+  "version": 1,
+  "host": "both",
+  "git": {
+    "mode": "pr",
+    "base": "main",
+    "protected": ["main"],
+    "allowOnProtected": [],
+    "merge": "human"
+  },
+  "usage": { "denyAgentAt": 85, "sessionPct": 20 },
+  "autopilot": { "pause5h": 75, "padSeconds": 180 },
+  "coord": {
+    "multiRepo": true,
+    "staleHours": 8,
+    "locks": { "shared": ["phone", "emu-*"], "local": ["db-migrate"], "ttl": { "db-*": 0 } }
+  },
+  "models": { "forceEffort": "" }
+}
+```
+
+Nothing, not even docs, may be committed directly on `main`. Autopilot pauses at 75% to leave room for workers still running. Sessions with no heartbeat for 8 hours are treated as ghosts.
+
+### Gitflow
+
+A repo with `develop` as the integration branch and `main` as releases.
+
+```json
+{
+  "version": 1,
+  "host": "both",
+  "git": {
+    "mode": "gitflow",
+    "base": "develop",
+    "protected": ["develop", "main"],
+    "allowOnProtected": [],
+    "merge": "human",
+    "releaseFiles": ["package.json", "CHANGELOG.md"]
+  }
+}
+```
+
+Task branches are cut from and land on `develop`. A `chore(release)` commit may touch only `package.json` and `CHANGELOG.md` on a protected branch.
+
+## Environment variables
+
+Environment variables override or supplement the file. The full list is in the [README](../../README.md#environment-variables). The ones you are most likely to use:
+
+| Variable | Overrides or does |
+|---|---|
+| `RMT_FORCE_EFFORT` | Overrides `models.forceEffort` (`low`, `medium`, `high`). |
+| `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS` | Override `autopilot.pause5h`, `stop7d` and `padSeconds`. |
+| `AUTOPILOT` | `1` forces autopilot on. |
+| `KEEPALIVE_SECONDS` | Overrides `keepalive.seconds`. |
+| `COORD_TTL` | Default lock expiry in seconds when `coord.locks.ttl` has no match. |
+| `COORD_WHO`, `COORD_DIR` | Session name and coordination directory. |
+| `RMT_SHARED_DIR` | Shared directory for multi-repo mode (default `~/.remontoire/coord`). |
+| `RMT_USAGE_CACHE` | Usage cache file. |
+| `RMT_NO_KEYCHAIN` | `1` skips the macOS Keychain lookup. |
+| `CLAUDE_CONFIG_DIR` | Where credentials and settings are read from (default `~/.claude`). |
+| `CLAUDE_CODE_GIT_BASH_PATH` | Git Bash location for a wrapped status line on Windows. |

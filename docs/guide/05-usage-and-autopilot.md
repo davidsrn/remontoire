@@ -1,0 +1,231 @@
+# 5. Usage limits, session budget and autopilot
+
+This page explains how remontoire knows how much of your Claude plan a session has used, what it does about it, and how autopilot lets a long run survive the 5-hour limit. The terse reference is in the [README](../../README.md#rmt-autopilot); this page covers the behavior behind it.
+
+Everything here applies to Claude Code on a claude.ai subscription. Antigravity gets no usage hooks and no autopilot hooks (see [06-hooks.md](06-hooks.md)). Under API billing, usage limits do not apply and autopilot refuses to start (see [Fail-closed on API billing](#fail-closed-on-api-billing)).
+
+## Where usage readings come from
+
+There are two sources, and both feed the same cache.
+
+1. The OAuth usage endpoint, `https://api.anthropic.com/api/oauth/usage`. remontoire reads your Claude Code login token from `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`). On macOS, when that file is missing, it asks the Keychain instead (see [08-troubleshooting.md](08-troubleshooting.md#macos-keychain-prompt)). The endpoint returns the 5-hour and 7-day utilization and the time each window resets.
+2. The status line. Claude Code passes `rate_limits` to the status line command on every refresh. When you use `rmt statusline` as the status line (or wrap your own with it), it writes that reading straight into the cache. With the status line installed, the endpoint is called only when the status line data is missing or older than 3 minutes.
+
+Install the status line. It is the difference between a usage check that rarely touches the network and one that polls an endpoint that rate-limits bursts. Setup is in [02-setup.md](02-setup.md); the command is described in the [README](../../README.md#rmt-statusline).
+
+Check what remontoire sees at any time:
+
+```
+rmt usage
+```
+
+```
+5h: 62% (resets 11-27 16:00)
+7d: 34% (resets 12-02 09:00)
+```
+
+`rmt usage --json` prints the raw JSON. If you write your own scripts that need usage, call `rmt usage` rather than the endpoint. It goes through the cache.
+
+## The cache and its timings
+
+The cache is one JSON file, `rmt-usage-cache.json` in the OS temp directory (override with `RMT_USAGE_CACHE`). Every hook and CLI call shares it.
+
+| Situation | Behavior |
+|---|---|
+| Reading under 3 minutes old, no failure recorded | Used as is, no request |
+| Reading older than 3 minutes | One process refreshes it; others wait up to 2 seconds for its result |
+| Endpoint failing, reading under 15 minutes old | The old reading is still used (marked stale) |
+| Endpoint failing, reading 15 minutes or older | No usable reading |
+| Request takes longer than 10 seconds | Counts as a failure |
+
+The "one process fetches at a time" part is a `<cache>.lock` file. A lock older than 15 seconds is treated as abandoned and taken over. This matters because several sessions and many hook invocations can ask for usage at the same moment.
+
+Each successful reading is also appended to `rmt-usage-history.jsonl` next to the cache. When it passes 1 MB, the older half is dropped. It is a plain log you can read to see how fast your windows fill.
+
+## Rate-limit lockouts and the slow-down ladder
+
+The usage endpoint rate-limits bursts. In a test on 2026-11-26, four quick calls worked and every call after that returned `429` with `Retry-After: 300`, while one call per minute never failed. remontoire handles this in two layers.
+
+First, a failure blocks further requests for a while:
+
+| Failure | Blocked for |
+|---|---|
+| `429` | Its `Retry-After` value, or 5 minutes if the header is missing |
+| 5xx, timeout, network error, unreadable response | 60 seconds |
+
+During the block, nothing calls the endpoint. Callers get the cached reading if it is under 15 minutes old.
+
+Second, a temporary failure slows your session down instead of stopping it. The clock starts at the first failure, and the hooks react to how long it has lasted:
+
+| Time since first failure | What the session is told |
+|---|---|
+| Under 5 minutes | Let dispatched subagents finish, launch only short (about 5 minute) tasks. Advice only. |
+| 5 to 15 minutes | New `Agent` launches are denied. Running subagents finish. |
+| 15 minutes or more, autopilot on | The session is told to pause: launch nothing new, let workers finish, commit, write the STATUS handoff, end the turn. A hook wakes it when the endpoint answers again. |
+| 15 minutes or more, autopilot off | Same as the 5 to 15 minute step: launches denied. |
+
+Autopilot stays on through all of this. When the endpoint answers again, the wake hook checks the reading and either resumes at once or waits for the 5-hour reset (below). The slow-down only applies in a repo with a `.remontoire.json`.
+
+A temporary lockout is different from a permanent failure. API billing, a missing login token, and a `401` or `403` are permanent. They are not retried on a timer, and autopilot stops (below). `rmt doctor` tells the two apart on its `usage` line.
+
+## Usage thresholds and what each does
+
+All of these are in `.remontoire.json` ([07-configuration.md](07-configuration.md)). Percentages are 5-hour window utilization unless noted.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `usage.contextAt` | `[50, 80, 90]` | The second and third values are quoted in the usage text the session sees: above the second, hand off only short tasks; at or above the third, launch nothing new. They trigger nothing on their own. |
+| `usage.denyAgentAt` | `90` | Autopilot off: `Agent` launches are denied at or above this percentage. |
+| `usage.wrapUpAt` | `95` | Quoted as the "wrap up" level (commit, STATUS handoff, continuation prompt). Text only. |
+| `autopilot.pause5h` | `80` | Autopilot on: replaces `denyAgentAt`. Launches are denied at or above it, the session is told to pause, and the Stop hook waits for the reset. |
+| `autopilot.stop7d` | `90` | Weekly usage at or above this: autopilot does not resume. See [Weekly stop](#weekly-stop). |
+| `autopilot.padSeconds` | `120` | Extra seconds waited after the 5-hour reset before waking the session. |
+
+Every one of these takes any number. `100` means run to the limit.
+
+What the session sees: on every `Agent` launch, and on prompts that carry a subagent hand-back, the `usage-context` hook adds a line like `Session usage 5h: 62% (resets 11-27 16:00).` plus the rules text. Past a deny threshold, the launch is refused with that text as the reason. Plain chat prompts are not interrupted by usage text.
+
+## Session budget
+
+Separate from the account limits, you can cap what one session spends. The cap is an estimate, and it has two modes chosen automatically:
+
+- `usd` mode applies under API billing (including an `apiKeyHelper`). Spend is Claude Code's own client-side estimate at list prices, taken from the status line. Limit: `usage.sessionUsd`, default `5`, `0` turns it off.
+- `pct` mode applies on a subscription. Spend is how many points of the 5-hour window have been used since the session started, carried across window resets. Limit: `usage.sessionPct`, default `0`, which means no budget.
+
+The pct number is account-wide, so a second session running in parallel also moves it. Treat it as a rough guard, not an accounting tool.
+
+Check it:
+
+```
+rmt budget
+```
+
+```
+budget: pct 7.5 pts/10 pts (75%) ok
+Estimates: 5h percentage is account-wide: parallel sessions share it
+```
+
+Levels:
+
+- `ok`: below `usage.budgetWarnAt` (default `0.8`) of the limit.
+- `warn`: the session is told to finish the current task and launch only short tasks.
+- `spent`: new `Agent` launches are denied with a wrap-up instruction (commit, STATUS handoff, `rmt autopilot off`, end). Autopilot will not resume a session whose budget is spent.
+- `unmeasured`: a limit is set but no spend is known. In `usd` mode that nearly always means the status line is not installed. `rmt doctor` fails on this.
+
+### rmt statusline set and wrap
+
+The usd budget and the status-line usage readings both need `rmt statusline` as your Claude Code status line. Two ways to install it, both written to `.claude/settings.json` by `/workflow-init`:
+
+- `set`: the status line is `rmt statusline`. It prints something like `rmt $0.42/$5.00 est.` (in pct mode, `rmt $0.42 est.`, since that limit is not in dollars).
+- `wrap`: you already have a status line command. The wrapped form runs it and shows its output, while still recording the numbers:
+
+```
+rmt statusline -- '<your existing command>'
+```
+
+Pass the original command as one single-quoted argument so its pipes, quotes and `&&` survive. If the wrapped command fails or takes longer than 5 seconds, `rmt` prints its own line instead. An existing project `statusLine` is never overwritten; `/workflow-init` prints the wrap command for you to apply by hand. If `rmt` is not found when the status line runs, see [08-troubleshooting.md](08-troubleshooting.md#rmt-not-found-from-the-status-line).
+
+## Autopilot
+
+Autopilot is for runs where you tell the session to work through a plan unattended. It does not make the session work harder. It handles one problem: when the 5-hour limit gets close, the session stops cleanly and picks the work up again after the reset.
+
+```
+rmt autopilot on
+rmt autopilot status
+rmt autopilot off
+rmt autopilot gate
+```
+
+- `on` sets a flag for this session only, keyed by its session id. It refuses if usage cannot be read (below), and prints a note and proceeds if the endpoint is only temporarily failing.
+- `off` removes the flag.
+- `status` prints the flag and the active limits, for example `autopilot on (pause at 5h >= 80%, no resume at 7d >= 90%)`.
+- `gate` prints what the pacing logic would do right now: `0` (go ahead), a number of seconds to wait, or `stop`. It prints `stop` when the weekly limit is hit, the session budget is spent, the session goal is done, or usage is unreadable. During a lockout it prints the seconds until the lockout ends.
+
+Setting `AUTOPILOT=1` in the environment forces autopilot on for every session that sees it.
+
+In a repo set up by `/workflow-init`, AGENTS.md tells the session to run `rmt autopilot on` when you ask it to work through the plan unattended, and `off` when the plan is done or you take over.
+
+### Pause and resume around the 5-hour reset
+
+While autopilot is on, with 5-hour usage at or above `autopilot.pause5h`:
+
+1. The next `Agent` launch is denied, and the session is told to pause: launch nothing new, let running workers finish, commit, write the STATUS handoff, send you a push notification saying when it will resume, and end the turn.
+2. When the turn ends, the `autopilot-resume` Stop hook sees that usage is at or above the pause threshold, reads the reset time, and sleeps until the reset plus `padSeconds`.
+3. At that point it reads usage again. If the weekly limit is not hit, the budget is not spent and the goal is not done, it wakes the session with a message telling it to check `git status` and running workers, re-read STATUS.md and PLAN.md, and continue from the handoff.
+
+Two details worth knowing. The Stop hook only waits when usage is already at or above the threshold at the moment the turn ends. If you are at 60% and the session simply finishes, nothing is scheduled; autopilot does not keep an idle session running. And if you type a prompt while a wake is pending, the pending wake is cancelled, since you are driving again. A new one is scheduled at the next Stop.
+
+The Stop hook has a 5.5 hour timeout, which covers the longest possible wait for a 5-hour window.
+
+### Weekly stop
+
+At 7-day usage at or above `autopilot.stop7d`, nothing resumes. The session is told to let workers finish, commit, write the handoff, run `rmt autopilot off`, notify you that autopilot stopped at the weekly limit, and end. `gate` prints `stop`. After the weekly window resets, start a session and turn autopilot on again.
+
+### Fail-closed on API billing
+
+Autopilot paces itself from subscription usage. If that cannot be read, it cannot pace, so it stops rather than guessing:
+
+- `rmt autopilot on` refuses and prints why.
+- `gate` prints `stop`.
+- With autopilot already on, every `Agent` launch is denied with an instruction to hand off and run `rmt autopilot off`.
+
+Unreadable here means permanent: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY` set, an `apiKeyHelper` in your Claude settings (user, project or project-local), or no login token. `rmt doctor` names the variable it found. The session budget in `usd` mode still works under API billing; it does not need usage readings.
+
+### Scenario: an autopilot session hits the 5-hour limit
+
+You start a session at 13:05 and tell it to work through PLAN.md unattended. Defaults apply: `pause5h` 80, `stop7d` 90, `padSeconds` 120. The 5-hour window resets at 16:00.
+
+```
+13:05  rmt autopilot on   -> autopilot on (pause at 5h >= 80%, no resume at 7d >= 90%)
+13:05  Goal set from the first task. Work begins; workers are dispatched.
+14:20  Agent launch: "Session usage 5h: 58%". Normal.
+15:10  Agent launch: "Session usage 5h: 76%". Normal.
+15:35  Agent launch: usage is 81%. The launch is denied: pause.
+```
+
+At 15:35 the session sees the deny reason. It lets the two running workers finish, commits, writes a STATUS handoff, sends you a notification that it paused until 16:00, and ends the turn.
+
+```
+15:41  Turn ends. The Stop hook reads 5h at 82%, reset at 16:00.
+       It schedules a wake for 16:02 (reset plus 120 seconds).
+16:02  The hook reads usage again: 5h 3%, 7d 41%, budget ok, goal not done.
+       It wakes the session: "The 5h usage window has reset. Continue the plan unattended..."
+16:02  The session re-reads STATUS.md and PLAN.md, checks git status,
+       and continues from the handoff.
+```
+
+Variations:
+
+- At 16:02 the weekly usage reads 91%. The hook does nothing. The session stays ended, and you find the notification it sent at 15:35 and the handoff in STATUS.md.
+- At 16:02 the endpoint is rate-limited. The hook cannot read usage, so it waits out the lockout and resumes once the endpoint answers (within its 5.5 hour limit).
+- You come back at 15:50 and type a prompt. The scheduled wake is cancelled, you drive the session, and the next Stop schedules a fresh one if usage is still at or above 80%.
+
+## Context checkpoints and compaction
+
+Long autopilot runs fill the context window, and Claude Code compacts it automatically. remontoire makes sure the handoff is on disk before that happens. This applies to Claude Code, main session, autopilot on.
+
+1. `rmt statusline` records the context-used percentage for the session each time the status line refreshes.
+2. Once it reaches `autopilot.compactAt` (default `60`, `0` turns it off), the next hook run adds one message asking the session to write the STATUS handoff and commit at the next step boundary. It fires once per compaction cycle and never denies anything. The recorded value must be under 10 minutes old.
+3. When compaction runs, the `autopilot-compact` hook steers the summary to keep the latest handoff line, current plan step, running workers, the goal and its check, standing instructions and the last commit.
+4. Right after compaction, the same hook tells the session to re-read the handoff, run `rmt goal status` and `rmt coord status`, check running workers, and continue. It includes STATUS line 1 and the latest handoff line.
+
+Compaction happens in place. Nothing runs `/clear`.
+
+To make compaction happen earlier than Claude Code's default, set the `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` environment variable or `autoCompactWindow` in `.claude/settings.json`. That applies to every session in the repo, not just autopilot ones. Antigravity gets only an AGENTS.md rule (hand off and commit at task boundaries, re-read the handoff after compaction); set `AGY_CLI_AUTO_COMPACT_OVERRIDE` in your shell profile to compact earlier there.
+
+## How the session goal interacts
+
+The session goal ([03-daily-workflow.md](03-daily-workflow.md); reference in the [README](../../README.md#rmt-goal)) is the one thing the session is working on. For autopilot it matters in one way: once `rmt goal done` has marked the goal done, autopilot treats the session as finished. `gate` prints `stop`, and the resume hook does not wake it. This stops an unattended run from resuming after its goal is complete and starting to improvise.
+
+The reverse also holds: if the budget is spent or the weekly limit is hit, the goal is left unfinished, and the handoff should say so.
+
+## Cache keepalive
+
+Claude Code's prompt cache expires after about an hour of inactivity, and an expired cache makes the next turn expensive. If a session goes idle while background work (workers, background shells) is still running, the `cache-keepalive` Stop hook wakes it shortly before the cache would expire.
+
+- It waits `keepalive.seconds` (default `3300`, 55 minutes) after the turn ends.
+- The wake message tells the session to answer with one short line and end the turn, nothing else. It does no work and starts nothing.
+- It wakes at most three times in a row. Any prompt of yours resets the count.
+- It only arms when background tasks are pending at the end of the turn.
+
+It runs even in a repo without `.remontoire.json`, with the default interval. `KEEPALIVE_SECONDS` overrides the interval. The Stop hook is killed after 3600 seconds, so a larger value will not fire.

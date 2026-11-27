@@ -1,0 +1,192 @@
+# 3. Daily workflow
+
+This page follows one session from start to finish, as the `AGENTS.md` that `/workflow-init` scaffolds defines it. Your copy of AGENTS.md is the authority for your repo; you can edit it. What follows describes the default.
+
+## The shape of a session
+
+1. Read the session brief and the state files.
+2. Pick a task from PLAN.md.
+3. Set a goal.
+4. Design first, for anything non-trivial.
+5. Delegate implementation, verify the gate, review.
+6. Record the result and land the branch.
+7. Report, and write a handoff before ending.
+
+One topic per session. If you switch topics, or come back after a break of more than an hour, the rules say to write the handoff and start a fresh session instead of continuing a large one.
+
+## 1. The session brief and the first reads
+
+When a session starts, the `session-brief` hook prints a short brief into the agent's context: STATUS line 1, the model for each effort tier (and a warning if `forceEffort` is active), the latest handoffs, the coordination board, the lock names, the last broadcast if one is still live, and, in `pr` and `gitflow` modes, worktrees whose pull request has merged.
+
+The agent then reads, and only reads:
+
+- STATUS.md line 1 and the current handoff.
+- The Open section of QUESTIONS.md.
+- The unchecked items of PLAN.md, and the lines around the one it picks.
+
+It greps DECISIONS.md and NICE_TO_HAVE.md rather than reading them. If line 1 of STATUS.md is `ALL_DONE` or `BLOCKED`, it stops.
+
+## 2. Picking a task
+
+The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on`, which paces it around usage limits. See [Usage limits and autopilot](05-usage-and-autopilot.md).
+
+Before a long task the agent runs `rmt budget` to see how much of the session budget is left, and picks a shorter task if little remains.
+
+A PLAN.md entry looks like this:
+
+```
+## M2: billing
+- [ ] M2.1 [medium]: add proration to the invoice builder; gate `npm test`
+- [ ] M2.2 [high]: redesign the retry queue so jobs survive a restart
+```
+
+The tag is the effort tier. Untagged tasks are classified by the main session.
+
+## 3. The goal
+
+Each session carries one goal. With none set, the `session-goal` hook nudges at session start. The agent sets it from the picked task:
+
+```
+rmt goal set "Add proration to the invoice builder" --task "M2.1" --check "npm test"
+```
+
+The `--check` command is the gate; leave it out for docs-only tasks. On every prompt the hook shows `Session goal: ...` so the objective survives long sessions and compaction. When the work is done the agent runs:
+
+```
+rmt goal done
+```
+
+With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. If the check fails it prints the last lines of its output and exits 1. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
+
+## 4. Specs and design review
+
+For anything non-trivial the agent starts by interrogating the design with you: clarifying questions and challenged assumptions, no code. Where superpowers is installed it uses `superpowers:brainstorming` and `superpowers:writing-plans` for this.
+
+The agreed design goes into `docs/specs/<name>.md`, using the template: intent, design, rubric, edge cases, open questions. The rubric matters most. It states, before any code exists, what "done" means: exact commands, edge cases that need tests, and the gate passing with no failures and no warnings.
+
+Then the `reviewer` agent runs in design-check mode in a fresh context. It explains the system back, lists gaps and edge cases, and answers `READY` or `NOT READY`. Fix the spec until it is `READY`. Judgement stays with you: agents surface decisions and trade-offs and do not rubber-stamp.
+
+Small, clear tasks skip the spec.
+
+## 5. Delegating to workers
+
+The main session keeps the strongest model for planning, specs, reviews and debugging stuck problems, and sends implementation to a cheaper worker. It picks the tier like this:
+
+- `low`: single-file doc, config or mechanical edits, and small fix re-reviews under about 100 lines.
+- `medium`: standard tasks touching one to four files with a clear spec.
+- `high`: cross-cutting architecture, subtle invariants, whole-branch reviews, and debugging after two failed gate rounds.
+
+A tag in PLAN.md wins; otherwise the main session classifies without spawning a separate classifier. `models.forceEffort` overrides all of it. Which model a tier maps to is in `.remontoire.json`.
+
+A good brief is self-contained. It starts with "Read docs/AGENT_CONTEXT.md first", names the exact files and spec sections, gives the gate command, and asks for a report of about 15 lines. The worker's report has a fixed shape: Status (`DONE`, `DONE_WITH_CONCERNS`, `BLOCKED` or `NEEDS_CONTEXT`), commits, the gate command and its one-line result, and concerns.
+
+Do not take `DONE` at face value. The main session runs the gate itself. A gate passes only with 0 failures and 0 warnings in test, build and lint output; a warning counts as a failure. Then the `reviewer` reviews the diff in code-review mode and answers `PASS` or `FAIL` with findings, most serious first.
+
+If you enabled the optional `re-reviewer`, a small fix round (a diff under about 100 lines with no new files) goes to it instead. It marks each open finding `ADDRESSED` or `NOT ADDRESSED`. Larger or riskier fixes go back to the `reviewer`.
+
+Limits that keep this from looping:
+
+- At most 3 fix rounds per gate. After that, try one different approach and log it. If that fails, treat the task as blocking.
+- If the same build or test error repeats twice, stop delegating and debug it in the main session.
+
+To save context, workers send build and test output to a file and bring back only the tail or the error lines.
+
+## 6. Branches and worktrees
+
+Task work never goes directly on the base branch. Each task gets its own branch in a git worktree under `worktrees/<branch>`, so several tasks (or several sessions) can proceed without trampling each other's working tree.
+
+```
+git worktree add worktrees/m2-1-proration -b m2-1-proration main
+```
+
+The worker commits there, and the main session verifies the gate there too. The `worktrees/` directory is in `.gitignore`.
+
+### The protected-branch guard
+
+The `guard-protected-commit` hook watches the agent's shell commands. When it sees a `git commit` while the current branch is in `git.protected`, it denies the call if the commit includes files not matched by `git.allowOnProtected`, and tells the agent to use a worktree and `rmt land`. It checks staged files, and unstaged tracked files too when the commit uses `-a` or `--all`. It lets a merge in progress through. In a `chore(release)` commit, files matching `git.releaseFiles` are also allowed.
+
+By default `allowOnProtected` is empty, so nothing is allowed on the protected branch in `pr` and `gitflow` modes. If you answered yes to `docsOnProtected`, or you use `local` mode, it allows Markdown files, `docs/`, the config file and the host folders. That is why small edits to PLAN, STATUS, DECISIONS and QUESTIONS can go straight on the base branch while code cannot.
+
+The guard only covers commands the agent runs. It does not stop you committing in your own terminal. Pair it with branch protection on the remote.
+
+## Landing work
+
+Run `rmt land` from the task branch worktree and follow what it prints. It behaves by `git.mode`. The [README](../../README.md#rmt-land) has the reference.
+
+### pr
+
+`rmt land` pushes the branch and runs `gh pr create --base <base> --fill`, or reports the existing PR. It needs an `origin` remote and an authenticated `gh`; without them it prints the manual commands.
+
+With `merge` set to `human` (the default), you review and merge the PR. With `merge` set to `auto`, `rmt land` prints the next steps and does not merge: a delegated reviewer posts `PASS` or `FAIL` as a PR comment, and on `PASS` plus green checks the main session runs `gh pr merge --merge --delete-branch <pr>`, then `rmt land --cleanup`.
+
+### gitflow
+
+The same as `pr`, with the base set to your integration branch (`develop` or `dev`). When the base is not `main`, `/workflow-init` protects `main` as well.
+
+### local
+
+For repos with no pull request flow. `rmt land` prints the steps:
+
+```
+git -C <main checkout> merge --no-ff <branch>
+git -C <main checkout> push origin <base>     (only if there is an origin)
+git -C <main checkout> worktree remove <worktree>
+```
+
+Run `rmt land --run` to execute them. The main checkout must be on the base branch first, or it refuses.
+
+### Cleaning up
+
+```
+rmt land --cleanup
+```
+
+removes worktrees and branches whose PR is merged, as reported by `gh`. The session brief reminds you when there are some.
+
+## 7. Recording the result
+
+After the gate passes and the review is `PASS`, the agent:
+
+1. Ticks the box in PLAN.md.
+2. Appends a dated one-sentence line to STATUS.md.
+3. Commits, one task per commit.
+4. Lands the branch.
+
+When STATUS.md has more than 30 dated lines, the oldest move to the end of `docs/STATUS_ARCHIVE.md` in the same commit. Line 1 and the current handoff stay.
+
+## 8. Questions, decisions and ideas
+
+Agents decide reversible things themselves and log them in DECISIONS.md, one line each: date, decision, why. Library choices, file layout and test thresholds that turn out to be unrealistic all fall here.
+
+They escalate to you, through QUESTIONS.md, only for taste calls PLAN.md marks as blocking, anything needing accounts, payments or credentials, and legal or licensing questions.
+
+- A non-blocking question: the agent writes it and keeps working on other tasks.
+- A blocking one: it writes it, sets STATUS.md line 1 to `BLOCKED`, and ends the run.
+
+To unblock, answer in QUESTIONS.md (move it to Answered) and set line 1 back to `IN_PROGRESS`.
+
+If a task tempts an agent toward something not in the plan, it notes the idea in NICE_TO_HAVE.md instead. Agents never implement from that file, and never publish anything or push to a remote other than `origin`.
+
+## 9. The handoff
+
+Before ending a session or switching topics, the agent writes a handoff of at most five lines at the top of STATUS.md, below line 1: the branch or worktree, its state, anything uncommitted or unverified, and the next step. It commits it with the work.
+
+The next session reads exactly this, and so does the session after a context compaction. Autopilot sessions write one at every task boundary.
+
+One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. If you write handoffs yourself, start each line with `HANDOFF <session-name>:` so they are found.
+
+```
+IN_PROGRESS
+HANDOFF m2-1-proration: worktrees/m2-1-proration, gate green, review pending. Next: run reviewer on the diff, then rmt land.
+```
+
+## Context hygiene
+
+The rules that keep sessions cheap:
+
+- Worker briefs are self-contained and ask for short reports.
+- Build and test output goes to a file; only the tail or the errors come back.
+- Run `rmt budget` before a long task.
+- One topic per session; hand off and restart rather than grow a huge context.
+
+Next: [Coordination](04-coordination.md).
