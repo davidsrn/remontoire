@@ -20,6 +20,7 @@ OK   budget: pct 3.2 pts/10 pts (estimate)
 OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
 OK   plugin version: 0.1.0
+OK   plugin id: rmt
 OK   multi-repo: off
 ```
 
@@ -72,6 +73,10 @@ Fails when the coordination directory (`<main checkout>/.coord`, or `$COORD_DIR`
 ### plugin version
 
 Prints the installed plugin version. Fails only if the plugin's own manifest cannot be read, which means a broken install: reinstall the plugin.
+
+### plugin id
+
+`OK plugin id: rmt`. Fails when `enabledPlugins` or permission rules in the user or repo Claude Code settings, or `installed_plugins.json`, still name the old `remontoire@` id or `remontoire:` commands. Run `/plugin uninstall remontoire@remontoire`, then `/plugin install rmt@remontoire`, and rename `remontoire:` permission rules to `rmt:`. Skipped for `"antigravity"`.
 
 ### multi-repo
 

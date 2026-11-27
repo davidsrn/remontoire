@@ -14,15 +14,17 @@ From GitHub:
 
 ```
 /plugin marketplace add davidsrn/remontoire
-/plugin install remontoire@remontoire
+/plugin install rmt@remontoire
 ```
 
 Or from a local checkout. Clone the repository, then:
 
 ```
 /plugin marketplace add <path-to-the-checkout>
-/plugin install remontoire@remontoire
+/plugin install rmt@remontoire
 ```
+
+Upgrading from the old `remontoire@remontoire` install: run `/plugin uninstall remontoire@remontoire` first, then `/plugin install rmt@remontoire`. With both installed every hook runs twice. Rename any `remontoire:` permission rules in your Claude Code settings to `rmt:`. Repos set up with `/workflow-init` need no changes.
 
 Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash tool, so agents can call `rmt` right away. That is not true everywhere. See `npm link` below.
 
@@ -152,7 +154,7 @@ The skill prints what it cannot do for you: enable branch protection for the bas
 rmt doctor
 ```
 
-It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode and plugin version. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
+It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode, plugin version and plugin id. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
 
 ## A first session
 

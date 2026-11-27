@@ -4,7 +4,7 @@
   "owner": { "name": "davidsrn" },
   "plugins": [
     {
-      "name": "remontoire",
+      "name": "rmt",
       "source": "./",
       "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination."
     }

@@ -5,6 +5,6 @@ argument-hint: (no arguments)
 1. Run `rmt coord wait status-md "handoff"` to take the status-file lock.
 2. Write a handoff of at most 5 lines directly below line 1 of the status file (path from `state.status` in `.remontoire.json`, default `STATUS.md`), summarizing this session's work. Each line must start with `HANDOFF <session-name>:` (the coord name of this session). Follow the handoff format in AGENTS.md.
 3. Commit the docs change.
-4. Run `rmt coord release status-md`, then `rmt coord bye` (if it needs COORD_WHO on a protected branch, set one as in `/remontoire:coord`).
+4. Run `rmt coord release status-md`, then `rmt coord bye` (if it needs COORD_WHO on a protected branch, set one as in `/rmt:coord`).
 
 If the current branch is protected, commit only when `git.allowOnProtected` in `.remontoire.json` covers the status file; otherwise stop, release the lock and tell the user why.
