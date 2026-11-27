@@ -33,7 +33,7 @@ test('all ok in a configured pr repo', () => {
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
-  assert.match(lines[8], /^OK   plugin version: 0\.1\.0/);
+  assert.match(lines[8], /^OK   plugin version: 0.9.0/);
 });
 
 test('missing base branch fails with create hint', () => {

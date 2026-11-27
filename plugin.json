@@ -1,7 +1,7 @@
 {
   "name": "remontoire",
   "displayName": "Remontoire",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
   "logo": "assets/logo.svg",
   "author": {

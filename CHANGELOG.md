@@ -2,9 +2,10 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
-## [Unreleased]
+## [0.9.0] - 2026-11-27
 
 ### Added
+- User guide in `docs/guide/`: concepts, setup, daily workflow, coordination, usage and autopilot, hooks, configuration and troubleshooting.
 - Autopilot context checkpoints: `rmt statusline` records the context used, `usage-context` asks the main session to write the STATUS handoff and commit once it passes `autopilot.compactAt` (default 60, `0` = off), and the `autopilot-compact` hook steers the compaction summary and reloads the handoff afterwards.
 - `rmt statusline` fills the usage cache from the `rate_limits` Claude Code passes to the status line, so the rate-limited usage endpoint is rarely called.
 - Per-lock expiry: `coord.locks.ttl` maps lock-name globs to a TTL in seconds (`0` = never expires); the value is fixed at claim time from the claimant's config and stored in the lock's owner file.
@@ -28,6 +29,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `goal.checkTimeoutSeconds` (default 600): on timeout `rmt goal done` kills the check and its child processes.
 
 ### Changed
+- Broadcast messages, `/broadcast`, `/welcome` and the usage pause text address "the user" instead of a fixed name.
 - API billing detection also covers `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_USE_FOUNDRY`, and an `apiKeyHelper` in Claude settings (user `settings.json`, project `.claude/settings.json` or `.claude/settings.local.json`).
 - Autopilot fails closed when session usage cannot be read (API billing or no OAuth credentials): `rmt autopilot on` refuses, `gate` prints `stop`, and `usage-context` denies `Agent` launches with a hand-off instruction. `rmt doctor` names detected API billing.
 - Usage readings are cached: reused for 3 min, and used for up to 15 min when the endpoint errors. One process fetches at a time, a `429` blocks requests until `Retry-After` (300 s default) and a 5xx or network error for 60 s. `rmt usage` reports a lockout as `HTTP 429: rate-limited until HH:MM` with the last reading.
