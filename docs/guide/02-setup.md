@@ -110,6 +110,10 @@ Auto mode asks nothing. Every answer is the discovered or recommended value. If 
 
 If a file the scaffold wants to write already exists, it is left untouched and listed as a conflict. In interactive mode the skill shows you a diff between your file and what the template would render, and you decide per file; any agreed edit is applied by hand. If `.claude/settings.json` exists but is not valid JSON it counts as a conflict too. An existing `statusLine` in the project settings is kept, and `rmt init` prints the command to wrap it by hand.
 
+### Re-running on an initialised repo
+
+If `.remontoire.json` (or `.claude/remontoire.json`) already exists, `rmt init` prints `Already initialised (<path> found).` and lists only what is relevant: template files that are missing (would be created), and `Drift from current templates`, the existing template files whose content differs from what the current templates render with your answers (line endings are ignored). Existing files are not conflicts in this mode and `--apply` only creates the missing ones. `rmt init <answers.json> --render <dir>` renders the drifted files so you can diff them; the skill offers the integration flow per drifted file. Headings and notes (settings merge, `.gitignore` lines) are printed only when they would change something.
+
 ### Integration mode for conflicts
 
 For a repo that already has its own AGENTS.md, CLAUDE.md or similar, the skill does not just show a diff. It runs `rmt init answers.json --render <scratch dir>`, which writes what each conflicting template would render into a scratch directory (same relative paths) without touching the repo. For each file it shows the diff and proposes a merged version: your project-specific rules kept, the rmt sections added, and repo scripts swapped for their rmt equivalents. A merged version is applied only after you approve it. In auto mode this step is skipped and the conflict stays listed.

@@ -13,6 +13,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - CI workflow toolchain setup from the new `/workflow-init` answers `stack` (`node`, `python`, `java`) and `preTest` (a command run before the tests).
 
 ### Changed
+- `rmt init` treats a repo with `.remontoire.json` (or `.claude/remontoire.json`) as initialised: it lists missing template files and drift from the current templates instead of conflicts, `--render` renders the drifted files and `--apply` only creates missing files.
+- `rmt init` prints the settings merge note, the `.gitignore` lines and the `Would create:`/`Created:` and conflicts headings only when they would change something.
 - `rmt init` always writes `coord.multiRepo`, `coord.locks` (`shared`, `local`, `ttl`) and `state.archive` into `.remontoire.json`.
 - `/workflow-init` discovers `testCommand` from documented wrappers (`scripts/*test*`, commands named in the README, CONTRIBUTING, AGENTS.md and similar) before the raw build command, and discovers `stack`.
 - `rmt land` with `git.merge` `auto`: when `.claude/agents/reviewer.md` is on the branch but not on the base yet, the reviewer step says to delegate the review to a general-purpose agent with the body of that file as its prompt.
