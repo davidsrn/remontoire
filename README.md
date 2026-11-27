@@ -71,7 +71,7 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 15. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
 16. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
 
-It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`. Depending on `host`:
+It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`, and adds `worktrees/` and `.coord/` to `.gitignore`. Depending on `host`:
 
 - `claude` or `both`: scaffolds `CLAUDE.md` and `.claude/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in), and merges `Bash(rmt:*)` into `.claude/settings.json`.
 - `antigravity` or `both`: scaffolds `.agents/rules/antigravity.md` and `.agents/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in).
@@ -88,11 +88,11 @@ Prints `5h: ...` and `7d: ...` session usage. `--json` prints the raw JSON. Exit
 
 ### rmt coord
 
-Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout>/.coord`. The session name is `$COORD_WHO` or the branch name; on main it is required.
+Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout>/.coord`. The session name is `$COORD_WHO` or the branch name (characters outside `[A-Za-z0-9._-]` become `-`); on `main`, `master` or a detached HEAD, `hello`, `bye`, `claim`, `beat`, `release` and `wait` require `$COORD_WHO`.
 
 - `hello "<what>"`: register this session
 - `bye`: drop this session, its locks and tickets
-- `claim <res> "<why>"`: take a lock (exit 1 if held)
+- `claim <res> "<why>"`: take a lock (exit 1 if held; refused with `queued ...; use wait` while others are queued)
 - `beat <res>`: heartbeat (also refreshes this session's own entry, so it stays fresh)
 - `release <res> [--force]`: release (`--force` only for `task-*`)
 - `wait <res> "<why>" [s]`: FIFO queue, prints `claimed` when acquired, exit 2 on timeout
@@ -121,7 +121,7 @@ The endpoint rate-limits bursts: in a test on 2026-11-26, four quick calls succe
 
 - `set "<text>" [--task <t>] [--check "<command>"]`: set the session goal, replacing any existing one
 - `status`: print the goal, or `no goal`
-- `done`: with a check, run it from the repo root (the worktree; the current directory outside a repo), killed with its child processes after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints the check's last lines and exits 1. Without a check it marks the goal done and prints the steps. A dirty tree does not block it; the steps start with the commit.
+- `done`: with a check, run it from the repo root (the worktree; the current directory outside a repo), killed with its child processes after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints the check's last lines and exits 1. Without a check it marks the goal done and prints the steps. The check runs in Node's default shell (`cmd.exe` on Windows), so write it for that shell. A dirty tree does not block it; the steps start with the commit.
 - `clear`: remove the goal
 
 The goal is per session (same session id variables as autopilot) and lives in the autopilot directory as `<sid>.goal.json`. A hook on both hosts shows `Session goal: ...` on every prompt, tells the session to wrap up once the goal is done, and at session start without a goal nudges to set one. A request outside the goal gets a suggestion to start a new session, never a refusal. Autopilot (`gate` and the resume hook) treats a done goal as stop, so a finished session is not resumed. The printed `rmt goal set ...` line uses POSIX shell quoting (`'...'`); in PowerShell, adapt the quotes before pasting.
@@ -136,6 +136,8 @@ Messages to every session in the repo. Also available via `/broadcast`; `/welcom
 - `welcome`: after a byebye, print one start prompt per signed-off session
 - `halted`: exit 0 if the latest byebye or pause is not followed by resume
 
+A broadcast expires after 60 minutes, a byebye after its minutes plus 30. `status --wait` exits 2 at its deadline (the byebye minutes, else 300 s, or the seconds given).
+
 Add `--all` to a send (for example `/broadcast --all byebye`) to reach every repo on this machine with multi-repo mode on; from a repo with the mode off it is refused. `status`, `--wait` and `welcome` then cover the sessions of all those repos.
 
 ### rmt land
@@ -144,7 +146,7 @@ Run from a task branch worktree.
 
 - `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
 - `local` mode: prints the `git merge --no-ff`, push and worktree-remove steps; `--run` executes them.
-- `--cleanup`: remove worktrees and branches that are already merged.
+- `--cleanup`: remove worktrees and branches whose PR `gh pr view` reports as merged. It needs `gh`, so in `local` mode it finds nothing; remove those with the printed `git worktree remove` step.
 
 ### rmt init
 
@@ -159,7 +161,7 @@ Run from a task branch worktree.
 `rmt budget [--json]` shows the session budget: mode, spend, limit and level. All numbers are estimates.
 
 - `usd` mode applies under API billing (including `apiKeyHelper`): the spend is Claude Code's client-side list-price estimate, limited by `usage.sessionUsd` (default 5, `0` = off).
-- `pct` mode applies otherwise: the share of the 5h window used since the session started, limited by `usage.sessionPct` (default 0 = no budget). The percentage is account-wide, so other sessions count too.
+- `pct` mode applies otherwise: the share of the 5h window used since the session started (the baseline is recorded by `session-brief` at session start, Claude Code only, when `usage.sessionPct` > 0), limited by `usage.sessionPct` (default 0 = no budget). The percentage is account-wide, so other sessions count too.
 
 Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agent` launches at the limit with a wrap-up instruction; autopilot does not resume a session that has spent its budget. `rmt doctor` has a `budget` line.
 
@@ -169,21 +171,21 @@ Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exi
 
 ## Hooks
 
-Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are registered in root `hooks.json` passing `--antigravity`. All hooks fail open: any error means exit 0 with no output (Claude Code) or safe allow/`{}` JSON (Antigravity).
+Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are registered in root `hooks.json` passing `--antigravity`. All hooks fail open: any error means exit 0 with no output (Claude Code) or safe allow/`{}` JSON (Antigravity). Hooks read the config from the top level of the current checkout, so a task worktree uses the `.remontoire.json` committed on its branch.
 
-- `guard-protected-commit` (Claude `PreToolUse(Bash|PowerShell)`; Antigravity `PreToolUse(run_command)`): denies `git commit` on a protected branch when it includes files not matched by `git.allowOnProtected` (or `git.releaseFiles` in a `chore(release)` commit).
-- `session-brief` (both hosts, `SessionStart`): prints STATUS line 1, configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
-- `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous): delivers `rmt broadcast` messages.
+- `guard-protected-commit` (Claude `PreToolUse(Bash|PowerShell)`; Antigravity `PreToolUse(run_command)`): denies `git commit` on a protected branch when it includes files not matched by `git.allowOnProtected` (or `git.releaseFiles` in a `chore(release)` commit). Merge commits (while `MERGE_HEAD` exists) are allowed.
+- `session-brief` (both hosts, `SessionStart`): prints STATUS line 1, the `HANDOFF` lines among the next 30 (handoff lines must start with `HANDOFF <session-name>:` to be picked up, and `/welcome` matches them by session name), configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
+- `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous; on Stop it checks once and answers `continue` when a message waits): delivers `rmt broadcast` messages.
 - `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
-- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage permanently unreadable it denies every launch, naming the reason. While the usage endpoint fails temporarily it advises short tasks, then denies launches, then (autopilot) asks for a pause that the Stop hook resumes. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction.
-- `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work pending before the prompt cache expires (`keepalive.seconds`).
+- `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage permanently unreadable it denies every launch, naming the reason. While the usage endpoint fails temporarily it advises short tasks, then denies launches, then (autopilot) asks for a pause that the Stop hook resumes. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction. On prompts, a spent budget or a lockout only adds text; only `Agent` launches are denied.
+- `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work pending before the prompt cache expires (`keepalive.seconds`), at most 3 times in a row. The Stop hook times out at 3600 s, so values above that never wake.
 - `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset; it does not resume a session whose budget is spent or whose goal is done.
 - `autopilot-compact` (Claude `PreCompact`, `SessionStart`): with autopilot on in the main session, steers the compaction summary (keep the latest handoff, current plan step, running workers, goal, last commit) and after a compaction prints a reload prompt with STATUS line 1 and the latest handoff.
 - `session-goal` (Claude `UserPromptSubmit`, `SessionStart`; Antigravity `SessionStart`, `PreInvocation`): shows the session goal on every prompt, the wrap-up instruction once it is done, and at session start without a goal a nudge to set one.
 
 ## Config: .remontoire.json
 
-Missing file or keys mean defaults. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `broadcast-inbox` and `session-brief` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
+Missing file or keys mean defaults. A file that is not valid JSON, or not an object, counts as missing (hooks go quiet and `rmt doctor` reports `FAIL config`), and a key of the wrong type falls back to its default. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `autopilot-compact`, `broadcast-inbox`, `session-brief` and `session-goal` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
 
 ```json
 {
@@ -215,7 +217,7 @@ Missing file or keys mean defaults. `.remontoire.json` at the repo root is prefe
 ```
 
 - `version`: config schema version. A file newer than the plugin makes `rmt doctor` fail.
-- `host`: `"both"`, `"claude"`, or `"antigravity"`.
+- `host`: `"both"`, `"claude"`, or `"antigravity"`. It decides what `/workflow-init` scaffolds; at run time only `rmt doctor` reads it (`antigravity` skips the `usage` and `budget` lines).
 - `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`. `/workflow-init` sets `git.protected` to the base branch, plus `main` in `gitflow`.
 - `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of files allowed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.
