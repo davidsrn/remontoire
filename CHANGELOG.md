@@ -2,6 +2,21 @@
 
 All notable changes are documented here. The format follows Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+- Slash commands `/remontoire:goal`, `autopilot`, `coord`, `land`, `doctor`, `usage`, `handoff`, `config` and `effort`, each running the matching `rmt` command; `/remontoire:handoff` writes the STATUS handoff under the `status-md` lock, commits it and signs off.
+- `rmt config [show|get|set|unset]`: read and edit `.remontoire.json` by dotted key, with the value checked against the default type and `models.forceEffort` and `host` against their allowed values.
+- `rmt init` lists duplicates of plugin pieces (repo copies of `/broadcast` and `/welcome`, hook entries in `.claude/settings.json` that run a plugin hook script); `/workflow-init` offers to remove each one, and in auto mode only lists them.
+- `rmt init <answers.json> --render <dir>` writes the rendered template of each conflicting file into `<dir>` without touching the repo; `/workflow-init` uses it to propose merged versions of conflicting files for the user to approve.
+- `rmt init` reuses an existing `STATUS_ARCHIVE.md` outside `docs/` instead of writing `docs/STATUS_ARCHIVE.md`, and records its path as `state.archive` (new config key, default `docs/STATUS_ARCHIVE.md`).
+- CI workflow toolchain setup from the new `/workflow-init` answers `stack` (`node`, `python`, `java`) and `preTest` (a command run before the tests).
+
+### Changed
+- `rmt init` always writes `coord.multiRepo`, `coord.locks` (`shared`, `local`, `ttl`) and `state.archive` into `.remontoire.json`.
+- `/workflow-init` discovers `testCommand` from documented wrappers (`scripts/*test*`, commands named in the README, CONTRIBUTING, AGENTS.md and similar) before the raw build command, and discovers `stack`.
+- `rmt land` with `git.merge` `auto`: when `.claude/agents/reviewer.md` is on the branch but not on the base yet, the reviewer step says to delegate the review to a general-purpose agent with the body of that file as its prompt.
+
 ## [0.9.0] - 2026-11-27
 
 ### Added
