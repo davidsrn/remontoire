@@ -162,7 +162,7 @@ test('hostList resolves hosts and the legacy host', () => {
   assert.deepStrictEqual(hostList({ host: 'antigravity', hosts: [] }), ['antigravity']);
   assert.deepStrictEqual(hostList({ host: 'both', hosts: ['codex', 'claude', 'codex', 'nope'] }), ['codex', 'claude']);
   assert.deepStrictEqual(hostList({ host: 'both', hosts: ['nope'] }), ['claude', 'antigravity']);
-  assert.deepStrictEqual(HOSTS, ['claude', 'antigravity', 'codex', 'cursor', 'gemini', 'copilot']);
+  assert.deepStrictEqual(HOSTS, ['claude', 'antigravity', 'codex', 'cursor', 'copilot']);
   assert.strictEqual(hasModelTable('claude'), true);
   assert.strictEqual(hasModelTable('antigravity'), true);
   assert.strictEqual(hasModelTable('codex'), false);
@@ -232,12 +232,12 @@ test('rmt config', async (t) => {
 
   await t.test('set hosts validates entries', () => {
     const repo = tmpRepo();
-    assert.strictEqual(rmt(repo, 'set', 'hosts', '["claude","gemini"]').code, 0);
-    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'gemini']);
+    assert.strictEqual(rmt(repo, 'set', 'hosts', '["claude","codex"]').code, 0);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
     const bad = rmt(repo, 'set', 'hosts', '["claude","x"]');
     assert.strictEqual(bad.code, 2);
-    assert.match(bad.stderr, /hosts entries must be one of: claude, antigravity, codex, cursor, gemini, copilot/);
-    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'gemini']);
+    assert.match(bad.stderr, /hosts entries must be one of: claude, antigravity, codex, cursor, copilot/);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
     assert.strictEqual(rmt(repo, 'set', 'host', 'both').code, 0);
   });
 
