@@ -96,3 +96,9 @@ test('questions cover stack and preTest and the answers example carries them', (
   assert.match(q, /recommend none/);
   assert.match(item(section(SKILL, '## Steps'), 1), /"stack":"node","preTest":""/);
 });
+
+test('host question names every host and the detection dirs', () => {
+  for (const s of ['claude', 'antigravity', 'codex', 'cursor', 'copilot', '.codex/', '.cursor/', '.github/copilot-instructions.md', '`hosts`']) {
+    assert.ok(SKILL.includes(s), `SKILL.md lacks: ${s}`);
+  }
+});

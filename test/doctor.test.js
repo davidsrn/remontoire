@@ -232,3 +232,20 @@ test('doctor plugin id: invalid JSON settings is ignored', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: e });
   assert.match(r.stdout, /^OK   plugin id: rmt$/m);
 });
+
+test('hosts without claude skips usage, budget and plugin id checks', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, hosts: ['codex'], git: { mode: 'local' } }));
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
+  assert.ok(!/usage:/.test(r.stdout));
+  assert.ok(!/budget:/.test(r.stdout));
+  assert.ok(!/plugin id:/.test(r.stdout));
+});
+
+test('host both still runs the usage and budget checks', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, host: 'both', git: { mode: 'local' } }));
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
+  assert.match(r.stdout, /usage:/);
+  assert.match(r.stdout, /budget:/);
+});
