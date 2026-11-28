@@ -230,6 +230,16 @@ test('rmt config', async (t) => {
     assert.strictEqual(rd(repo).git.base, '123');
   });
 
+  await t.test('set hosts accepts a comma list', () => {
+    const repo = tmpRepo();
+    assert.strictEqual(rmt(repo, 'set', 'hosts', 'claude,codex').code, 0);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
+    const bad = rmt(repo, 'set', 'hosts', 'claude,x');
+    assert.strictEqual(bad.code, 2);
+    assert.match(bad.stderr, /hosts entries must be one of: claude, antigravity, codex, cursor, copilot/);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
+  });
+
   await t.test('set hosts validates entries', () => {
     const repo = tmpRepo();
     assert.strictEqual(rmt(repo, 'set', 'hosts', '["claude","codex"]').code, 0);
