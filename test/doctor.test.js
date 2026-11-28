@@ -4,6 +4,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+const { installGitHook, gitHookState } = require('../lib/githook');
+
+const BIN = path.join(__dirname, '..', 'bin');
+
+function hooked(repo) {
+  installGitHook(repo);
+  return repo;
+}
 
 const USAGE = JSON.stringify({ five_hour: { utilization: 10 }, seven_day: { utilization: 20 } });
 
@@ -20,16 +28,16 @@ function configure(repo, mode) {
 
 function env(extra = {}) {
   const home = tmpRoot();
-  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, COORD_DIR: '', ANTHROPIC_API_KEY: '', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', CLAUDE_CONFIG_DIR: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '', ...extra };
+  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, PATH: BIN + path.delimiter + process.env.PATH, COORD_DIR: '', ANTHROPIC_API_KEY: '', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', CLAUDE_CONFIG_DIR: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '', ...extra };
 }
 
 test('all ok in a configured pr repo', () => {
-  const repo = tmpRepo();
+  const repo = hooked(tmpRepo());
   configure(repo, 'pr');
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
   assert.strictEqual(r.code, 0, r.stdout);
   const lines = r.stdout.trim().split('\n');
-  assert.strictEqual(lines.length, 11);
+  assert.strictEqual(lines.length, 12);
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
@@ -53,7 +61,7 @@ test('missing config fails with run /workflow-init', () => {
 });
 
 test('bad gh auth fails only in pr mode', () => {
-  const repo = tmpRepo();
+  const repo = hooked(tmpRepo());
   configure(repo, 'pr');
   const gh = fakeGh(path.dirname(repo), 1);
   const bad = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: gh }) });
@@ -95,7 +103,7 @@ test('lockout with no recent reading fails naming the endpoint', () => {
 });
 
 test('lockout with a recent reading counts as readable', () => {
-  const repo = tmpRepo();
+  const repo = hooked(tmpRepo());
   configure(repo, 'local');
   const r = runRmt(['doctor'], { cwd: repo, env: lockedUsage(120000, 5) });
   assert.strictEqual(r.code, 0, r.stdout);
@@ -130,7 +138,7 @@ test('outside git: git repo FAIL, exit 1, no throw', () => {
 });
 
 test('host antigravity skips usage check', () => {
-  const repo = tmpRepo();
+  const repo = hooked(tmpRepo());
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, host: 'antigravity', git: { mode: 'local' } }));
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
   assert.strictEqual(r.code, 0, r.stdout);
@@ -248,4 +256,42 @@ test('host both still runs the usage and budget checks', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_USAGE_JSON: '' }) });
   assert.match(r.stdout, /usage:/);
   assert.match(r.stdout, /budget:/);
+});
+
+test('git hook line: missing fails with rmt init', () => {
+  const repo = tmpRepo();
+  configure(repo, 'local');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL git hook: .*rmt init$/m);
+});
+
+test('git hook line: ours with rmt on PATH is ok', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.match(r.stdout, /^OK   git hook: /m);
+});
+
+test('git hook line: ours without rmt on PATH fails', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  const names = ['rmt', 'rmt.cmd', 'rmt.exe', 'rmt.bat'];
+  const clean = process.env.PATH.split(path.delimiter).filter((d) => !names.some((n) => fs.existsSync(path.join(d, n)))).join(path.delimiter);
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ PATH: clean }) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL git hook: rmt not on PATH/m);
+});
+
+test('git hook line: foreign hook fails unless it calls rmt guard-commit', () => {
+  const repo = tmpRepo();
+  configure(repo, 'local');
+  const p = gitHookState(repo).path;
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, '#!/bin/sh\necho hi\n');
+  let r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.match(r.stdout, /^FAIL git hook: /m);
+  fs.writeFileSync(p, '#!/bin/sh\nrmt guard-commit --msg-file "$1" || exit 1\n');
+  r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.match(r.stdout, /^OK   git hook: /m);
 });
