@@ -6,6 +6,25 @@ Requires Node >= 18 (standard library only, no npm install) and git. `gh` is nee
 
 For a longer explanation of how everything works, with examples, read the [user guide](docs/guide/README.md).
 
+## How it differs from other tools
+
+remontoire is not an agent, a session launcher or a skill library. It is a set of repo conventions plus hooks and a CLI that enforce them, so agent work is resumable, reviewable and safe to run in parallel. Against the kinds of tools you might weigh it with:
+
+| Kind of tool | What it gives you | What remontoire does differently |
+|---|---|---|
+| Skill and methodology plugins (such as superpowers) | How to work: brainstorming, plans, TDD, reviews | Where the work lives and what is enforced: state files, specs with rubrics, a protected-branch commit guard, scaffolded worker agents. It runs next to superpowers and points agents at its skills instead of copying them |
+| Parallel-session managers (apps that start several agents in their own worktrees) | Starting and watching sessions | It does not start sessions; it coordinates the ones you run. Locks with heartbeats and FIFO queues, broadcasts (`pause`, `resume`, `byebye`) with acks, handoffs that `/welcome` turns into restart prompts, and device locks (phone, emulator) shared across repos |
+| Usage monitors | A display of 5h/7d usage or spend | It acts on usage: denies new agent launches above a threshold, enforces per-session budgets, and autopilot pauses at a set 5h threshold (default 80%) and resumes after the reset |
+| Task and plan trackers | A task list, often in a separate app or service | Plain markdown in the repo (`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`), committed with the code. No server, database or MCP server |
+| Claude Code on its own | Subagents, hooks, worktrees, `CLAUDE.md` | Those pieces already wired together: an `AGENTS.md` rulebook, 3-tier model routing per task, a session goal with a check command, `rmt land` for PRs, and the same state files on Antigravity |
+
+Something else fits better when:
+
+- Your sessions are short and the repo is small: the scaffold and rules are overhead you will not get back.
+- You want a GUI to launch and watch many agents: remontoire has none.
+- You use a host other than Claude Code or Antigravity.
+- You are on API billing and want usage pacing: autopilot needs the Claude subscription usage endpoint, so only the USD session budget (an estimate) applies.
+
 ## Where things live
 
 | Area | Path | Purpose |
