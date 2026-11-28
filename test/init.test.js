@@ -620,3 +620,17 @@ test('ci.yml adds a Pre-test step before Test only when preTest is given', () =>
   assert.ok(y.indexOf('Pre-test') >= 0 && y.indexOf('Pre-test') < y.indexOf('name: Test'));
   assert.match(y, /run: npm run gen/);
 });
+
+test('apply installs the commit-msg git hook, reports present on rerun and foreign hooks', () => {
+  const { repo, file } = setup();
+  const hook = path.join(repo, '.git', 'hooks', 'commit-msg');
+  const first = apply(repo, file);
+  assert.ok(fs.existsSync(hook));
+  assert.match(first.stdout, /^Git hook: installed .*commit-msg$/m);
+  const again = apply(repo, file);
+  assert.match(again.stdout, /^Git hook: present$/m);
+  fs.writeFileSync(hook, '#!/bin/sh\necho hi\n');
+  const foreign = apply(repo, file);
+  assert.match(foreign.stdout, /^Git hook: foreign .*commit-msg: add this line: rmt guard-commit --msg-file "\$1" \|\| exit 1$/m);
+  assert.strictEqual(fs.readFileSync(hook, 'utf8'), '#!/bin/sh\necho hi\n');
+});
