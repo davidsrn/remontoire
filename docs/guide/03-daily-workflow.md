@@ -86,7 +86,7 @@ If you enabled the optional `re-reviewer`, a small fix round (a diff under about
 
 Limits that keep this from looping:
 
-- At most 3 fix rounds per gate. After that, try one different approach and log it. If that fails, treat the task as blocking.
+- At most 3 fix rounds per gate. If the gate or review is still red after 3 rounds in a row, the session stops instead of trying another round or a new approach. It writes a blocking entry in QUESTIONS.md with the gate, the last findings, what each round tried and the approach it would try next, sets STATUS.md to `BLOCKED`, and ends the run.
 - If the same build or test error repeats twice, stop delegating and debug it in the main session.
 
 To save context, workers send build and test output to a file and bring back only the tail or the error lines.

@@ -57,7 +57,7 @@ Whoever adds or moves a spec or plan updates this table.
 - Decide yourself and log in DECISIONS.md (one line: date, decision, why) for anything reversible:
   library choices, file layout, test thresholds that turn out unrealistic (justify).
 - Escalate (write to QUESTIONS.md) only for: taste calls PLAN.md marks as blocking, anything needing
-  accounts/payments/credentials, legal/licensing questions.
+  accounts/payments/credentials, legal/licensing questions, a gate still red after 3 fix rounds (see Iteration limits).
   - Non-blocking question: write it, keep working on other tasks.
   - Blocking: write it, set STATUS.md line 1 to `BLOCKED`, end the run.
 - Never implement anything from NICE_TO_HAVE.md; if a task tempts you there, note it in that file instead.
@@ -73,8 +73,10 @@ Whoever adds or moves a spec or plan updates this table.
 - Run `rmt budget` (an estimate) before picking a long task; if little of the session budget is left, pick a short one.
 
 ## Iteration limits
-- Max 3 fix rounds per gate. After that, try one different approach (log it). If that fails too,
-  treat as blocking.
+- Max 3 fix rounds per gate. If the gate or review is still red (FAIL, NOT ADDRESSED, or a failing check) after
+  3 rounds in a row, stop: do not start a 4th round or switch approach. Write a blocking entry in QUESTIONS.md
+  (gate, the last findings or error lines, what each round tried, the approach you would try next), set
+  STATUS.md line 1 to `BLOCKED`, and end the run.
 - If the same build/test error repeats twice, stop delegating and debug it yourself.
 
 ## Engineering rules
