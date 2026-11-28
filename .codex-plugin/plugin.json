@@ -1,0 +1,18 @@
+{
+  "name": "rmt",
+  "version": "0.9.0",
+  "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+  "author": {
+    "name": "davidsrn",
+    "url": "https://github.com/davidsrn"
+  },
+  "repository": "https://github.com/davidsrn/remontoire",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks-codex.json",
+  "interface": {
+    "displayName": "Remontoire",
+    "shortDescription": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+    "logo": "./assets/logo.svg"
+  }
+}
