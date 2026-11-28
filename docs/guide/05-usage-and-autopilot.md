@@ -225,7 +225,8 @@ Claude Code's prompt cache expires after about an hour of inactivity, and an exp
 
 - It waits `keepalive.seconds` (default `3300`, 55 minutes) after the turn ends.
 - The wake message tells the session to answer with one short line and end the turn, nothing else. It does no work and starts nothing.
-- It wakes at most three times in a row. Any prompt of yours resets the count.
-- It only arms when background tasks are pending at the end of the turn.
+- It wakes at most `keepalive.maxWakes` times in a row (default `3`; `0` turns the hook off). Any prompt of yours resets the count.
+- It only arms when background tasks or session crons are pending at the end of the turn; every cron entry counts, whatever its status.
+- The payload of the latest Stop event is kept in the session state file `claude-keepalive/<session>.json` under the OS temp dir (`last`), to check what the hook counted after an unexpected wake.
 
-It runs even in a repo without `.remontoire.json`, with the default interval. `KEEPALIVE_SECONDS` overrides the interval. The Stop hook is killed after 3600 seconds, so a larger value will not fire.
+It runs even in a repo without `.remontoire.json`, with the default interval. `KEEPALIVE_SECONDS` overrides the interval and `KEEPALIVE_MAX_WAKES` the wake cap. The Stop hook is killed after 3600 seconds, so a larger value will not fire.

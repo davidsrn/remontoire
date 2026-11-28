@@ -20,6 +20,7 @@ test('defaults when no file', () => {
   assert.strictEqual(config.git.merge, 'human');
   assert.strictEqual(config.usage.denyAgentAt, 90);
   assert.strictEqual(config.keepalive.seconds, 3300);
+  assert.strictEqual(config.keepalive.maxWakes, 3);
 });
 
 test('file overrides merge deeply', () => {

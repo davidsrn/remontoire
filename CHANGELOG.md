@@ -8,6 +8,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt broadcast byebye` told sessions to commit and push the handoff on `main` instead of the configured `git.base` (wrong in gitflow repos with `develop`), and now says to stage only the status file by path. `/rmt:handoff` says the same.
 
 ### Added
+- `keepalive.maxWakes` (default `3`, `0` turns the hook off) replaces the fixed cap of three consecutive cache-keepalive wakes; `KEEPALIVE_MAX_WAKES` overrides it.
+- `cache-keepalive` counts session crons as pending work, and stores the latest Stop payload as `last` in its state file (`claude-keepalive/<session>.json` under the OS temp dir) to diagnose unexpected wakes.
 - `rmt doctor` check `plugin id`: fails when `enabledPlugins` or permission rules in the user or repo Claude Code settings, or `installed_plugins.json`, still name the old `remontoire@` id or `remontoire:` commands, and prints the uninstall/install steps.
 - Slash commands `/rmt:goal`, `status`, `autopilot`, `coord`, `land`, `doctor`, `usage`, `handoff`, `config` and `effort`, each running the matching `rmt` command; `/rmt:handoff` writes the STATUS handoff under the `status-md` lock, commits it and signs off.
 - `rmt config [show|get|set|unset]`: read and edit `.remontoire.json` by dotted key, with the value checked against the default type and `models.forceEffort` and `host` against their allowed values.

@@ -128,6 +128,38 @@ test('keepalive', async (t) => {
     const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'cs2', cwd: slow, ...BG }, env);
     assert.strictEqual(r.code, 2);
   });
+  await t.test('keepalive: session crons count as pending', async () => {
+    const r = await ka('Stop', { background_tasks: [], session_crons: [{ id: 'c1' }] }, 'cr');
+    assert.strictEqual(r.code, 2);
+  });
+  await t.test('keepalive: empty crons and tasks stay quiet', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [], session_crons: [] }, 'cr0')).code, 0);
+  });
+  await t.test('keepalive: maxWakes 0 never wakes', async () => {
+    const off = repoWithConfig({ keepalive: { maxWakes: 0 } });
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'm0', cwd: off, ...BG }, env);
+    assert.strictEqual(r.code, 0);
+  });
+  await t.test('keepalive: maxWakes 1 wakes once then caps', async () => {
+    const one = repoWithConfig({ keepalive: { maxWakes: 1 } });
+    const stop = () => hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'm1', cwd: one, ...BG }, env);
+    assert.strictEqual((await stop()).code, 2);
+    assert.strictEqual((await stop()).code, 0);
+  });
+  await t.test('keepalive: env maxWakes overrides config', async () => {
+    const one = repoWithConfig({ keepalive: { maxWakes: 1 } });
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'me', cwd: one, ...BG }, { ...env, KEEPALIVE_MAX_WAKES: '0' });
+    assert.strictEqual(r.code, 0);
+    const r2 = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'me2', cwd: repoWithConfig({ keepalive: { maxWakes: 0 } }), ...BG }, { ...env, KEEPALIVE_MAX_WAKES: '1' });
+    assert.strictEqual(r2.code, 2);
+  });
+  await t.test('keepalive: state keeps the last stop payload', async () => {
+    await ka('Stop', { background_tasks: [], session_crons: [] }, 'ls');
+    const st = JSON.parse(fs.readFileSync(path.join(env.KEEPALIVE_DIR, 'ls.json'), 'utf8'));
+    assert.deepStrictEqual(st.last.background_tasks, []);
+    assert.deepStrictEqual(st.last.session_crons, []);
+    assert.ok(st.last.at);
+  });
 });
 
 test('autopilot-resume', async (t) => {

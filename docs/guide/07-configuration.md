@@ -80,6 +80,7 @@ Both budgets are estimates. See [Session budget](05-usage-and-autopilot.md#sessi
 | Key | Default | What it changes |
 |---|---|---|
 | `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. |
+| `keepalive.maxWakes` | `3` | Most consecutive cache-keepalive wakes; a prompt of yours resets the count. `0` turns the hook off. |
 
 ## coord
 
@@ -213,6 +214,7 @@ Environment variables override or supplement the file. The full list is in the [
 | `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS` | Override `autopilot.pause5h`, `stop7d` and `padSeconds`. |
 | `AUTOPILOT` | `1` forces autopilot on. |
 | `KEEPALIVE_SECONDS` | Overrides `keepalive.seconds`. |
+| `KEEPALIVE_MAX_WAKES` | Overrides `keepalive.maxWakes`. |
 | `COORD_TTL` | Default lock expiry in seconds when `coord.locks.ttl` has no match. |
 | `COORD_WHO`, `COORD_DIR` | Session name and coordination directory. |
 | `RMT_SHARED_DIR` | Shared directory for multi-repo mode (default `~/.remontoire/coord`). |

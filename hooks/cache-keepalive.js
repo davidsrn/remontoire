@@ -1,11 +1,16 @@
 const MARK = '[cache-keepalive]';
 const msg = (s) => MARK + ' No activity for ' + Math.round(s / 60) + ' min while background work is pending. This wake only refreshes the prompt cache: reply with one short line and end the turn. Do not poll, check status or start anything.\n';
-const MAX_WAKES = 3;
 
 function count(t) {
   if (Array.isArray(t)) return t.filter((x) => !x || !x.status || x.status === 'running' || x.status === 'pending').length;
   if (t && typeof t === 'object') return Object.keys(t).length;
   return Number(t) || 0;
+}
+
+function size(t) {
+  if (Array.isArray(t)) return t.length;
+  if (t && typeof t === 'object') return Object.keys(t).length;
+  return 0;
 }
 
 let raw = '';
@@ -32,20 +37,23 @@ process.stdin.on('end', () => {
     const input = JSON.parse(raw);
     const sid = String(input.session_id || '').replace(/[^\w-]/g, '');
     if (!sid || input.agent_id) return;
-    const seconds = Number(process.env.KEEPALIVE_SECONDS || loadConfig(winPath(input.cwd || process.cwd())).config.keepalive.seconds);
+    const ka = loadConfig(winPath(input.cwd || process.cwd())).config.keepalive;
+    const seconds = Number(process.env.KEEPALIVE_SECONDS || ka.seconds);
+    const maxWakes = Number(process.env.KEEPALIVE_MAX_WAKES || ka.maxWakes);
     const f = path.join(DIR, sid + '.json');
     const ev = input.hook_event_name;
     if (process.env.KEEPALIVE_DEBUG) fs.appendFileSync(path.join(DIR, 'debug.log'), JSON.stringify({ ev, background_tasks: input.background_tasks }) + '\n');
     const s = load(f);
     s.seq++;
     if (ev === 'UserPromptSubmit' && !String(input.prompt || '').includes(MARK)) s.wakes = 0;
+    if (ev === 'Stop') s.last = { at: new Date().toISOString(), background_tasks: input.background_tasks, session_crons: input.session_crons };
     save(f, s);
-    if (ev !== 'Stop' || count(input.background_tasks) === 0 || s.wakes >= MAX_WAKES) return;
+    if (ev !== 'Stop' || count(input.background_tasks) + size(input.session_crons) === 0 || s.wakes >= maxWakes) return;
     const seq = s.seq;
     setTimeout(() => {
       try {
         const n = load(f);
-        if (n.seq !== seq || n.wakes >= MAX_WAKES) return;
+        if (n.seq !== seq || n.wakes >= maxWakes) return;
         n.wakes++;
         n.seq++;
         save(f, n);
