@@ -84,7 +84,7 @@ Prints the installed plugin version. Fails only if the plugin's own manifest can
 `OK git hook: <path>` when the repo has a `commit-msg` hook that calls `rmt guard-commit`.
 
 - `no commit-msg hook at <path>, run rmt init`: the hook was never installed (a repo set up before it existed shows this once). `rmt init <answers.json> --apply` installs it.
-- `foreign commit-msg hook at <path> does not call rmt guard-commit, run rmt init`: another hook is there and remontoire will not overwrite it. Add `rmt guard-commit --msg-file "$1" || exit 1` to it; `rmt init` prints the line.
+- `foreign commit-msg hook at <path> does not call rmt guard-commit, run rmt init`: another hook is there and remontoire will not overwrite it. Add `rmt guard-commit --msg-file "$1"; [ $? -ne 2 ] || exit 1` to it; `rmt init` prints the line.
 
 The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so on Codex, Cursor and Copilot CLI install `rmt` globally (`npm install -g github:davidsrn/remontoire`).
 

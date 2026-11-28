@@ -34,7 +34,7 @@ test('blocks disallowed files on a protected branch', () => {
   const dir = setup();
   stage(dir, 'src/a.js');
   const r = run(dir, 'feat: x');
-  assert.strictEqual(r.code, 1);
+  assert.strictEqual(r.code, 2);
   assert.match(r.stderr, /Disallowed files: src\/a\.js/);
 });
 
@@ -67,5 +67,5 @@ test('release files need chore(release)', () => {
   const dir = setup();
   stage(dir, 'package.json');
   assert.strictEqual(run(dir, 'chore(release): 1.0.0').code, 0);
-  assert.strictEqual(run(dir, 'feat: x').code, 1);
+  assert.strictEqual(run(dir, 'feat: x').code, 2);
 });

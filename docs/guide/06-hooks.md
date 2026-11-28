@@ -120,7 +120,7 @@ Each adapter in `hooks/_io.js` reads that harness's input and writes its output 
 
 The agent-side guard only sees commands the agent runs, and only on harnesses with a hook for it. The git `commit-msg` hook covers every harness, and commits you type yourself. `rmt init --apply` installs it (in the repo's hooks directory, honoring `core.hooksPath` and worktrees); it runs `rmt guard-commit --msg-file "$1"`, with the same rule as `guard-protected-commit`: allowed while a merge is in progress, otherwise every staged path must match `git.allowOnProtected` (or `git.releaseFiles` when the message contains `chore(release)`). There is no environment variable to bypass it. It is a `commit-msg` hook, not `pre-commit`, because only `commit-msg` sees the message.
 
-- It never overwrites a hook that is already there. `rmt init` prints the line to add to your own hook: `rmt guard-commit --msg-file "$1" || exit 1`.
+- It never overwrites a hook that is already there. `rmt init` prints the line to add to your own hook: `rmt guard-commit --msg-file "$1"; [ $? -ne 2 ] || exit 1`.
 - It fails open: the installed script exits 0 when `rmt` is not on the PATH, and `rmt guard-commit` exits 0 on any error.
 - `rmt doctor` has a `git hook` check ([08-troubleshooting.md](08-troubleshooting.md#git-hook)).
 

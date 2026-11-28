@@ -631,6 +631,6 @@ test('apply installs the commit-msg git hook, reports present on rerun and forei
   assert.match(again.stdout, /^Git hook: present$/m);
   fs.writeFileSync(hook, '#!/bin/sh\necho hi\n');
   const foreign = apply(repo, file);
-  assert.match(foreign.stdout, /^Git hook: foreign .*commit-msg: add this line: rmt guard-commit --msg-file "\$1"; \[ \$\? -ne 1 \] \|\| exit 1$/m);
+  assert.match(foreign.stdout, /^Git hook: foreign .*commit-msg: add this line: rmt guard-commit --msg-file "\$1"; \[ \$\? -ne 2 \] \|\| exit 1$/m);
   assert.strictEqual(fs.readFileSync(hook, 'utf8'), '#!/bin/sh\necho hi\n');
 });

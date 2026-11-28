@@ -173,7 +173,7 @@ The commands are skills, so every harness gets them (on Claude Code they stay na
 
 ### rmt guard-commit
 
-`rmt guard-commit --msg-file <file>`: the check the `commit-msg` git hook runs. Exit 1 with the reason on stderr when the commit is not allowed on a protected branch, otherwise 0; any error exits 0.
+`rmt guard-commit --msg-file <file>`: the check the `commit-msg` git hook runs. Exit 2 with the reason on stderr when the commit is not allowed on a protected branch, otherwise 0; any error exits 0.
 
 ### rmt usage
 
