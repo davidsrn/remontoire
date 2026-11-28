@@ -7,6 +7,7 @@ readStdin((raw) => {
     process.stdout.write(io.noop(ev, raw));
   };
   try {
+    if (io.host !== 'claude' && !isAgy) return noop();
     const fs = require('fs');
     const os = require('os');
     const path = require('path');

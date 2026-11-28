@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync, execFileSync } = require('child_process');
-const { tmpRepo } = require('./helpers');
+const { tmpRepo, tmpRoot, runRmt } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -96,4 +96,31 @@ test('io adapter: copilot detected by COPILOT_CLI', async (t) => {
     const r = run('guard-protected-commit', input, [], { COPILOT_CLI: '1' });
     assert.strictEqual(r.out, '');
   });
+});
+
+test('io adapter: broadcast-inbox skips new hosts', async (t) => {
+  const repo = repoWithConfig();
+  const T = tmpRoot();
+  const env = { BROADCAST_DIR: path.join(T, 'bc'), BROADCAST_STATE: path.join(T, 'bcs'), BROADCAST_POLL_SECONDS: '1' };
+  runRmt(['broadcast', 'say', 'hello', 'there'], { cwd: repo, env });
+  const cases = [
+    ['copilot env', [], { COPILOT_CLI: '1' }, ''],
+    ['codex', ['--host=codex'], {}, ''],
+    ['cursor', ['--host=cursor'], {}, '{}'],
+  ];
+  for (const [name, flag, extra, want] of cases) {
+    for (const ev of ['Stop', 'PostToolUse']) {
+      await t.test(name + ' ' + ev + ' prints the noop and exits', () => {
+        const input = JSON.stringify({ hook_event_name: ev, session_id: 'nb1', conversation_id: 'nb1', cwd: repo });
+        const r = spawnSync('node', [path.join(ROOT, 'hooks', 'broadcast-inbox.js'), ...flag], {
+          input,
+          encoding: 'utf8',
+          timeout: 5000,
+          env: { ...process.env, ...env, COPILOT_CLI: '', ...extra },
+        });
+        assert.strictEqual(r.status, 0);
+        assert.strictEqual(r.stdout, want);
+      });
+    }
+  }
 });
