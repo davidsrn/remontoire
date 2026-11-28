@@ -9,6 +9,7 @@ const pkg = read('package.json');
 const claude = read('.claude-plugin', 'plugin.json');
 const codex = read('.codex-plugin', 'plugin.json');
 const cursor = read('.cursor-plugin', 'plugin.json');
+const copilot = read('.plugin', 'plugin.json');
 const codexHooks = read('hooks', 'hooks-codex.json');
 const cursorHooks = read('hooks', 'hooks-cursor.json');
 
@@ -23,7 +24,7 @@ function commands(config) {
   return out;
 }
 
-for (const [label, manifest] of [['codex', codex], ['cursor', cursor]]) {
+for (const [label, manifest] of [['codex', codex], ['cursor', cursor], ['copilot', copilot]]) {
   test(`${label} manifest mirrors the shared metadata`, () => {
     assert.strictEqual(manifest.name, 'rmt');
     assert.strictEqual(manifest.version, pkg.version);
@@ -42,6 +43,11 @@ test('codex manifest points hooks at hooks-codex.json, not hooks.json', () => {
   assert.strictEqual(codex.interface.shortDescription, claude.description);
   assert.strictEqual(codex.interface.logo, './assets/logo.svg');
   assert.ok(fs.existsSync(path.join(ROOT, codex.interface.logo)));
+});
+
+test('copilot manifest pins the claude hook file', () => {
+  assert.strictEqual(copilot.hooks, './hooks/hooks.json');
+  assert.ok(fs.existsSync(path.join(ROOT, copilot.hooks)));
 });
 
 test('cursor manifest points hooks at hooks-cursor.json', () => {
