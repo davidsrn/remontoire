@@ -21,6 +21,7 @@ process.stdin.on('data', (d) => (raw += d));
 process.stdin.on('error', () => {});
 process.stdin.on('end', () => {
   try {
+    if (require('./_io').host !== 'claude') return;
     const fs = require('fs');
     const os = require('os');
     const path = require('path');

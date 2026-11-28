@@ -9,6 +9,7 @@ process.stdin.on('data', (d) => (raw += d));
 process.stdin.on('error', () => {});
 process.stdin.on('end', () => {
   try {
+    if (require('./_io').host !== 'claude') return;
     const input = JSON.parse(raw);
     const ev = input.hook_event_name;
     if (input.agent_id || (ev !== 'PreCompact' && !(ev === 'SessionStart' && input.source === 'compact'))) return;

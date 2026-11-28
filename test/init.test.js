@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
-const { render, plan } = require('../lib/init');
+const { render, plan, configFor } = require('../lib/init');
 
 const TEMPLATES = path.join(__dirname, '..', 'skills', 'workflow-init', 'templates');
 
@@ -88,7 +88,7 @@ test('apply writes files and config', () => {
   assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 'implementer.md')));
   assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 'reviewer.md')));
   const cfg = readJson(path.join(repo, '.remontoire.json'));
-  assert.strictEqual(cfg.host, 'both');
+  assert.deepStrictEqual(cfg.hosts, ['claude', 'antigravity']);
   assert.strictEqual(cfg.git.mode, 'pr');
   assert.strictEqual(cfg.git.merge, 'human');
   assert.strictEqual(cfg.git.base, 'main');
@@ -253,7 +253,7 @@ test('host antigravity scaffolds .agents and skips CLAUDE.md and .claude', () =>
   assert.ok(fs.existsSync(path.join(repo, '.agents', 'agents', 're-reviewer.md')));
   assert.ok(!fs.existsSync(path.join(repo, 'CLAUDE.md')));
   assert.ok(!fs.existsSync(path.join(repo, '.claude')));
-  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).host, 'antigravity');
+  assert.deepStrictEqual(readJson(path.join(repo, '.remontoire.json')).hosts, ['antigravity']);
 });
 
 test('host claude scaffolds CLAUDE.md and .claude and skips .agents', () => {
@@ -262,7 +262,24 @@ test('host claude scaffolds CLAUDE.md and .claude and skips .agents', () => {
   assert.ok(fs.existsSync(path.join(repo, 'CLAUDE.md')));
   assert.ok(fs.existsSync(path.join(repo, '.claude', 'agents', 'implementer.md')));
   assert.ok(!fs.existsSync(path.join(repo, '.agents')));
-  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).host, 'claude');
+  assert.deepStrictEqual(readJson(path.join(repo, '.remontoire.json')).hosts, ['claude']);
+});
+
+test('hosts codex scaffolds only AGENTS.md style files', () => {
+  const { repo } = setup();
+  const p = plan(repo, { ...ANSWERS, hosts: ['codex'], reReviewer: true });
+  assert.ok(p.create.includes('AGENTS.md'));
+  assert.ok(!p.create.includes('CLAUDE.md'));
+  assert.ok(!p.create.some((f) => f.startsWith('.claude/') || f.startsWith('.agents/')));
+  assert.strictEqual(p.settingsMerge, null);
+});
+
+test('configFor emits hosts and no host', () => {
+  const c = configFor({ ...ANSWERS, hosts: ['claude', 'codex'] });
+  assert.deepStrictEqual(c.hosts, ['claude', 'codex']);
+  assert.ok(!('host' in c));
+  assert.deepStrictEqual(configFor({ ...ANSWERS, host: 'claude' }).hosts, ['claude']);
+  assert.deepStrictEqual(configFor(ANSWERS).hosts, ['claude', 'antigravity']);
 });
 
 test('malformed settings.json is a conflict and is untouched', () => {
@@ -602,4 +619,18 @@ test('ci.yml adds a Pre-test step before Test only when preTest is given', () =>
   const y = ciFor({ preTest: 'npm run gen' });
   assert.ok(y.indexOf('Pre-test') >= 0 && y.indexOf('Pre-test') < y.indexOf('name: Test'));
   assert.match(y, /run: npm run gen/);
+});
+
+test('apply installs the commit-msg git hook, reports present on rerun and foreign hooks', () => {
+  const { repo, file } = setup();
+  const hook = path.join(repo, '.git', 'hooks', 'commit-msg');
+  const first = apply(repo, file);
+  assert.ok(fs.existsSync(hook));
+  assert.match(first.stdout, /^Git hook: installed .*commit-msg$/m);
+  const again = apply(repo, file);
+  assert.match(again.stdout, /^Git hook: present$/m);
+  fs.writeFileSync(hook, '#!/bin/sh\necho hi\n');
+  const foreign = apply(repo, file);
+  assert.match(foreign.stdout, /^Git hook: foreign .*commit-msg: add this line: rmt guard-commit --msg-file "\$1"; \[ \$\? -ne 2 \] \|\| exit 1$/m);
+  assert.strictEqual(fs.readFileSync(hook, 'utf8'), '#!/bin/sh\necho hi\n');
 });

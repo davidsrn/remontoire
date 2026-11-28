@@ -1,9 +1,10 @@
-const { isAgy, readStdin, cwdOf } = require('./_io');
+const io = require('./_io');
+const { isAgy, readStdin, cwdOf } = io;
 const { winPath } = require('../lib/git');
 const { loadConfig, forcedEffort, resolveModel } = require('../lib/config');
 
 const allow = () => {
-  if (isAgy) process.stdout.write('{"decision":"allow"}');
+  process.stdout.write(io.allow('PreToolUse'));
 };
 
 readStdin((raw) => {

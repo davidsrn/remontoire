@@ -1,4 +1,5 @@
-const { isAgy, readStdin, cwdOf, agyInject } = require('./_io');
+const io = require('./_io');
+const { isAgy, readStdin, cwdOf } = io;
 
 function cut(s, n) { return s.length > n ? s.slice(0, n - 3) + '...' : s; }
 
@@ -24,7 +25,8 @@ function write(text) {
 }
 
 const noop = () => {
-  if (isAgy) write('{}');
+  const out = io.noop('SessionStart');
+  if (out) write(out);
   else if (usageTimedOut) process.exit(0);
 };
 
@@ -32,7 +34,7 @@ readStdin(async (raw) => {
   try {
     const fs = require('fs');
     const path = require('path');
-    const { loadConfig, forcedEffort, tierModels, resolveModel } = require('../lib/config');
+    const { loadConfig, forcedEffort, tierModels, resolveModel, hasModelTable } = require('../lib/config');
     const { winPath, commonDir } = require('../lib/git');
     const input = JSON.parse(raw);
     if (input.agent_id) return noop();
@@ -57,9 +59,11 @@ readStdin(async (raw) => {
     }
     out.push('STATUS line 1: ' + lines[0]);
     const hostKey = isAgy ? 'antigravity' : 'claude';
-    const m = tierModels(config, hostKey);
-    out.push('Models: low=' + m.low + ', medium=' + m.medium + ', high=' + m.high);
-    const forced = forcedEffort(config);
+    if (hasModelTable(io.host)) {
+      const m = tierModels(config, hostKey);
+      out.push('Models: low=' + m.low + ', medium=' + m.medium + ', high=' + m.high);
+    }
+    const forced = hasModelTable(io.host) && forcedEffort(config);
     if (forced) out.push('OVERRIDE active: forceEffort=' + forced + ' (all delegated tasks use ' + resolveModel(config, null, hostKey) + ')');
     const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF')).slice(0, 4);
     if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
@@ -89,7 +93,7 @@ readStdin(async (raw) => {
     }
     if (out.length > 1) {
       const text = out.join('\n');
-      write(isAgy ? agyInject(text) : text + '\n');
+      write(io.inject(text, 'SessionStart'));
     } else {
       noop();
     }

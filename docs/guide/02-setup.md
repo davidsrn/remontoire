@@ -5,7 +5,7 @@
 - Node 18 or newer. remontoire uses only the Node standard library, so there is no `npm install` step.
 - git.
 - The GitHub CLI (`gh`), authenticated, if you use the `pr` or `gitflow` git modes. `rmt land` uses it to open pull requests.
-- Claude Code, Antigravity, or both.
+- One or more of Claude Code, Antigravity, Codex, Cursor and Copilot CLI.
 - Recommended: the superpowers plugin (see [Concepts](01-concepts.md#the-superpowers-plugin)). `/workflow-init` prints a reminder if `claude plugin list` does not show it.
 
 ## Install on Claude Code
@@ -37,6 +37,34 @@ git clone https://github.com/davidsrn/remontoire.git
 ```
 
 The root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries. The [README install section](../../README.md#install) has the exact wording.
+
+## Install on Codex, Cursor and Copilot CLI
+
+These three need a global `rmt`, because they do not put the plugin's `bin/` on a PATH and the skills and the git hook call `rmt`:
+
+```
+npm install -g github:davidsrn/remontoire
+```
+
+**Codex.**
+
+```
+codex plugin marketplace add davidsrn/remontoire
+```
+
+Then run `/plugins` in a session, pick the marketplace and install `rmt`. Codex does not trust bundled hooks on install: open `/hooks` once and trust the remontoire hooks. The trust is once per user, and a changed hook must be trusted again.
+
+**Cursor.** There is no install-from-git command. Import the repository in the dashboard (Plugins & MCPs, Import from Repo, for a team marketplace), or clone it to `~/.cursor/plugins/local/rmt` and reload the window.
+
+**Copilot CLI.**
+
+```
+copilot plugin install davidsrn/remontoire
+```
+
+Copilot CLI 1.0.11 or later is needed for the session brief; earlier versions ignore `sessionStart` output.
+
+These three are unverified: they were built from each harness's documentation and not run against the real thing. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows. Gemini CLI is not supported; use Antigravity.
 
 ## npm link, and why
 
@@ -72,7 +100,7 @@ What each answer changes:
 | Answer | Effect |
 |---|---|
 | `project` | One-line description written into AGENTS.md and other templates. |
-| `host` | `both` (default), `claude` or `antigravity`. Decides which host files are scaffolded. |
+| `hosts` | Any of `claude`, `antigravity`, `codex`, `cursor`, `copilot`; the discovered list is the default (Claude Code and Antigravity, plus each of the others whose folder or instructions file the repo already has). Decides which host files are scaffolded. The older `host` key (`both`, `claude`, `antigravity`) is still read. |
 | `testCommand` | The gate in AGENTS.md and the command in the CI workflow. |
 | `stack`, `preTest` | Asked only when `ci` is on. `stack` is `node`, `python`, `java` or `none` (discovered, you confirm it) and picks the toolchain setup in the CI workflow. `preTest` is an optional command CI runs before the tests, such as code generation; leave it empty for none. |
 | `mode` | `pr` (default), `local` or `gitflow`. How work is landed. See [Daily workflow](03-daily-workflow.md#landing-work). |
@@ -103,8 +131,10 @@ Auto mode asks nothing. Every answer is the discovered or recommended value. If 
 - State and rules: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`.
 - Docs: `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md` (skipped when the repo already has a `STATUS_ARCHIVE.md` elsewhere, see below), `docs/specs/_TEMPLATE.md`.
 - Config: `.remontoire.json`, which always includes `coord.multiRepo`, `coord.locks` and `state.archive`.
-- Claude Code (`host` is `claude` or `both`): `CLAUDE.md`, which imports AGENTS.md, and `.claude/agents/` with `implementer` and `reviewer` (plus `re-reviewer` if you opted in). It also merges `Bash(rmt:*)` into `permissions.allow` in `.claude/settings.json`, so agents can run `rmt` without a prompt each time.
-- Antigravity (`host` is `antigravity` or `both`): `.agents/rules/antigravity.md` and `.agents/agents/` with the same agents.
+- Claude Code (`hosts` includes `claude`): `CLAUDE.md`, which imports AGENTS.md, and `.claude/agents/` with `implementer` and `reviewer` (plus `re-reviewer` if you opted in). It also merges `Bash(rmt:*)` into `permissions.allow` in `.claude/settings.json`, so agents can run `rmt` without a prompt each time.
+- Antigravity (`hosts` includes `antigravity`): `.agents/rules/antigravity.md` and `.agents/agents/` with the same agents.
+- Codex, Cursor, Copilot CLI: no host-specific files; they read `AGENTS.md`.
+- Every host: a `commit-msg` git hook that runs `rmt guard-commit` ([Hooks](06-hooks.md#the-git-commit-msg-hook)). `rmt init` never overwrites a hook that is already there; it prints the line to add to it.
 - Optionally `.github/workflows/ci.yml`.
 - Two lines in `.gitignore`: `worktrees/` and `.coord/`, since task worktrees and coordination state are local.
 
@@ -122,7 +152,7 @@ For a repo that already has its own AGENTS.md, CLAUDE.md or similar, the skill d
 
 ### Duplicates
 
-If the repo carries its own copies of pieces the plugin already ships, `rmt init` prints them under `Duplicates of plugin pieces`: `.claude/commands/broadcast.md`, `.claude/commands/welcome.md`, and hook entries in `.claude/settings.json` whose command runs one of the plugin's hook scripts (or a `guard-*-commit.js`). Duplicate hooks run twice; see [Hooks](06-hooks.md#duplicate-hooks). Interactively the skill asks per item whether to remove it; removing a hook edits only that entry in `.claude/settings.json`. In auto mode they are only listed. Nothing is checked when `host` is `antigravity`.
+If the repo carries its own copies of pieces the plugin already ships, `rmt init` prints them under `Duplicates of plugin pieces`: `.claude/commands/broadcast.md`, `.claude/commands/welcome.md`, and hook entries in `.claude/settings.json` whose command runs one of the plugin's hook scripts (or a `guard-*-commit.js`). Duplicate hooks run twice; see [Hooks](06-hooks.md#duplicate-hooks). Interactively the skill asks per item whether to remove it; removing a hook edits only that entry in `.claude/settings.json`. In auto mode they are only listed. Nothing is checked when `claude` is not in `hosts`.
 
 ### An existing status archive
 
@@ -154,7 +184,7 @@ The skill prints what it cannot do for you: enable branch protection for the bas
 rmt doctor
 ```
 
-It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode, plugin version and plugin id. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
+It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode, plugin version, plugin id and git hook. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
 
 ## A first session
 

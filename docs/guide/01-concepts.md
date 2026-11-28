@@ -51,9 +51,21 @@ Workers cannot spawn workers. All delegation happens from the main session. Each
 
 Tasks are routed to one of three tiers, `low`, `medium` and `high`, each mapped to a model in `.remontoire.json` (`models.low`, `models.medium`, `models.high`, and `models.antigravity.*` for Antigravity). Roughly: `low` for single-file or mechanical edits, `medium` for ordinary one-to-four file tasks with a clear spec, `high` for cross-cutting design, subtle invariants and debugging after repeated failures. You can tag a task in PLAN.md or let the main session classify it. Setting `models.forceEffort` (or the `RMT_FORCE_EFFORT` variable) forces every delegated task onto one tier, and a hook enforces it.
 
-### Two hosts
+### Five harnesses
 
-remontoire runs on Claude Code and on Antigravity. The state files, `rmt` and `AGENTS.md` are the same on both. What differs is the plumbing: Claude Code uses `.claude/agents/`, `CLAUDE.md` and the hooks in `hooks/hooks.json`; Antigravity uses `.agents/agents/`, `.agents/rules/antigravity.md` and the root `hooks.json`. The `host` setting (`both`, `claude` or `antigravity`) decides which set `/workflow-init` scaffolds. Some features are Claude Code only, such as the usage-limit hooks and the status line.
+remontoire runs on Claude Code, Antigravity, Codex, Cursor and Copilot CLI. The state files, `rmt` and `AGENTS.md` are the same everywhere. What differs is the plumbing: Claude Code uses `.claude/agents/`, `CLAUDE.md` and the hooks in `hooks/hooks.json`; Antigravity uses `.agents/agents/`, `.agents/rules/antigravity.md` and the root `hooks.json`; Codex, Cursor and Copilot read `AGENTS.md`. The `hosts` setting lists the harnesses a repo uses and decides which files `/workflow-init` scaffolds. Gemini CLI is not supported; use Antigravity.
+
+| | Claude Code | Antigravity | Codex | Cursor | Copilot CLI |
+|---|---|---|---|---|---|
+| Skills, `rmt`, AGENTS.md and state files | yes | yes | yes | yes | yes |
+| Session brief and goal at session start | yes | yes | yes | yes | yes |
+| Git `commit-msg` guard | yes | yes | yes | yes | yes |
+| Agent-side commit guard | yes | yes | no | no | yes (loads the Claude hook file) |
+| Broadcast delivery | yes | yes | no | no | no |
+| Effort override | yes | yes | no | no | no |
+| Usage, autopilot, keepalive, budget | yes | no | no | no | no |
+
+Claude Code and Antigravity are verified live. Codex, Cursor and Copilot CLI were built from their documentation and are unverified against the real harness. Where a feature is missing, the rule in AGENTS.md is all that applies, and the git hook is the one enforcement that does not depend on the harness (see [Hooks](06-hooks.md#the-git-commit-msg-hook)).
 
 ### The superpowers plugin
 

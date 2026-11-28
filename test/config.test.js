@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { tmpRepo } = require('./helpers');
-const { loadConfig, CONFIG_VERSION, EFFORT_TIERS, forcedEffort, resolveEffort, resolveModel } = require('../lib/config');
+const { loadConfig, CONFIG_VERSION, EFFORT_TIERS, forcedEffort, resolveEffort, resolveModel, HOSTS, hostList, hasModelTable } =require('../lib/config');
 
 function writeCfg(dir, text) {
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
@@ -156,6 +156,26 @@ test('effort routing helpers resolve tiers and forceEffort overrides', () => {
   }
 });
 
+test('hostList resolves hosts and the legacy host', () => {
+  assert.deepStrictEqual(hostList({ host: 'both', hosts: [] }), ['claude', 'antigravity']);
+  assert.deepStrictEqual(hostList({ host: 'claude', hosts: [] }), ['claude']);
+  assert.deepStrictEqual(hostList({ host: 'antigravity', hosts: [] }), ['antigravity']);
+  assert.deepStrictEqual(hostList({ host: 'both', hosts: ['codex', 'claude', 'codex', 'nope'] }), ['codex', 'claude']);
+  assert.deepStrictEqual(hostList({ host: 'both', hosts: ['nope'] }), ['claude', 'antigravity']);
+  assert.deepStrictEqual(HOSTS, ['claude', 'antigravity', 'codex', 'cursor', 'copilot']);
+  assert.strictEqual(hasModelTable('claude'), true);
+  assert.strictEqual(hasModelTable('antigravity'), true);
+  assert.strictEqual(hasModelTable('codex'), false);
+});
+
+test('loadConfig defaults hosts to an empty list', () => {
+  const dir = tmpRepo();
+  writeCfg(dir, '{"version":1,"host":"both"}');
+  const { config } = loadConfig(dir);
+  assert.deepStrictEqual(config.hosts, []);
+  assert.deepStrictEqual(hostList(config), ['claude', 'antigravity']);
+});
+
 test('rmt config', async (t) => {
   const { runRmt } = require('./helpers');
   const rmt = (repo, ...args) => runRmt(['config', ...args], { cwd: repo });
@@ -208,6 +228,27 @@ test('rmt config', async (t) => {
     assert.strictEqual(rmt(repo, 'set', 'host', 'claude').code, 0);
     assert.strictEqual(rmt(repo, 'set', 'git.base', '123').code, 0);
     assert.strictEqual(rd(repo).git.base, '123');
+  });
+
+  await t.test('set hosts accepts a comma list', () => {
+    const repo = tmpRepo();
+    assert.strictEqual(rmt(repo, 'set', 'hosts', 'claude,codex').code, 0);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
+    const bad = rmt(repo, 'set', 'hosts', 'claude,x');
+    assert.strictEqual(bad.code, 2);
+    assert.match(bad.stderr, /hosts entries must be one of: claude, antigravity, codex, cursor, copilot/);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
+  });
+
+  await t.test('set hosts validates entries', () => {
+    const repo = tmpRepo();
+    assert.strictEqual(rmt(repo, 'set', 'hosts', '["claude","codex"]').code, 0);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
+    const bad = rmt(repo, 'set', 'hosts', '["claude","x"]');
+    assert.strictEqual(bad.code, 2);
+    assert.match(bad.stderr, /hosts entries must be one of: claude, antigravity, codex, cursor, copilot/);
+    assert.deepStrictEqual(rd(repo).hosts, ['claude', 'codex']);
+    assert.strictEqual(rmt(repo, 'set', 'host', 'both').code, 0);
   });
 
   await t.test('unset removes only that key and prunes empty parents', () => {

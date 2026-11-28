@@ -1,4 +1,16 @@
-const isAgy = process.argv.includes('--antigravity');
+const { HOSTS } = require('../lib/config');
+
+function detectHost() {
+  const flag = process.argv.find((a) => a.startsWith('--host='));
+  const id = flag && flag.slice(7);
+  if (id && HOSTS.includes(id)) return id;
+  if (process.argv.includes('--antigravity')) return 'antigravity';
+  if (process.env.COPILOT_CLI) return 'copilot';
+  return 'claude';
+}
+
+const host = detectHost();
+const isAgy = host === 'antigravity';
 
 function readStdin(cb) {
   let raw = '';
@@ -15,15 +27,19 @@ function eventName(input) {
 }
 
 function sessionId(input) {
-  return isAgy ? input.conversationId : input.session_id;
+  if (isAgy) return input.conversationId;
+  if (host === 'cursor') return input.session_id || input.conversation_id;
+  return input.session_id;
 }
 
 function cwdOf(input) {
+  if (host === 'cursor') return input.cwd || (Array.isArray(input.workspace_roots) && input.workspace_roots[0]) || process.env.CURSOR_PROJECT_DIR || process.cwd();
   return input.cwd || (Array.isArray(input.workspacePaths) && input.workspacePaths[0]) || process.cwd();
 }
 
 function commandOf(input) {
   if (isAgy) return (input.toolCall && input.toolCall.args && input.toolCall.args.CommandLine) || '';
+  if (host === 'cursor') return input.command || (input.tool_input && input.tool_input.command) || '';
   return (input.tool_input && input.tool_input.command) || '';
 }
 
@@ -37,4 +53,36 @@ function agyInject(text) {
   return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] });
 }
 
-module.exports = { isAgy, readStdin, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject };
+function noop(ev, raw) {
+  if (isAgy) return agyNoop(ev, raw);
+  if (host === 'cursor') return '{}';
+  return '';
+}
+
+function inject(text, ev) {
+  if (isAgy) return agyInject(text);
+  if (host === 'cursor') return JSON.stringify({ additional_context: text });
+  if (host === 'copilot') return JSON.stringify({ additionalContext: text });
+  return text + '\n';
+}
+
+function deny(reason, ev) {
+  if (isAgy) return JSON.stringify({ decision: 'deny', reason });
+  if (host === 'cursor') return JSON.stringify({ permission: 'deny', user_message: reason, agent_message: reason });
+  if (host === 'copilot') return JSON.stringify({ permissionDecision: 'deny', permissionDecisionReason: reason });
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: reason,
+    },
+  });
+}
+
+function allow(ev) {
+  if (isAgy) return '{"decision":"allow"}';
+  if (host === 'cursor') return JSON.stringify({ permission: 'allow' });
+  return '';
+}
+
+module.exports = { host, isAgy, readStdin, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject, noop, inject, deny, allow };

@@ -21,6 +21,7 @@ OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
 OK   plugin version: 0.1.0
 OK   plugin id: rmt
+OK   git hook: /home/you/acme-api/.git/hooks/commit-msg
 OK   multi-repo: off
 ```
 
@@ -45,7 +46,7 @@ OK shows the git mode, for example `mode pr`.
 
 ### usage
 
-Skipped when `host` is `"antigravity"`.
+Skipped when `claude` is not in `hosts`.
 
 - `readable`: fine.
 - `readable (endpoint failing, last reading N min old)`: the usage endpoint is failing but a reading under 15 minutes old exists. Marked OK; see [429 lockouts](#429-lockouts).
@@ -55,7 +56,7 @@ Skipped when `host` is `"antigravity"`.
 
 ### budget
 
-Skipped when `host` is `"antigravity"`.
+Skipped when `claude` is not in `hosts`.
 
 - `off`: no limit set (`usage.sessionUsd` or `usage.sessionPct` is `0`).
 - `<mode> limit ... (no session id, spend not checked)`: you ran doctor from a plain terminal, not from inside a session, so there is no spend to check. Run it from the session to get a real answer.
@@ -76,11 +77,24 @@ Prints the installed plugin version. Fails only if the plugin's own manifest can
 
 ### plugin id
 
-`OK plugin id: rmt`. Fails when `enabledPlugins` or permission rules in the user or repo Claude Code settings, or `installed_plugins.json`, still name the old `remontoire@` id or `remontoire:` commands. Run `/plugin uninstall remontoire@remontoire`, then `/plugin install rmt@remontoire`, and rename `remontoire:` permission rules to `rmt:`. Skipped for `"antigravity"`.
+`OK plugin id: rmt`. Fails when `enabledPlugins` or permission rules in the user or repo Claude Code settings, or `installed_plugins.json`, still name the old `remontoire@` id or `remontoire:` commands. Run `/plugin uninstall remontoire@remontoire`, then `/plugin install rmt@remontoire`, and rename `remontoire:` permission rules to `rmt:`. Skipped when `claude` is not in `hosts`.
+
+### git hook
+
+`OK git hook: <path>` when the repo has a `commit-msg` hook that calls `rmt guard-commit`.
+
+- `no commit-msg hook at <path>, run rmt init`: the hook was never installed (a repo set up before it existed shows this once). `rmt init <answers.json> --apply` installs it.
+- `foreign commit-msg hook at <path> does not call rmt guard-commit, run rmt init`: another hook is there and remontoire will not overwrite it. Add `rmt guard-commit --msg-file "$1"; [ $? -ne 2 ] || exit 1` to it; `rmt init` prints the line.
+
+The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so on Codex, Cursor and Copilot CLI install `rmt` globally (`npm install -g github:davidsrn/remontoire`).
 
 ### multi-repo
 
 `off` or `on (shared dir ...)`. Fails if the shared directory (`~/.remontoire/coord`, or `$RMT_SHARED_DIR`) is not writable.
+
+## Codex hooks do nothing
+
+Codex does not trust bundled hooks on install. Open `/hooks` and trust the remontoire hooks; this is once per user, and a hook that changed must be trusted again. Codex support is unverified, as are Cursor and Copilot CLI; a hook that never fires on one of them is worth reporting. Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell and Copilot CLI on Windows are unverified too. Copilot CLI older than 1.0.11 ignores the session brief.
 
 ## rmt not found from the status line
 

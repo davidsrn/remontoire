@@ -1,7 +1,8 @@
-const { isAgy, readStdin, eventName, sessionId, cwdOf, agyInject } = require('./_io');
+const io = require('./_io');
+const { readStdin, eventName, sessionId, cwdOf } = io;
 
 const noop = () => {
-  if (isAgy) process.stdout.write('{}');
+  process.stdout.write(io.noop('SessionStart'));
 };
 
 readStdin((raw) => {
@@ -23,12 +24,12 @@ readStdin((raw) => {
     } else if (g) {
       line = 'Session goal: ' + one(g.text) + (g.task ? ' (task: ' + one(g.task) + ')' : '') + (g.check ? ' (check: ' + one(g.check) + ')' : '') +
         '. Stay on it; for unrelated requests, suggest a new session.';
-    } else if (eventName(input) === 'SessionStart') {
+    } else if (/^sessionstart$/i.test(eventName(input))) {
       line = 'No session goal set. Set one with rmt goal set "<text>" [--task ...] [--check ...] once the task is picked.';
     } else {
       return noop();
     }
-    process.stdout.write(isAgy ? agyInject(line) : line + '\n');
+    process.stdout.write(io.inject(line, eventName(input)));
   } catch (e) {
     noop();
   }
