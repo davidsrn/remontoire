@@ -1,9 +1,10 @@
-const { isAgy, readStdin, eventName, sessionId, cwdOf, agyNoop, agyInject } = require('./_io');
+const io = require('./_io');
+const { isAgy, readStdin, eventName, sessionId, cwdOf } = io;
 
 readStdin((raw) => {
   let ev = '';
   const noop = () => {
-    if (isAgy) process.stdout.write(agyNoop(ev, raw));
+    process.stdout.write(io.noop(ev, raw));
   };
   try {
     const fs = require('fs');
@@ -66,7 +67,7 @@ readStdin((raw) => {
     if (ev === 'PostToolUse' || ev === 'UserPromptSubmit' || (isAgy && ev === 'PreInvocation')) {
       const m = unseen();
       if (!m) return noop();
-      if (isAgy) process.stdout.write(agyInject(m));
+      if (isAgy) process.stdout.write(io.inject(m, ev));
       else if (ev === 'UserPromptSubmit') process.stdout.write(m + '\n');
       else process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: m } }));
       return;

@@ -9,6 +9,7 @@ process.stdin.on('data', (d) => (raw += d));
 process.stdin.on('error', () => {});
 process.stdin.on('end', async () => {
   try {
+    if (require('./_io').host !== 'claude') return;
     const fs = require('fs');
     const path = require('path');
     const ap = require('../lib/autopilot');

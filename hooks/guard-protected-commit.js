@@ -1,24 +1,15 @@
 const path = require('path');
 const { winPath } = require('../lib/git');
 const { checkCommit } = require('../lib/guard-commit');
-const { isAgy, readStdin, cwdOf, commandOf } = require('./_io');
+const io = require('./_io');
+const { readStdin, cwdOf, commandOf } = io;
 
 const allow = () => {
-  if (isAgy) process.stdout.write('{"decision":"allow"}');
+  process.stdout.write(io.allow('PreToolUse'));
 };
 
 function deny(reason) {
-  if (isAgy) {
-    process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
-  } else {
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: reason,
-      },
-    }));
-  }
+  process.stdout.write(io.deny(reason, 'PreToolUse'));
 }
 
 readStdin((raw) => {
