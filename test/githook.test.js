@@ -17,6 +17,7 @@ test('installs when missing and leaves ours alone', () => {
   assert.ok(body.startsWith('#!/bin/sh'));
   assert.ok(body.includes(MARKER));
   assert.ok(!body.includes('\r'));
+  assert.strictEqual(body, '#!/bin/sh\n' + MARKER + '\ncommand -v rmt >/dev/null 2>&1 || exit 0\nrmt guard-commit --msg-file "$1"\n[ $? -ne 1 ] || exit 1\nexit 0\n');
   const second = installGitHook(dir);
   assert.strictEqual(second.state, 'ours');
   assert.strictEqual(fs.readFileSync(first.path, 'utf8'), body);
@@ -29,7 +30,7 @@ test('leaves a foreign hook untouched', () => {
   fs.writeFileSync(p, '#!/bin/sh\necho hi\n');
   const r = installGitHook(dir);
   assert.strictEqual(r.state, 'foreign');
-  assert.strictEqual(r.line, 'rmt guard-commit --msg-file "$1" || exit 1');
+  assert.strictEqual(r.line, 'rmt guard-commit --msg-file "$1"; [ $? -ne 1 ] || exit 1');
   assert.strictEqual(fs.readFileSync(p, 'utf8'), '#!/bin/sh\necho hi\n');
 });
 
@@ -64,4 +65,19 @@ test('hook blocks a commit on main only when rmt is on PATH', { skip: !hasSh }, 
   assert.notStrictEqual(withRmt.status, 0);
   assert.match(withRmt.stderr, /Disallowed files: a\.js/);
   assert.strictEqual(without.status, 0);
+});
+
+test('hook fails open unless rmt exits 1', { skip: !hasSh }, () => {
+  const dir = tmpRepo();
+  installGitHook(dir);
+  const bin = fs.mkdtempSync(path.join(require('os').tmpdir(), 'fakermt-'));
+  const commitWith = (code, n) => {
+    fs.writeFileSync(path.join(bin, 'rmt'), '#!/bin/sh\nexit ' + code + '\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, 'f' + n + '.txt'), 'x\n');
+    execFileSync('git', ['-C', dir, 'add', 'f' + n + '.txt'], { stdio: 'ignore' });
+    return spawnSync('git', ['-C', dir, 'commit', '-m', 'feat: f' + n], { encoding: 'utf8', env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH } });
+  };
+  assert.strictEqual(commitWith(3, 1).status, 0);
+  assert.strictEqual(commitWith(127, 2).status, 0);
+  assert.notStrictEqual(commitWith(1, 3).status, 0);
 });

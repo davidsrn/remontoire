@@ -291,7 +291,7 @@ test('git hook line: foreign hook fails unless it calls rmt guard-commit', () =>
   fs.writeFileSync(p, '#!/bin/sh\necho hi\n');
   let r = runRmt(['doctor'], { cwd: repo, env: env() });
   assert.match(r.stdout, /^FAIL git hook: /m);
-  fs.writeFileSync(p, '#!/bin/sh\nrmt guard-commit --msg-file "$1" || exit 1\n');
+  fs.writeFileSync(p, '#!/bin/sh\nrmt guard-commit --msg-file "$1"; [ $? -ne 1 ] || exit 1\n');
   r = runRmt(['doctor'], { cwd: repo, env: env() });
   assert.match(r.stdout, /^OK   git hook: /m);
 });
