@@ -3,7 +3,7 @@ name: config
 description: Show and change remontoire settings with rmt config (show, get <key>, set <key> <value>, unset <key>). Only when the user asks.
 disable-model-invocation: true
 ---
-If the user passed arguments (`show`, `get <key>`, `set <key> <value>`, `unset <key>`), run `rmt config` with them and show its output, then stop. If no arguments were passed, take them from the user's request.
+If no arguments were passed, take them from the user's request. If that gives arguments (`show`, `get <key>`, `set <key> <value>`, `unset <key>`), run `rmt config` with them and show its output, then stop.
 
 Otherwise:
 1. Run `rmt config show` and show the result.
