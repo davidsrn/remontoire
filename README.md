@@ -226,7 +226,7 @@ Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are re
 - `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous; on Stop it checks once and answers `continue` when a message waits): delivers `rmt broadcast` messages.
 - `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
 - `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage permanently unreadable it denies every launch, naming the reason. While the usage endpoint fails temporarily it advises short tasks, then denies launches, then (autopilot) asks for a pause that the Stop hook resumes. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction. On prompts, a spent budget or a lockout only adds text; only `Agent` launches are denied.
-- `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work pending before the prompt cache expires (`keepalive.seconds`), at most 3 times in a row. The Stop hook times out at 3600 s, so values above that never wake.
+- `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work or session crons pending before the prompt cache expires (`keepalive.seconds`), at most `keepalive.maxWakes` times in a row (default 3, `0` turns it off). The Stop hook times out at 3600 s, so values above that never wake.
 - `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset; it does not resume a session whose budget is spent or whose goal is done.
 - `autopilot-compact` (Claude `PreCompact`, `SessionStart`): with autopilot on in the main session, steers the compaction summary (keep the latest handoff, current plan step, running workers, goal, last commit) and after a compaction prints a reload prompt with STATUS line 1 and the latest handoff.
 - `session-goal` (Claude `UserPromptSubmit`, `SessionStart`; Antigravity `SessionStart`, `PreInvocation`): shows the session goal on every prompt, the wrap-up instruction once it is done, and at session start without a goal a nudge to set one.
@@ -250,7 +250,7 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
   },
   "usage": { "contextAt": [50, 80, 90], "denyAgentAt": 90, "wrapUpAt": 95, "sessionUsd": 5, "sessionPct": 0, "budgetWarnAt": 0.8 },
   "autopilot": { "pause5h": 80, "stop7d": 90, "padSeconds": 120, "compactAt": 60 },
-  "keepalive": { "seconds": 3300 },
+  "keepalive": { "seconds": 3300, "maxWakes": 3 },
   "coord": { "multiRepo": false, "staleHours": 12, "locks": { "shared": ["phone", "watch", "emu-*"], "local": [], "ttl": {} } },
   "goal": { "checkTimeoutSeconds": 600 },
   "models": {
@@ -275,6 +275,7 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
 - `autopilot.compactAt`: context-used percentage (default 60, `0` = off) at which an autopilot main session is asked to write the STATUS handoff and commit before compaction.
 - The usage thresholds (`usage.contextAt`, `usage.denyAgentAt`, `usage.wrapUpAt`, `autopilot.pause5h`, `autopilot.stop7d`) take any number; `100` means run to the limit.
 - `keepalive.seconds`: idle time before a keepalive wake.
+- `keepalive.maxWakes`: most keepalive wakes in a row; a prompt of yours resets the count. `0` turns the keepalive off.
 - `coord.multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine (default `false`). `coord.locks.shared` (globs, default `phone`, `watch`, `emu-*`) names the shared locks; `coord.locks.local` lists repo-only lock names for agents. `coord.staleHours` (default `12`, `0` = never) is the age after which a session that ran no `hello` or `beat` counts as a ghost: it is marked `[STALE <N>h]`, listed as `stale` (not pending) by `rmt broadcast status`, and removed by `rmt coord prune`.  `coord.locks.ttl` (object, default `{}`) maps lock-name globs to an expiry in seconds (`0` = never expires), first match in key order, e.g. `{ "db-*": 0, "emu-*": 60 }`; the value is decided when the lock is claimed, from the claimant repo's config, and stored in the lock, so shared locks stay consistent across repos. Without a match `task-*` never expires and others use `COORD_TTL` or 900 s. `rmt init` always writes `coord.multiRepo` and the default `coord.locks` (`shared`, `local`, `ttl`) into the new file.
 - `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
 - `models`: 3-tier effort routing (`low`, `medium`, `high`) for Claude Code (`models.{low,medium,high}`) and Antigravity (`models.antigravity.{low,medium,high}`). Setting `models.forceEffort` to `"low"`, `"medium"`, or `"high"` overrides all delegated tiers via hooks.
@@ -296,7 +297,7 @@ Read by `lib/` and `hooks/`:
 - `RMT_SHARED_DIR`: shared directory for multi-repo mode (default `~/.remontoire/coord`).
 - `AUTOPILOT`: set to `1` to force autopilot on. `AUTOPILOT_DIR`, `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS`: override the flag directory and the config limits.
 - `BROADCAST_DIR`, `BROADCAST_STATE`, `BROADCAST_POLL_SECONDS`: broadcast storage, hook state and poll interval (default 5).
-- `KEEPALIVE_DIR`, `KEEPALIVE_SECONDS`, `KEEPALIVE_DEBUG`: keepalive state dir, interval override, debug log.
+- `KEEPALIVE_DIR`, `KEEPALIVE_SECONDS`, `KEEPALIVE_MAX_WAKES`, `KEEPALIVE_DEBUG`: keepalive state dir, interval override, wake cap override (`0` = off), debug log.
 
 ## macOS Keychain note
 
