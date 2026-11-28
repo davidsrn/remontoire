@@ -10,7 +10,7 @@ The reference list is in the [README](../../README.md#config-remontoirejson). Th
 - Every key is optional. A missing key takes its default.
 - A key with the wrong type (a string where a number belongs) is ignored and the default is used, without a warning.
 - A file that is not valid JSON, or not a JSON object, counts as missing: hooks go quiet and `rmt doctor` reports `FAIL config`.
-- `host` must be `both`, `claude` or `antigravity`; anything else becomes `both`.
+- `hosts` is a list of `claude`, `antigravity`, `codex`, `cursor` and `copilot`; unknown ids are dropped. The older `host` key (`both`, `claude` or `antigravity`; anything else becomes `both`) is still read, never rewritten, and `hosts` wins when both are present.
 - A `version` higher than the plugin understands (currently `1`) makes `rmt doctor` fail with a request to update the plugin.
 - The config is read from the checkout you are in. A task worktree reads the copy committed on its branch.
 
@@ -28,7 +28,7 @@ rmt config set git.protected '["main","dev"]'
 rmt config unset usage.sessionUsd
 ```
 
-`show` lists every key with its effective value and whether it comes from the file or the default. `set` parses the value as JSON (otherwise as a string) and refuses unknown keys and values of the wrong type; `models.forceEffort` and `host` also check their allowed values. `unset` removes the key from the file, so the default applies again. Bad usage exits 2. The file is rewritten with 2-space indentation, and it is tracked, so commit the change (on a protected branch only if `git.allowOnProtected` covers it).
+`show` lists every key with its effective value and whether it comes from the file or the default. `set` parses the value as JSON (otherwise as a string) and refuses unknown keys and values of the wrong type; `models.forceEffort`, `hosts` (a comma list such as `claude,codex`) and `host` also check their allowed values. `unset` removes the key from the file, so the default applies again. Bad usage exits 2. The file is rewritten with 2-space indentation, and it is tracked, so commit the change (on a protected branch only if `git.allowOnProtected` covers it).
 
 In Claude Code, `/rmt:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/rmt:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
 
@@ -37,7 +37,8 @@ In Claude Code, `/rmt:config` runs the same subcommands, or with no arguments sh
 | Key | Default | What it changes |
 |---|---|---|
 | `version` | `1` | Schema version. Leave it. |
-| `host` | `"both"` | Which agent host the repo is set up for. Chosen at `/workflow-init`, where it decides which files are scaffolded. At run time it only affects `rmt doctor`, which skips the usage and budget checks when it is `"antigravity"`. Change it if you stop using one host. |
+| `hosts` | `["claude", "antigravity"]` | Which harnesses the repo is set up for: any of `claude`, `antigravity`, `codex`, `cursor`, `copilot`. Chosen at `/workflow-init`, where it decides which files are scaffolded. At run time it only affects `rmt doctor`, which skips the usage, budget and plugin id checks when `claude` is not listed. Change it with `rmt config set hosts claude,codex` if you stop using a harness. |
+| `host` | none | The older key: `"both"`, `"claude"` or `"antigravity"`. Still read and never rewritten; `hosts` wins when both are present. |
 
 ## git
 
@@ -140,7 +141,7 @@ One person, no remote or no pull requests. Work happens in worktrees, `rmt land`
 ```json
 {
   "version": 1,
-  "host": "claude",
+  "hosts": ["claude"],
   "git": {
     "mode": "local",
     "base": "main",
@@ -162,7 +163,7 @@ Several people or several agent sessions, pull requests required, devices shared
 ```json
 {
   "version": 1,
-  "host": "both",
+  "hosts": ["claude", "antigravity"],
   "git": {
     "mode": "pr",
     "base": "main",
@@ -190,7 +191,7 @@ A repo with `develop` as the integration branch and `main` as releases.
 ```json
 {
   "version": 1,
-  "host": "both",
+  "hosts": ["claude", "antigravity"],
   "git": {
     "mode": "gitflow",
     "base": "develop",

@@ -1,6 +1,6 @@
 # remontoire
 
-A dual-host workflow plugin for **Claude Code** and **Antigravity**: plain-file state (`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`), design-first specs and rubrics, 3-tier effort-routed delegation, hook-enforced branch protection, usage-paced autopilot, and multi-session coordination. It is meant to sit next to the superpowers plugin, not replace it. A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
+A multi-harness workflow plugin for **Claude Code**, **Antigravity**, **Codex**, **Cursor** and **Copilot CLI**: plain-file state (`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`), design-first specs and rubrics, 3-tier effort-routed delegation, hook-enforced branch protection, usage-paced autopilot, and multi-session coordination. It is meant to sit next to the superpowers plugin, not replace it. A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
 
 Requires Node >= 18 (standard library only, no npm install) and git. `gh` is needed for the `pr` and `gitflow` modes.
 
@@ -22,7 +22,7 @@ Something else fits better when:
 
 - Your sessions are short and the repo is small: the scaffold and rules are overhead you will not get back.
 - You want a GUI to launch and watch many agents: remontoire has none.
-- You use a host other than Claude Code or Antigravity.
+- You use a harness other than the five above. Gemini CLI is not supported; use Antigravity.
 - You are on API billing and want usage pacing: autopilot needs the Claude subscription usage endpoint, so only the USD session budget (an estimate) applies.
 
 ## Where things live
@@ -31,9 +31,9 @@ Something else fits better when:
 |---|---|---|
 | Decisions | `docs/DECISIONS.md` | Spike findings and logged calls |
 | Core CLI & libs | `lib/`, `bin/` | Tool-neutral `rmt` implementation |
-| Hooks | `hooks/` | Claude Code and `--antigravity` lifecycle adapters |
-| Host manifests | `.claude-plugin/`, `hooks/hooks.json`, `plugin.json`, `hooks.json` | Claude Code and Antigravity plugin definitions |
-| Skills & templates | `skills/`, `commands/` | `/workflow-init`, `/broadcast`, `/welcome`, slash commands, scaffold templates |
+| Hooks | `hooks/` | Per-host lifecycle adapters (`hooks/_io.js`) |
+| Host manifests | `.claude-plugin/`, `hooks/hooks.json`, `plugin.json`, `hooks.json`, `.codex-plugin/`, `hooks/hooks-codex.json`, `.cursor-plugin/`, `hooks/hooks-cursor.json`, `.plugin/` | Plugin definitions for Claude Code, Antigravity, Codex, Cursor and Copilot CLI |
+| Skills & templates | `skills/` | `/workflow-init`, `/broadcast`, `/welcome` and the other slash commands (all skills), scaffold templates |
 | Tests | `test/`, `scripts/run-tests.js` | `node:test` suites and zero-warning runner |
 
 Whoever adds or moves an area updates this table.
@@ -67,6 +67,55 @@ To put `rmt` on your shell `PATH`, run once inside the plugin checkout:
 npm link
 ```
 
+### Codex
+
+```
+codex plugin marketplace add davidsrn/remontoire
+```
+
+Then run `/plugins` in a session, pick the marketplace and install `rmt`. Codex does not trust bundled hooks on install: open `/hooks` once and trust the remontoire hooks (once per user; a changed hook must be trusted again).
+
+### Cursor
+
+Cursor has no install-from-git command. Either import the repository in the dashboard (Plugins & MCPs, Import from Repo, for a team marketplace), or clone it to `~/.cursor/plugins/local/rmt` and reload the window.
+
+### Copilot CLI
+
+```
+copilot plugin install davidsrn/remontoire
+```
+
+Copilot CLI 1.0.11 or later is needed for the session brief; earlier versions ignore `sessionStart` output.
+
+### Codex, Cursor and Copilot: global rmt
+
+These harnesses do not put the plugin's `bin/` on a PATH, so install `rmt` globally (the skills and the git hook call it):
+
+```
+npm install -g github:davidsrn/remontoire
+```
+
+Gemini CLI is not supported; use Antigravity.
+
+### What each harness gets
+
+| | Claude Code | Antigravity | Codex | Cursor | Copilot CLI |
+|---|---|---|---|---|---|
+| Skills (`/workflow-init`, `/rmt:<name>`) | yes | yes | yes | yes | yes |
+| `rmt`, AGENTS.md and state files | yes | yes | yes | yes | yes |
+| Session brief and goal at session start | yes | yes | yes | yes | yes |
+| Git `commit-msg` guard | yes | yes | yes | yes | yes |
+| Agent-side commit guard | yes | yes | no | no | yes (loads the Claude hook file) |
+| Broadcast delivery | yes | yes | no | no | no |
+| Effort override | yes | yes | no | no | no |
+| Usage, autopilot, keepalive, budget | yes | no | no | no | no |
+
+Verification: Claude Code and Antigravity are verified live. Codex, Cursor and Copilot CLI were built from their documentation and have not been run against the real harness. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows.
+
+### Git commit guard
+
+`rmt init` installs a `commit-msg` git hook that runs `rmt guard-commit --msg-file "$1"`. It enforces the protected-branch rule on every harness, and on commits you type yourself: on a protected branch it refuses a commit unless a merge is in progress or every staged path matches `git.allowOnProtected` (or `git.releaseFiles` in a `chore(release)` commit). It never overwrites a hook that is already there; it prints the line to add to it instead. It fails open when `rmt` is not installed. `rmt doctor` has a `git hook` check.
+
 ## /workflow-init
 
 Run it in a git repository. It first reads the repo to discover `project`, `host`, `testCommand`, `stack`, `mode`, `base` and `ci`, asks you to confirm those, then asks the remaining questions as pick-one prompts (`AskUserQuestion` in Claude Code, plain text where the host has no question tool). If the chosen base branch does not exist, it offers to create it. Outside a git repository it first offers to initialise one, optionally with a remote. A `dev` or `develop` branch is read as gitflow (protecting `main` too). It ends by committing only the files it wrote: on the current branch in `local` mode or a new repository, otherwise on `chore/remontoire-init` with an offer to run `rmt land`. The answers:
@@ -74,7 +123,7 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 `/workflow-init auto` (or asking for no questions) skips every question: each answer is the discovered or recommended value, a missing git repository is created with `git init -b main` and no remote, a missing base branch is created, and the scaffold is committed. It never pushes, adds a remote, runs `rmt land` or touches an existing file; conflicts are listed. It ends with one summary of each value and its source, the files, the commit, the manual steps and `rmt doctor`.
 
 1. `project`: one-line description
-2. `host`: `both` (default), `claude`, or `antigravity`
+2. `hosts`: any of `claude`, `antigravity`, `codex`, `cursor`, `copilot` (default: Claude Code and Antigravity, plus each of Codex, Cursor and Copilot whose folder or instructions file the repo already has). The older `host` key (`both`, `claude`, `antigravity`) is still read
 3. `testCommand`: the test or build command (used in AGENTS.md gates and CI); discovery prefers a wrapper the project documents (a `scripts/*test*` script, or a command named in the README, CONTRIBUTING, `docs/AGENT_CONTEXT.md`, `CLAUDE.md` or `AGENTS.md`) over the raw build command
 4. `mode`: `pr` (default), `local` or `gitflow`
 5. `base`: base branch (default `main`)
@@ -95,12 +144,15 @@ It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: 
 
 - `claude` or `both`: scaffolds `CLAUDE.md` and `.claude/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in), and merges `Bash(rmt:*)` into `.claude/settings.json`.
 - `antigravity` or `both`: scaffolds `.agents/rules/antigravity.md` and `.agents/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in).
+- `codex`, `cursor`, `copilot`: no host-specific files; they read `AGENTS.md` and the state files.
+
+Every selected host also gets the `commit-msg` git hook (see Git commit guard above).
 
 Existing files are never overwritten. Conflicts are listed, shown to you as diffs, and left untouched. For conflicts the skill runs `rmt init <answers.json> --render <dir>`, which writes each conflicting file's rendered template into `<dir>`, and proposes a merged version that keeps the project's rules and adds the rmt sections; it applies one only after you approve it (in `auto` mode conflicts are only listed). `rmt init` also lists duplicates of plugin pieces (`.claude/commands/broadcast.md`, `.claude/commands/welcome.md`, and hook entries in `.claude/settings.json` that run a plugin hook script), which the skill offers to remove one by one (in `auto` mode only listed). An existing `STATUS_ARCHIVE.md` outside `docs/` is reused instead of writing `docs/STATUS_ARCHIVE.md`, and its path is recorded as `state.archive`. A dry run (`rmt init <answers.json>`) lists what would be created; `--apply` writes it. Afterwards it prints manual steps (branch protection, `gh auth login`) and runs `rmt doctor`.
 
 ## Slash commands
 
-Claude Code commands, each running the matching `rmt` command and showing the result (namespaced `/rmt:<name>`):
+The commands are skills, so every harness gets them (on Claude Code they stay namespaced `/rmt:<name>`). Each runs the matching `rmt` command and shows the result. Skills with side effects (`goal`, `autopilot`, `broadcast`, `coord`, `config`, `effort`, `handoff`, `land`, `welcome`) are user-invoked only: `disable-model-invocation` where the harness honours it, `agents/openai.yaml` on Codex.
 
 - `/rmt:goal [set "<task>" [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
 - `/rmt:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
@@ -117,7 +169,11 @@ Claude Code commands, each running the matching `rmt` command and showing the re
 
 ## rmt reference
 
-`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `config`, `help`.
+`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `config`, `guard-commit`, `help`.
+
+### rmt guard-commit
+
+`rmt guard-commit --msg-file <file>`: the check the `commit-msg` git hook runs. Exit 1 with the reason on stderr when the commit is not allowed on a protected branch, otherwise 0; any error exits 0.
 
 ### rmt usage
 
@@ -196,7 +252,7 @@ Run from a task branch worktree.
 
 - `show` (default): every key with its effective value and whether it comes from the `file` or the `default`
 - `get <key>`: print the effective value as JSON
-- `set <key> <value>`: the value is parsed as JSON, otherwise taken as a string (`rmt config set git.protected '["main","dev"]'`). It must match the type of the default; unknown keys are refused, except under the free-form `coord.locks.ttl`. `models.forceEffort` must be `""`, `low`, `medium` or `high`, `host` one of `both`, `claude`, `antigravity`
+- `set <key> <value>`: the value is parsed as JSON, otherwise taken as a string (`rmt config set git.protected '["main","dev"]'`). It must match the type of the default; unknown keys are refused, except under the free-form `coord.locks.ttl`. `models.forceEffort` must be `""`, `low`, `medium` or `high`, `hosts` a comma list of host ids, `host` one of `both`, `claude`, `antigravity`
 - `unset <key>`: remove it from the file (empty parent objects go too) and print the effective value
 
 The file is rewritten with 2-space indentation. Bad usage or an invalid value exits 2, a directory outside a git repository exits 3. The file is tracked, so a change needs a commit.
@@ -215,21 +271,21 @@ Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agen
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `host` is `"antigravity"`), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped for `"antigravity"`), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped for `"antigravity"`). Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `claude` is not in the hosts), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped when `claude` is not in the hosts), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped when `claude` is not in the hosts), git hook (`FAIL` when the `commit-msg` hook is missing, or is another hook that does not call `rmt guard-commit`; run `rmt init`). Exits 1 if any check fails.
 
 ## Hooks
 
-Claude Code hooks are registered in `hooks/hooks.json`; Antigravity hooks are registered in root `hooks.json` passing `--antigravity`. All hooks fail open: any error means exit 0 with no output (Claude Code) or safe allow/`{}` JSON (Antigravity). Hooks read the config from the top level of the current checkout, so a task worktree uses the `.remontoire.json` committed on its branch.
+Claude Code hooks are registered in `hooks/hooks.json` (Copilot CLI loads the same file); Antigravity hooks are registered in root `hooks.json` passing `--antigravity`; Codex and Cursor register only `session-brief` and `session-goal` at session start, in `hooks/hooks-codex.json` and `hooks/hooks-cursor.json`, passing `--host=<id>`. All hooks fail open: any error means exit 0 with no output (Claude Code) or safe allow/`{}` JSON (Antigravity). Hooks read the config from the top level of the current checkout, so a task worktree uses the `.remontoire.json` committed on its branch.
 
 - `guard-protected-commit` (Claude `PreToolUse(Bash|PowerShell)`; Antigravity `PreToolUse(run_command)`): denies `git commit` on a protected branch when it includes files not matched by `git.allowOnProtected` (or `git.releaseFiles` in a `chore(release)` commit), and denies `git commit -a`/`--all` there while tracked files have unstaged changes (stage by path instead, so one session never commits another's edits). Merge commits (while `MERGE_HEAD` exists) are allowed.
-- `session-brief` (both hosts, `SessionStart`): prints STATUS line 1, the `HANDOFF` lines among the next 30 (handoff lines must start with `HANDOFF <session-name>:` to be picked up, and `/welcome` matches them by session name), configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
+- `session-brief` (every host, `SessionStart`; the `Models:` and override lines only on Claude Code and Antigravity): prints STATUS line 1, the `HANDOFF` lines among the next 30 (handoff lines must start with `HANDOFF <session-name>:` to be picked up, and `/welcome` matches them by session name), configured `Models:` / `forceEffort` override, recent handoffs, coord board, and merged worktrees.
 - `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous; on Stop it checks once and answers `continue` when a message waits): delivers `rmt broadcast` messages.
 - `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
 - `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage permanently unreadable it denies every launch, naming the reason. While the usage endpoint fails temporarily it advises short tasks, then denies launches, then (autopilot) asks for a pause that the Stop hook resumes. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction. On prompts, a spent budget or a lockout only adds text; only `Agent` launches are denied.
 - `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work or session crons pending before the prompt cache expires (`keepalive.seconds`), at most `keepalive.maxWakes` times in a row (default 3, `0` turns it off). The Stop hook times out at 3600 s, so values above that never wake.
 - `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset; it does not resume a session whose budget is spent or whose goal is done.
 - `autopilot-compact` (Claude `PreCompact`, `SessionStart`): with autopilot on in the main session, steers the compaction summary (keep the latest handoff, current plan step, running workers, goal, last commit) and after a compaction prints a reload prompt with STATUS line 1 and the latest handoff.
-- `session-goal` (Claude `UserPromptSubmit`, `SessionStart`; Antigravity `SessionStart`, `PreInvocation`): shows the session goal on every prompt, the wrap-up instruction once it is done, and at session start without a goal a nudge to set one.
+- `session-goal` (Claude `UserPromptSubmit`, `SessionStart`; Antigravity `SessionStart`, `PreInvocation`; Codex, Cursor and Copilot `SessionStart` only): shows the session goal on every prompt, the wrap-up instruction once it is done, and at session start without a goal a nudge to set one.
 
 ## Config: .remontoire.json
 
@@ -238,7 +294,7 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
 ```json
 {
   "version": 1,
-  "host": "both",
+  "hosts": ["claude", "antigravity"],
   "git": {
     "mode": "pr",
     "base": "main",
@@ -265,7 +321,7 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
 ```
 
 - `version`: config schema version. A file newer than the plugin makes `rmt doctor` fail.
-- `host`: `"both"`, `"claude"`, or `"antigravity"`. It decides what `/workflow-init` scaffolds; at run time only `rmt doctor` reads it (`antigravity` skips the `usage` and `budget` lines).
+- `hosts`: list of `claude`, `antigravity`, `codex`, `cursor`, `copilot` (`rmt config set hosts claude,codex`). It decides what `/workflow-init` scaffolds; at run time only `rmt doctor` reads it (without `claude` it skips the `usage`, `budget` and `plugin id` lines). `host` (`"both"`, `"claude"`, `"antigravity"`) is the older key: still read, never rewritten, and `hosts` wins when both are present. `rmt init` writes `hosts`.
 - `git.mode`: `pr`, `local` or `gitflow`. `git.merge`: `human` or `auto`. `/workflow-init` sets `git.protected` to the base branch, plus `main` in `gitflow`.
 - `git.base`: base branch. `git.protected`: branches where commits are guarded. `git.allowOnProtected`: globs of files allowed there. `git.releaseFiles`: globs allowed in a `chore(release)` commit.
 - `git.worktreeDir`: where task worktrees live.

@@ -5,7 +5,7 @@ This guide is for developers who install remontoire on their own repository and 
 Read the pages in order the first time. Later, jump to the page you need.
 
 1. [Concepts](01-concepts.md): what remontoire is for, the moving parts and how they fit together.
-2. [Setup](02-setup.md): requirements, installing on Claude Code and Antigravity, `/workflow-init`, `rmt doctor` and a first session.
+2. [Setup](02-setup.md): requirements, installing on each supported harness, `/workflow-init`, `rmt doctor` and a first session.
 3. [Daily workflow](03-daily-workflow.md): a session from brief to handoff, delegation, branches, `rmt land`.
 4. [Coordination](04-coordination.md): several sessions in one repo, locks, broadcasts, `/welcome`, multi-repo mode.
 5. [Usage limits, session budget and autopilot](05-usage-and-autopilot.md): pacing work around usage limits and running unattended.

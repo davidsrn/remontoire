@@ -6,7 +6,7 @@ Three properties hold for every hook:
 
 - They fail open. Any error, bad input or missing file makes the hook do nothing: exit 0 with no output on Claude Code, an "allow" or `{}` reply on Antigravity. A broken hook never blocks your work.
 - Most are silent in a repo without a `.remontoire.json` (see [below](#a-repo-without-remontoirejson)).
-- Only two things can be denied: a `git commit` on a protected branch, and an `Agent` launch (Claude Code) when usage, a lockout, the budget or `models.forceEffort` says no. Everything else adds context or wakes the session.
+- Only two things can be denied: a `git commit` on a protected branch (by the agent-side hook, or by the git hook), and an `Agent` launch (Claude Code) when usage, a lockout, the budget or `models.forceEffort` says no. Everything else adds context or wakes the session.
 
 ## What "session sees" means
 
@@ -104,9 +104,29 @@ Registered in the root `hooks.json` of the plugin; each command passes `--antigr
 
 There is no usage, autopilot, keepalive or compaction hook on Antigravity. Those features are Claude Code only; Antigravity gets an AGENTS.md rule instead for handoff and compaction (see [05-usage-and-autopilot.md](05-usage-and-autopilot.md#context-checkpoints-and-compaction)).
 
+## Codex, Cursor and Copilot CLI
+
+These harnesses get only part of the hook set.
+
+| Harness | Registered in | Hooks |
+|---|---|---|
+| Codex | `hooks/hooks-codex.json` | `SessionStart`: `session-brief`, `session-goal` |
+| Cursor | `hooks/hooks-cursor.json` | `sessionStart`: `session-brief`, `session-goal` |
+| Copilot CLI | `hooks/hooks.json` (the Claude file, through `.plugin/plugin.json`) | `guard-protected-commit`, `session-brief`, `session-goal`; the Claude-only hooks and broadcast delivery do nothing there |
+
+Each adapter in `hooks/_io.js` reads that harness's input and writes its output shape. `session-brief` prints the brief without the `Models:` and override lines, since these harnesses have no model table, and `session-goal` shows the goal at session start. Codex needs a one-time trust of the hooks in `/hooks`. Everything else on the Claude Code and Antigravity tables above (agent-side guard on Codex and Cursor, broadcast delivery, effort override, usage, autopilot, keepalive, budget) is absent here. These three harnesses are unverified against the real thing; Codex `${PLUGIN_ROOT}` under Windows PowerShell and Copilot on Windows are also unverified.
+
+## The git commit-msg hook
+
+The agent-side guard only sees commands the agent runs, and only on harnesses with a hook for it. The git `commit-msg` hook covers every harness, and commits you type yourself. `rmt init --apply` installs it (in the repo's hooks directory, honoring `core.hooksPath` and worktrees); it runs `rmt guard-commit --msg-file "$1"`, with the same rule as `guard-protected-commit`: allowed while a merge is in progress, otherwise every staged path must match `git.allowOnProtected` (or `git.releaseFiles` when the message contains `chore(release)`). There is no environment variable to bypass it. It is a `commit-msg` hook, not `pre-commit`, because only `commit-msg` sees the message.
+
+- It never overwrites a hook that is already there. `rmt init` prints the line to add to your own hook: `rmt guard-commit --msg-file "$1" || exit 1`.
+- It fails open: the installed script exits 0 when `rmt` is not on the PATH, and `rmt guard-commit` exits 0 on any error.
+- `rmt doctor` has a `git hook` check ([08-troubleshooting.md](08-troubleshooting.md#git-hook)).
+
 ## Duplicate hooks
 
-The plugin registers its hooks itself. If a repo's own `.claude/settings.json` also lists one of the same scripts (for example from an earlier copy of the scripts into the repo), that hook runs twice per event: its context text appears twice and a deny is issued twice. `rmt init` detects these entries (a hook command naming a plugin hook script, or a `guard-*-commit.js`), prints them under `Duplicates of plugin pieces` together with repo copies of `/broadcast` and `/welcome` (`.claude/commands/broadcast.md`, `.claude/commands/welcome.md`), and `/workflow-init` offers to remove each one ([02-setup.md](02-setup.md#duplicates)). The check is skipped when `host` is `antigravity`.
+The plugin registers its hooks itself. If a repo's own `.claude/settings.json` also lists one of the same scripts (for example from an earlier copy of the scripts into the repo), that hook runs twice per event: its context text appears twice and a deny is issued twice. `rmt init` detects these entries (a hook command naming a plugin hook script, or a `guard-*-commit.js`), prints them under `Duplicates of plugin pieces` together with repo copies of `/broadcast` and `/welcome` (`.claude/commands/broadcast.md`, `.claude/commands/welcome.md`), and `/workflow-init` offers to remove each one ([02-setup.md](02-setup.md#duplicates)). The check is skipped when `claude` is not in `hosts`.
 
 ## A repo without .remontoire.json
 
