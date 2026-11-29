@@ -73,23 +73,19 @@ remontoire is meant to sit next to the superpowers plugin, not replace it. super
 
 ## How it fits together
 
-```
-  you
-   |  pick a task
-   v
- main session (orchestrator) -- reads --> AGENTS.md, STATUS, PLAN, QUESTIONS
-   |        |                                  ^
-   |        |-- rmt goal / budget / land       | writes handoff, log, decisions
-   |        |-- rmt coord / broadcast ---> .coord/ (locks, sessions, messages)
-   |
-   |-- delegates (low / medium / high tier)
-   v
- implementer --> task branch in worktrees/<branch>
- reviewer    --> READY/NOT READY for specs, PASS/FAIL for diffs
-
- hooks (run by the host, around all of the above):
-   guard commits on protected branches, session brief,
-   broadcast inbox, usage and budget context, session goal
+```mermaid
+flowchart TD
+    you([you]) -->|pick a task| main["main session (orchestrator)"]
+    main -->|reads| state["AGENTS.md, STATUS, PLAN, QUESTIONS"]
+    main -->|writes handoff, log, decisions| state
+    main --> cli1["rmt goal / budget / land"]
+    main --> cli2["rmt coord / broadcast"]
+    cli2 --> coord[".coord/ (locks, sessions, messages)"]
+    main -->|"delegates (low / medium / high tier)"| impl[implementer]
+    main -->|delegates| rev[reviewer]
+    impl --> branch["task branch in worktrees/#lt;branch#gt;"]
+    rev --> verdict["READY/NOT READY for specs, PASS/FAIL for diffs"]
+    hooks["hooks (run by the host, around all of the above):<br/>guard commits on protected branches, session brief,<br/>broadcast inbox, usage and budget context, session goal"]
 ```
 
 A typical flow: you pick a task from PLAN.md. The main session sets a goal, writes or checks the spec, and has the reviewer confirm the design. It briefs an implementer, which works on a task branch in its own worktree. The main session runs the gate itself, has the diff reviewed, ticks the box in PLAN.md, adds a line to STATUS.md and lands the branch with `rmt land`. At the end it writes a handoff so the next session, or the same session after a compaction, can pick up cold. [Daily workflow](03-daily-workflow.md) covers this in detail.

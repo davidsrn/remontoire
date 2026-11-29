@@ -8,10 +8,9 @@ What problem this solves, for whom, and what is explicitly out of scope.
 ## Design
 Prose explanation of components, data flow, and boundaries.
 
-```text
-+-------------+       +-------------+       +-------------+
-|   Input     | ----> |  Core / API | ----> |   Output    |
-+-------------+       +-------------+       +-------------+
+```mermaid
+flowchart LR
+    input[Input] --> core["Core / API"] --> output[Output]
 ```
 
 ## Rubric
