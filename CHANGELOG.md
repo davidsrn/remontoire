@@ -8,6 +8,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt broadcast byebye` told sessions to commit and push the handoff on `main` instead of the configured `git.base` (wrong in gitflow repos with `develop`), and now says to stage only the status file by path. `/rmt:handoff` says the same.
 
 ### Added
+- `/rmt:recap` skill: a short start-of-session recap (last handoff, git since then, goal, board, next steps), on every harness.
 - `keepalive.maxWakes` (default `3`, `0` turns the hook off) replaces the fixed cap of three consecutive cache-keepalive wakes; `KEEPALIVE_MAX_WAKES` overrides it.
 - `cache-keepalive` counts session crons as pending work, and stores the latest Stop payload as `last` in its state file (`claude-keepalive/<session>.json` under the OS temp dir) to diagnose unexpected wakes.
 - Codex, Cursor and Copilot CLI support (`.codex-plugin/`, `.cursor-plugin/`, `.plugin/`, `hooks/hooks-codex.json`, `hooks/hooks-cursor.json`): the skills, `rmt`, AGENTS.md and the state files, and the session brief and goal at session start. Not on these harnesses: the agent-side commit guard on Codex and Cursor (Copilot gets it through the shared Claude hook file, unverified), broadcast delivery, effort override, usage, autopilot, keepalive and budget. They were built from the harnesses' documentation and are unverified against the real tools; Codex `${PLUGIN_ROOT}` under Windows PowerShell and Copilot on Windows are also unverified. Gemini CLI is not supported (use Antigravity).

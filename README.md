@@ -156,6 +156,7 @@ The commands are skills, so every harness gets them (on Claude Code they stay na
 
 - `/rmt:goal [set "<task>" [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
 - `/rmt:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
+- `/rmt:recap`: a short Last / Now / Next recap for the start of a session (newest handoff, git since then, goal, board); lighter than `/rmt:status`
 - `/rmt:autopilot [on|off|status]`
 - `/rmt:coord [status | claim <res> "<why>" | release <res> | wait <res> | clean]`: `clean` is `rmt coord prune`; on a protected branch it sets `COORD_WHO` when the command refuses without it
 - `/rmt:land [--cleanup]`: never passes `--run`, merges or tags
