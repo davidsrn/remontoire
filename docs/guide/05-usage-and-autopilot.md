@@ -175,23 +175,33 @@ Unreadable here means permanent: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `C
 
 You start a session at 13:05 and tell it to work through PLAN.md unattended. Defaults apply: `pause5h` 80, `stop7d` 90, `padSeconds` 120. The 5-hour window resets at 16:00.
 
-```
-13:05  rmt autopilot on   -> autopilot on (pause at 5h >= 80%, no resume at 7d >= 90%)
-13:05  Goal set from the first task. Work begins; workers are dispatched.
-14:20  Agent launch: "Session usage 5h: 58%". Normal.
-15:10  Agent launch: "Session usage 5h: 76%". Normal.
-15:35  Agent launch: usage is 81%. The launch is denied: pause.
+```mermaid
+sequenceDiagram
+    participant S as Session
+    participant H as Hooks
+    Note over S,H: 13:05
+    S->>H: rmt autopilot on
+    H-->>S: autopilot on (pause at 5h >= 80%, no resume at 7d >= 90%)
+    Note over S: 13:05 Goal set from the first task. Work begins, workers are dispatched.
+    S->>H: 14:20 Agent launch
+    H-->>S: "Session usage 5h: 58%". Normal.
+    S->>H: 15:10 Agent launch
+    H-->>S: "Session usage 5h: 76%". Normal.
+    S->>H: 15:35 Agent launch
+    H--xS: usage is 81%. The launch is denied: pause.
 ```
 
 At 15:35 the session sees the deny reason. It lets the two running workers finish, commits, writes a STATUS handoff, sends you a notification that it paused until 16:00, and ends the turn.
 
-```
-15:41  Turn ends. The Stop hook reads 5h at 82%, reset at 16:00.
-       It schedules a wake for 16:02 (reset plus 120 seconds).
-16:02  The hook reads usage again: 5h 3%, 7d 41%, budget ok, goal not done.
-       It wakes the session: "The 5h usage window has reset. Continue the plan unattended..."
-16:02  The session re-reads STATUS.md and PLAN.md, checks git status,
-       and continues from the handoff.
+```mermaid
+sequenceDiagram
+    participant S as Session
+    participant H as Stop hook
+    S->>H: 15:41 Turn ends
+    Note over H: Reads 5h at 82%, reset at 16:00.<br/>Schedules a wake for 16:02 (reset plus 120 seconds).
+    Note over H: 16:02 Reads usage again: 5h 3%, 7d 41%,<br/>budget ok, goal not done.
+    H->>S: "The 5h usage window has reset. Continue the plan unattended..."
+    Note over S: 16:02 Re-reads STATUS.md and PLAN.md, checks git status,<br/>and continues from the handoff.
 ```
 
 Variations:
