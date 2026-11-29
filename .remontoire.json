@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "git": {
+    "mode": "gitflow",
+    "base": "develop",
+    "protected": ["develop", "main"],
+    "allowOnProtected": [],
+    "merge": "human",
+    "releaseFiles": []
+  }
+}
