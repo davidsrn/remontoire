@@ -39,6 +39,7 @@ Whoever adds or moves a spec or plan updates this table.
    STATUS handoff and commit at every task boundary, and after a context compaction re-read the STATUS.md handoff first.
    If `rmt goal status` prints `no goal`, run `rmt goal set "<task>" --task "<task>" --check "{{testCommand}}"`
    (omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
+   If the check fails, fix the cause or report the failure; never run `rmt goal clear` to get past a failed check.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
    cannot spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
@@ -108,6 +109,7 @@ Whoever adds or moves a spec or plan updates this table.
 - Claim the device lock before installing or running on a device (`rmt coord claim <device> "<why>"`), `wait` if it is held, `release` after.
 - Use only the lock names in `coord.locks.shared` / `coord.locks.local` of `.remontoire.json` (the session brief lists them). For a new name, add it to `coord.locks.local` (or `shared` for a device) there instead of inventing one ad hoc.
 - To get a busy resource, use `rmt coord wait <res> "<why>"` (in the background if your tool supports it); do not poll or message.
+- A background polling loop (`until ...; do sleep N; done`) needs a deadline, e.g. `timeout 3600 bash -c 'until ...; do sleep 15; done'`. Stop it (TaskStop in Claude Code) once you have its result or no longer need it.
 - Run `beat <res>` while holding a lock for more than 10 min (locks other than `task-<id>` expire after their TTL, 15 min by default, without a heartbeat).
 - Check `rmt coord status` instead of asking other sessions what they are doing.
 - Before a history rewrite, force-push, remote change or branch switch in the main checkout, tell the sessions on the coord board first.
