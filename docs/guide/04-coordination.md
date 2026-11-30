@@ -13,6 +13,7 @@ State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`)
 Every command acts as a name:
 
 - `$COORD_WHO` if set.
+- Otherwise the name this session gave `rmt coord hello`. `hello` pins that name to the session id (`RMT_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`) in `.coord/sids/`, so a session that moves between worktrees or into the main checkout keeps one name for its locks, beats and broadcast acks. Subagents share their parent's session id, so they act under the parent's name unless they set `COORD_WHO`; a later `hello` does not replace a pin whose session is still on the board, and `bye` removes the pin only for the name that set it.
 - Otherwise the current branch name, with any character other than letters, digits, `.`, `_` and `-` replaced by `-`. A session working in `worktrees/feat-invoices` on branch `feat-invoices` is `feat-invoices`.
 
 On `main` or `master` (or a detached HEAD) there is no useful name, so `hello`, `claim`, `beat`, `release`, `wait` and `bye` refuse to run there unless `COORD_WHO` is set. Pick a fixed unique name such as `claude-docs` and prefix every call, because shell state does not persist between an agent's commands:

@@ -4,10 +4,22 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-30
+
+### Changed
+- `/rmt:recap` is now `/rmt:catchup`, so typing `/recap` no longer competes with Claude Code's built-in command.
+- AGENTS.md template: a failed goal check is fixed or reported, never bypassed with `rmt goal clear`, and background polling loops get a deadline and are stopped once their result is in (both seen in real sessions).
+
 ### Fixed
+- `rmt doctor` reported `plugin version` OK while Claude Code ran the hooks from an older cached plugin copy. It now compares `installed_plugins.json` (version, then commit for a git checkout) with the CLI and fails with the update step when they differ.
+- `rmt goal done` ran the check in `cmd.exe` on Windows, so POSIX checks such as `scripts/test.sh` failed with "'scripts' is not recognized"; it now runs them in Git Bash (the status line's shell lookup, moved to `lib/shell.js`), and a failing check prints `goal check failed (exit N): <check>` before its output.
+- A session that moved between worktrees or into the main checkout changed its coord name with the branch, so `rmt coord beat` failed on its own lock and `rmt broadcast ack` was stored under a name the sender never counted (its `status --wait` ran to the deadline). `rmt coord hello` now pins the name to the session id, coord and broadcast use it, and `rmt coord beat` says why it failed (`<res> held by <owner>, not <who>` or `<res> not held`); `rmt broadcast ack` warns when its name is not on the board.
+- `cache-keepalive` counted the live-update monitors Claude Code arms on every artifact publish as pending work, so any session that had published an artifact was woken up to `keepalive.maxWakes` times while idle.
+- A `cache-keepalive` wake told the agent not to check anything, so a forgotten polling loop (`until grep ...; do sleep 5; done`) kept waking an idle session while the agent replied that nothing was running. The wake message now lists the pending tasks and tells the agent to stop the ones it no longer needs with TaskStop.
 - `rmt broadcast byebye` told sessions to commit and push the handoff on `main` instead of the configured `git.base` (wrong in gitflow repos with `develop`), and now says to stage only the status file by path. `/rmt:handoff` says the same.
 
 ### Added
+- `/rmt:catchup` skill: a short start-of-session catch-up (last handoff, git since then, goal, board, next steps), on every harness.
 - `keepalive.maxWakes` (default `3`, `0` turns the hook off) replaces the fixed cap of three consecutive cache-keepalive wakes; `KEEPALIVE_MAX_WAKES` overrides it.
 - `cache-keepalive` counts session crons as pending work, and stores the latest Stop payload as `last` in its state file (`claude-keepalive/<session>.json` under the OS temp dir) to diagnose unexpected wakes.
 - Codex, Cursor and Copilot CLI support (`.codex-plugin/`, `.cursor-plugin/`, `.plugin/`, `hooks/hooks-codex.json`, `hooks/hooks-cursor.json`): the skills, `rmt`, AGENTS.md and the state files, and the session brief and goal at session start. Not on these harnesses: the agent-side commit guard on Codex and Cursor (Copilot gets it through the shared Claude hook file, unverified), broadcast delivery, effort override, usage, autopilot, keepalive and budget. They were built from the harnesses' documentation and are unverified against the real tools; Codex `${PLUGIN_ROOT}` under Windows PowerShell and Copilot on Windows are also unverified. Gemini CLI is not supported (use Antigravity).
