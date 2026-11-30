@@ -153,6 +153,16 @@ test('check runs in cwd outside a git repo', () => {
   assert.ok(fs.existsSync(path.join(dir, 'ran')));
 });
 
+test('done: wrap-up names the unticked PLAN line of the goal task', () => {
+  const t = setup();
+  t.goal(['set', 'fix login', '--task', 'Task 3']);
+  let r = t.goal(['done']);
+  assert.match(r.stdout, /PLAN line for this task is still unticked: "Task 3 login"\. Tick it once the merge is on main\./);
+  fs.writeFileSync(path.join(t.repo, 'PLAN.md'), '# Plan\n- [x] Task 3 login\n- [ ] Task 4 logout\n');
+  r = t.goal(['done']);
+  assert.doesNotMatch(r.stdout, /still unticked/);
+});
+
 test('wrapUp prompt line round-trips through bash', (ctx) => {
   const probe = spawnSync('bash', ['-c', 'true']);
   if (probe.error || probe.status !== 0) return ctx.skip('no bash');
