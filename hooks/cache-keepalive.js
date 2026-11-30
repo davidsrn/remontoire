@@ -2,7 +2,7 @@ const MARK = '[cache-keepalive]';
 const msg = (s) => MARK + ' No activity for ' + Math.round(s / 60) + ' min while background work is pending. This wake only refreshes the prompt cache: reply with one short line and end the turn. Do not poll, check status or start anything.\n';
 
 function count(t) {
-  if (Array.isArray(t)) return t.filter((x) => !x || !x.status || x.status === 'running' || x.status === 'pending').length;
+  if (Array.isArray(t)) return t.filter((x) => (!x || !x.status || x.status === 'running' || x.status === 'pending') && !(x && x.type === 'monitor' && /auto-armed on publish/.test(x.description || ''))).length;
   if (t && typeof t === 'object') return Object.keys(t).length;
   return Number(t) || 0;
 }

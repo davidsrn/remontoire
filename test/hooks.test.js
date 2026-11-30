@@ -79,6 +79,16 @@ test('keepalive', async (t) => {
   await t.test('keepalive: finished tasks do not count', async () => {
     assert.strictEqual((await ka('Stop', { background_tasks: [{ id: 'b', status: 'completed' }] })).code, 0);
   });
+  const ARMED = { id: 'smu2q9e1u', type: 'monitor', status: 'running', description: 'live updates for artifact https://claude.ai/artifact/73oixLqxwXZaWQtxUwbbuf (auto-armed on publish)' };
+  await t.test('keepalive: auto-armed artifact monitors do not count', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [ARMED, { ...ARMED, id: 'sov5uw8ep' }], session_crons: [] }, 'am')).code, 0);
+  });
+  await t.test('keepalive: auto-armed monitor plus running shell wakes', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [ARMED, { id: 'b1', type: 'shell', status: 'running' }] }, 'am2')).code, 2);
+  });
+  await t.test('keepalive: other monitors still count', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [{ id: 'm1', type: 'monitor', status: 'running', description: 'wait for CI run' }] }, 'am3')).code, 2);
+  });
   await t.test('keepalive: running task wakes after idle', async () => {
     const r = await ka('Stop', BG);
     assert.strictEqual(r.code, 2);
