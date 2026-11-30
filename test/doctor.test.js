@@ -41,7 +41,7 @@ test('all ok in a configured pr repo', () => {
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
-  assert.match(lines[8], /^OK   plugin version: 0.9.0/);
+  assert.match(lines[8], new RegExp('^OK   plugin version: ' + require('../plugin.json').version.replace(/\./g, '\\.')));
   assert.match(lines[9], /^OK   plugin id: rmt$/);
 });
 

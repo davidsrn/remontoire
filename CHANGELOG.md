@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-30
+
 ### Changed
 - `/rmt:recap` is now `/rmt:catchup`, so typing `/recap` no longer competes with Claude Code's built-in command.
 - AGENTS.md template: a failed goal check is fixed or reported, never bypassed with `rmt goal clear`, and background polling loops get a deadline and are stopped once their result is in (both seen in real sessions).
