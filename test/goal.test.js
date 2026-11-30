@@ -59,6 +59,25 @@ test('done: failing check, passing check, no check', () => {
   assert.ok(JSON.parse(fs.readFileSync(t.file, 'utf8')).doneAt);
 });
 
+test('done: POSIX-style checks run under bash', () => {
+  const t = setup();
+  t.goal(['set', 'x', '--check', 'true && echo ok']);
+  assert.strictEqual(t.goal(['done']).code, 0);
+  fs.writeFileSync(path.join(t.repo, 'x.sh'), 'exit 0\n', { mode: 0o755 });
+  t.goal(['set', 'x', '--check', './x.sh']);
+  const r = t.goal(['done']);
+  assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+});
+
+test('done: failing check prints a header with exit code and command', () => {
+  const t = setup();
+  t.goal(['set', 'x', '--check', 'echo boom && exit 3']);
+  const r = t.goal(['done']);
+  assert.strictEqual(r.code, 1);
+  assert.ok(r.stdout.startsWith('goal check failed (exit 3): echo boom && exit 3'), r.stdout);
+  assert.match(r.stdout, /\nboom/);
+});
+
 test('done without goal', () => {
   const t = setup();
   const r = t.goal(['done']);

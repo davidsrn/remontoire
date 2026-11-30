@@ -1,6 +1,6 @@
 ---
-name: recap
-description: Short start-of-session recap: what the last session did, where things stand, what is next
+name: catchup
+description: Short start-of-session catch-up: what the last session did, where things stand, what is next
 ---
 1. Read the status file (path from `state.status` in `.remontoire.json`, default `STATUS.md`). Take line 1 and the newest one or two lines starting with `HANDOFF` (directly below line 1). If there are none, say "no handoff yet".
 2. Run `git status --short`, `git branch --show-current`, `git log --oneline --since="<date of the newest handoff> 00:00"` (skip the log if there is no handoff), `git branch --no-merged <git.base>` (from `.remontoire.json`, default `main`) and `git worktree list`.

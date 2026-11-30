@@ -28,7 +28,7 @@ It greps DECISIONS.md and NICE_TO_HAVE.md rather than reading them. If line 1 of
 
 ## 2. Picking a task
 
-The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/rmt:autopilot on`), which paces it around usage limits. `/rmt:usage` shows the current 5h and 7d line; `/rmt:status` shows usage, budget, the coord board, the goal, autopilot and STATUS.md line 1 in one view. At the start of a session, `/rmt:recap` gives a short Last / Now / Next summary instead. See [Usage limits and autopilot](05-usage-and-autopilot.md).
+The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/rmt:autopilot on`), which paces it around usage limits. `/rmt:usage` shows the current 5h and 7d line; `/rmt:status` shows usage, budget, the coord board, the goal, autopilot and STATUS.md line 1 in one view. At the start of a session, `/rmt:catchup` gives a short Last / Now / Next summary instead. See [Usage limits and autopilot](05-usage-and-autopilot.md).
 
 Before a long task the agent runs `rmt budget` to see how much of the session budget is left, and picks a shorter task if little remains.
 
@@ -56,7 +56,7 @@ The `--check` command is the gate; leave it out for docs-only tasks. `/rmt:goal`
 rmt goal done
 ```
 
-With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. If the check fails it prints the last lines of its output and exits 1. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
+With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. If the check fails it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
 
 ## 4. Specs and design review
 

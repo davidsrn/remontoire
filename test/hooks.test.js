@@ -79,6 +79,28 @@ test('keepalive', async (t) => {
   await t.test('keepalive: finished tasks do not count', async () => {
     assert.strictEqual((await ka('Stop', { background_tasks: [{ id: 'b', status: 'completed' }] })).code, 0);
   });
+  const ARMED = { id: 'smu2q9e1u', type: 'monitor', status: 'running', description: 'live updates for artifact https://claude.ai/artifact/73oixLqxwXZaWQtxUwbbuf (auto-armed on publish)' };
+  await t.test('keepalive: auto-armed artifact monitors do not count', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [ARMED, { ...ARMED, id: 'sov5uw8ep' }], session_crons: [] }, 'am')).code, 0);
+  });
+  await t.test('keepalive: auto-armed monitor plus running shell wakes', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [ARMED, { id: 'b1', type: 'shell', status: 'running' }] }, 'am2')).code, 2);
+  });
+  await t.test('keepalive: wake lists pending tasks and offers TaskStop', async () => {
+    const r = await ka('Stop', { background_tasks: [ARMED, { id: 'bs52h9fdg', type: 'shell', status: 'running', description: 'until grep -q "exit:" out.txt; do sleep 5; done' }, { id: 'old', type: 'shell', status: 'completed' }] }, 'ls1');
+    assert.strictEqual(r.code, 2);
+    assert.match(r.out, /Pending: bs52h9fdg \(shell: until grep -q "exit:" out\.txt; do sleep 5; done\)\./);
+    assert.match(r.out, /TaskStop/);
+    assert.doesNotMatch(r.out, /smu2q9e1u|old \(/);
+  });
+  await t.test('keepalive: crons only, no task list', async () => {
+    const r = await ka('Stop', { background_tasks: [], session_crons: [{ id: 'c1' }] }, 'ls2');
+    assert.strictEqual(r.code, 2);
+    assert.doesNotMatch(r.out, /Pending:|TaskStop/);
+  });
+  await t.test('keepalive: other monitors still count', async () => {
+    assert.strictEqual((await ka('Stop', { background_tasks: [{ id: 'm1', type: 'monitor', status: 'running', description: 'wait for CI run' }] }, 'am3')).code, 2);
+  });
   await t.test('keepalive: running task wakes after idle', async () => {
     const r = await ka('Stop', BG);
     assert.strictEqual(r.code, 2);

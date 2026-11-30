@@ -145,13 +145,13 @@ test('9 claim respects queue', () => {
 test('10 main needs COORD_WHO', () => {
   const repo = tmpRepo({ branch: 'main' });
   const D = freshDir();
-  const r = runRmt(['coord', 'claim', 'phone', 'x'], { cwd: repo, env: { COORD_DIR: D, COORD_WHO: undefined } });
+  const r = runRmt(['coord', 'claim', 'phone', 'x'], { cwd: repo, env: { COORD_DIR: D, COORD_WHO: undefined, RMT_SESSION_ID: undefined, CLAUDE_CODE_SESSION_ID: undefined } });
   assert.strictEqual(r.code, 3);
 });
 
 test('refuses on main without COORD_WHO', () => {
   const repo = tmpRepo({ branch: 'main' });
-  const r = runRmt(['coord', 'claim', 'phone', 'x'], { cwd: repo, env: { COORD_DIR: undefined, COORD_WHO: undefined } });
+  const r = runRmt(['coord', 'claim', 'phone', 'x'], { cwd: repo, env: { COORD_DIR: undefined, COORD_WHO: undefined, RMT_SESSION_ID: undefined, CLAUDE_CODE_SESSION_ID: undefined } });
   assert.strictEqual(r.code, 3);
   assert.match(r.stderr, /^on main: set a unique name, e\.g\. COORD_WHO=<tool>-<topic> rmt coord claim \.\.\./);
   assert.ok(!fs.existsSync(path.join(repo, '.coord')) || fs.readdirSync(path.join(repo, '.coord')).length === 0);
