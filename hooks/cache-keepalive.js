@@ -1,8 +1,17 @@
 const MARK = '[cache-keepalive]';
-const msg = (s) => MARK + ' No activity for ' + Math.round(s / 60) + ' min while background work is pending. This wake only refreshes the prompt cache: reply with one short line and end the turn. Do not poll, check status or start anything.\n';
+const msg = (s, list) => MARK + ' No activity for ' + Math.round(s / 60) + ' min while background work is pending. This wake only refreshes the prompt cache.' + (list.length ? ' Pending: ' + list.join('; ') + '. If one of these is no longer needed (a polling loop whose result you already have or no longer wait for, a leftover command), stop it with TaskStop.' : '') + ' Then reply with one short line and end the turn. Do not poll, check status or start anything.\n';
+
+function pending(t) {
+  return Array.isArray(t) ? t.filter((x) => (!x || !x.status || x.status === 'running' || x.status === 'pending') && !(x && x.type === 'monitor' && /auto-armed on publish/.test(x.description || ''))) : [];
+}
+
+function describe(t) {
+  const list = pending(t).filter((x) => x && x.id).map((x) => x.id + ' (' + (x.type || 'task') + (x.description ? ': ' + String(x.description).replace(/\s+/g, ' ').slice(0, 80) : '') + ')');
+  return list.length > 5 ? list.slice(0, 5).concat('and ' + (list.length - 5) + ' more') : list;
+}
 
 function count(t) {
-  if (Array.isArray(t)) return t.filter((x) => (!x || !x.status || x.status === 'running' || x.status === 'pending') && !(x && x.type === 'monitor' && /auto-armed on publish/.test(x.description || ''))).length;
+  if (Array.isArray(t)) return pending(t).length;
   if (t && typeof t === 'object') return Object.keys(t).length;
   return Number(t) || 0;
 }
@@ -58,7 +67,7 @@ process.stdin.on('end', () => {
         n.wakes++;
         n.seq++;
         save(f, n);
-        process.stderr.write(msg(seconds));
+        process.stderr.write(msg(seconds, describe(input.background_tasks)));
         process.exitCode = 2;
       } catch (e) {}
     }, seconds * 1000);
