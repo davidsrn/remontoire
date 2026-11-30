@@ -9,10 +9,11 @@ function g(dir, ...args) {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
-function setup({ git = {}, origin = true } = {}) {
+function setup({ git = {}, origin = true, plan = null, branch = 'feat' } = {}) {
   const repo = tmpRepo();
   fs.mkdirSync(path.join(repo, '.claude'));
   fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ git }));
+  if (plan) fs.writeFileSync(path.join(repo, 'PLAN.md'), plan);
   g(repo, 'add', '-A');
   g(repo, 'commit', '-m', 'config');
   if (origin) {
@@ -21,7 +22,7 @@ function setup({ git = {}, origin = true } = {}) {
     g(repo, 'remote', 'add', 'origin', bare);
   }
   const wt = path.join(repo, 'worktrees', 'feat');
-  g(repo, 'worktree', 'add', '-b', 'feat', wt);
+  g(repo, 'worktree', 'add', '-b', branch, wt);
   fs.writeFileSync(path.join(wt, 'f.txt'), 'x\n');
   g(wt, 'add', '-A');
   g(wt, 'commit', '-m', 'feat work');
@@ -156,6 +157,23 @@ test('rmt land', async (t) => {
     assert.match(r.stdout, /removed feat/);
     assert.ok(!fs.existsSync(s.wt));
     assert.strictEqual(g(s.repo, 'branch', '--list', 'feat'), '');
+  });
+
+  await t.test('cleanup reminds when the merged task is unticked on base', () => {
+    const s = setup({ branch: 'feature/M21.62-T1-x', plan: '- [ ] M21.62 Build\n  - [ ] T1 [medium] going train\n' });
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feature/M21.62-T1-x');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_STATE: 'MERGED' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /PLAN TICK MISSING: PLAN\.md on main still has "M21\.62 T1 \[medium\] going train"/);
+    assert.match(r.stdout, /removed feature\/M21\.62-T1-x/);
+  });
+
+  await t.test('cleanup is quiet when the merged task is ticked on base', () => {
+    const s = setup({ branch: 'feature/M21.62-T1-x', plan: '- [ ] M21.62 Build\n  - [x] T1 [medium] going train\n' });
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feature/M21.62-T1-x');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_STATE: 'MERGED' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /PLAN TICK MISSING/);
   });
 
   await t.test('cleanup leaves open worktrees alone', () => {

@@ -19,6 +19,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt broadcast byebye` told sessions to commit and push the handoff on `main` instead of the configured `git.base` (wrong in gitflow repos with `develop`), and now says to stage only the status file by path. `/rmt:handoff` says the same.
 
 ### Added
+- `rmt land --cleanup` (and local `rmt land --run`) reminds when the merged task's PLAN line is still unticked on the base branch; `rmt goal done` names the goal's own unticked PLAN line.
 - `/rmt:catchup` skill: a short start-of-session catch-up (last handoff, git since then, goal, board, next steps), on every harness.
 - `keepalive.maxWakes` (default `3`, `0` turns the hook off) replaces the fixed cap of three consecutive cache-keepalive wakes; `KEEPALIVE_MAX_WAKES` overrides it.
 - `cache-keepalive` counts session crons as pending work, and stores the latest Stop payload as `last` in its state file (`claude-keepalive/<session>.json` under the OS temp dir) to diagnose unexpected wakes.
