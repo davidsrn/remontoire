@@ -1,6 +1,6 @@
 # remontoire
 
-A multi-harness workflow plugin for **Claude Code**, **Antigravity**, **Codex**, **Cursor** and **Copilot CLI**: plain-file state (`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`), design-first specs and rubrics, 3-tier effort-routed delegation, hook-enforced branch protection, usage-paced autopilot, and multi-session coordination. It is meant to sit next to the superpowers plugin, not replace it. A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
+A multi-harness workflow plugin for **Claude Code** and **Antigravity** (supported), with experimental support for **Codex**, **Cursor** and **Copilot CLI**: plain-file state (`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`), design-first specs and rubrics, 3-tier effort-routed delegation, hook-enforced branch protection, usage-paced autopilot, and multi-session coordination. It is meant to sit next to the superpowers plugin, not replace it. A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
 
 Requires Node >= 18 (standard library only, no npm install) and git. `gh` is needed for the `pr` and `gitflow` modes.
 
@@ -67,7 +67,7 @@ To put `rmt` on your shell `PATH`, run once inside the plugin checkout:
 npm link
 ```
 
-### Codex
+### Codex (experimental)
 
 ```
 codex plugin marketplace add davidsrn/remontoire
@@ -75,11 +75,11 @@ codex plugin marketplace add davidsrn/remontoire
 
 Then run `/plugins` in a session, pick the marketplace and install `rmt`. Codex does not trust bundled hooks on install: open `/hooks` once and trust the remontoire hooks (once per user; a changed hook must be trusted again).
 
-### Cursor
+### Cursor (experimental)
 
 Cursor has no install-from-git command. Either import the repository in the dashboard (Plugins & MCPs, Import from Repo, for a team marketplace), or clone it to `~/.cursor/plugins/local/rmt` and reload the window.
 
-### Copilot CLI
+### Copilot CLI (experimental)
 
 ```
 copilot plugin install davidsrn/remontoire
@@ -99,7 +99,7 @@ Gemini CLI is not supported; use Antigravity.
 
 ### What each harness gets
 
-| | Claude Code | Antigravity | Codex | Cursor | Copilot CLI |
+| | Claude Code | Antigravity | Codex (experimental) | Cursor (experimental) | Copilot CLI (experimental) |
 |---|---|---|---|---|---|
 | Skills (`/workflow-init`, `/rmt:<name>`) | yes | yes | yes | yes | yes |
 | `rmt`, AGENTS.md and state files | yes | yes | yes | yes | yes |
@@ -110,7 +110,7 @@ Gemini CLI is not supported; use Antigravity.
 | Effort override | yes | yes | no | no | no |
 | Usage, autopilot, keepalive, budget | yes | no | no | no | no |
 
-Verification: Claude Code and Antigravity are verified live. Codex, Cursor and Copilot CLI were built from their documentation and have not been run against the real harness. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows.
+Support: Claude Code and Antigravity are supported and tested live. Codex, Cursor and Copilot CLI are experimental: they were built from their documentation and have not been run against the real harness, so expect gaps and report them. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows.
 
 ### Git commit guard
 

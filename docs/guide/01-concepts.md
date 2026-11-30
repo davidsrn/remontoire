@@ -65,7 +65,7 @@ remontoire runs on Claude Code, Antigravity, Codex, Cursor and Copilot CLI. The 
 | Effort override | yes | yes | no | no | no |
 | Usage, autopilot, keepalive, budget | yes | no | no | no | no |
 
-Claude Code and Antigravity are verified live. Codex, Cursor and Copilot CLI were built from their documentation and are unverified against the real harness. Where a feature is missing, the rule in AGENTS.md is all that applies, and the git hook is the one enforcement that does not depend on the harness (see [Hooks](06-hooks.md#the-git-commit-msg-hook)).
+Claude Code and Antigravity are supported and tested live. Codex, Cursor and Copilot CLI are experimental: built from their documentation and not run against the real harness. Where a feature is missing, the rule in AGENTS.md is all that applies, and the git hook is the one enforcement that does not depend on the harness (see [Hooks](06-hooks.md#the-git-commit-msg-hook)).
 
 ### The superpowers plugin
 

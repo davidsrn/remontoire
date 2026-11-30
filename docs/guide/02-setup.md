@@ -64,7 +64,7 @@ copilot plugin install davidsrn/remontoire
 
 Copilot CLI 1.0.11 or later is needed for the session brief; earlier versions ignore `sessionStart` output.
 
-These three are unverified: they were built from each harness's documentation and not run against the real thing. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows. Gemini CLI is not supported; use Antigravity.
+These three are experimental: they were built from each harness's documentation and not run against the real thing. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows. Gemini CLI is not supported; use Antigravity.
 
 ## npm link, and why
 
