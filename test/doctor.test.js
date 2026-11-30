@@ -295,3 +295,34 @@ test('git hook line: foreign hook fails unless it calls rmt guard-commit', () =>
   r = runRmt(['doctor'], { cwd: repo, env: env() });
   assert.match(r.stdout, /^OK   git hook: /m);
 });
+
+const PKG = path.join(__dirname, '..');
+const PKG_VERSION = JSON.parse(fs.readFileSync(fs.existsSync(path.join(PKG, 'plugin.json')) ? path.join(PKG, 'plugin.json') : path.join(PKG, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+
+function versionRun(entry) {
+  const { repo, e } = idEnv(entry ? { 'plugins/installed_plugins.json': { plugins: { 'rmt@remontoire': [entry] } } } : {});
+  return runRmt(['doctor'], { cwd: repo, env: e });
+}
+
+test('doctor plugin version: ok without installed_plugins.json', () => {
+  const r = versionRun(null);
+  assert.ok(r.stdout.includes('OK   plugin version: ' + PKG_VERSION), r.stdout);
+});
+
+test('doctor plugin version: installed version mismatch fails', () => {
+  const r = versionRun({ scope: 'user', version: '0.0.1' });
+  assert.strictEqual(r.code, 1);
+  assert.ok(r.stdout.includes('FAIL plugin version: installed plugin 0.0.1, rmt ' + PKG_VERSION + ': run /plugin update rmt@remontoire'), r.stdout);
+});
+
+test('doctor plugin version: same version, different commit fails', () => {
+  const r = versionRun({ scope: 'user', version: PKG_VERSION, gitCommitSha: '0000000000000000000000000000000000000000' });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL plugin version: installed plugin at 0000000, rmt at [0-9a-f]{7} \(same version /m);
+});
+
+test('doctor plugin version: same version and commit is ok', () => {
+  const head = require('../lib/git').git(PKG, ['rev-parse', 'HEAD']);
+  const r = versionRun({ scope: 'user', version: PKG_VERSION, gitCommitSha: head });
+  assert.ok(r.stdout.includes('OK   plugin version: ' + PKG_VERSION), r.stdout);
+});
