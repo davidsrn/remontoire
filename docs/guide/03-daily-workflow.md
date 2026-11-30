@@ -56,7 +56,7 @@ The `--check` command is the gate; leave it out for docs-only tasks. `/rmt:goal`
 rmt goal done
 ```
 
-With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. If the check fails it prints the last lines of its output and exits 1. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
+With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. If the check fails it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
 
 ## 4. Specs and design review
 

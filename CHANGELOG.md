@@ -5,6 +5,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Fixed
+- `rmt goal done` ran the check in `cmd.exe` on Windows, so POSIX checks such as `scripts/test.sh` failed with "'scripts' is not recognized"; it now runs them in Git Bash (the status line's shell lookup, moved to `lib/shell.js`), and a failing check prints `goal check failed (exit N): <check>` before its output.
+- A session that moved between worktrees or into the main checkout changed its coord name with the branch, so `rmt coord beat` failed on its own lock and `rmt broadcast ack` was stored under a name the sender never counted (its `status --wait` ran to the deadline). `rmt coord hello` now pins the name to the session id, coord and broadcast use it, and `rmt coord beat` says why it failed (`<res> held by <owner>, not <who>` or `<res> not held`); `rmt broadcast ack` warns when its name is not on the board.
+- `cache-keepalive` counted the live-update monitors Claude Code arms on every artifact publish as pending work, so any session that had published an artifact was woken up to `keepalive.maxWakes` times while idle.
 - `rmt broadcast byebye` told sessions to commit and push the handoff on `main` instead of the configured `git.base` (wrong in gitflow repos with `develop`), and now says to stage only the status file by path. `/rmt:handoff` says the same.
 
 ### Added
