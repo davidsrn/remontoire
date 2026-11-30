@@ -19,7 +19,7 @@ OK   usage: readable
 OK   budget: pct 3.2 pts/10 pts (estimate)
 OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
-OK   plugin version: 0.1.0
+OK   plugin version: 1.0.0
 OK   plugin id: rmt
 OK   git hook: /home/you/acme-api/.git/hooks/commit-msg
 OK   multi-repo: off
@@ -73,7 +73,7 @@ Fails when the coordination directory (`<main checkout>/.coord`, or `$COORD_DIR`
 
 ### plugin version
 
-Prints the installed plugin version. Fails only if the plugin's own manifest cannot be read, which means a broken install: reinstall the plugin.
+Prints the plugin version. In Claude Code the hooks run from a cached copy of the plugin (listed in `~/.claude/plugins/installed_plugins.json`), which can lag behind the `rmt` on your PATH. The check fails when that copy has a different version (`installed plugin 0.9.0, rmt 1.0.0`), or the same version at a different commit when `rmt` runs from a git checkout (`installed plugin at ee9cb7e, rmt at ade2cd5`). Run `/plugin update rmt@remontoire` (bump the version first if you changed the code without one), then restart the session. It also fails if the plugin's own manifest cannot be read, which means a broken install: reinstall the plugin.
 
 ### plugin id
 
