@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+const { exitCodeFor } = require('../lib/coord');
 
 const RMT = path.resolve(__dirname, '..', 'bin', 'rmt');
 
@@ -20,18 +21,21 @@ function coord(D, who, args, extra = {}) {
   });
 }
 
-function coordAsync(D, who, args, extra = {}) {
-  return new Promise((resolve) => {
-    const p = spawn('node', [RMT, 'coord', ...args], {
-      cwd: D,
-      env: { ...process.env, COORD_DIR: D, COORD_TTL: '5', COORD_POLL: '1', COORD_WHO: who, ...extra },
-    });
-    let stdout = '';
-    let stderr = '';
-    p.stdout.on('data', (b) => (stdout += b));
-    p.stderr.on('data', (b) => (stderr += b));
-    p.on('close', (code) => resolve({ code, stdout, stderr }));
+function coordProc(D, who, args, extra = {}) {
+  const p = spawn('node', [RMT, 'coord', ...args], {
+    cwd: D,
+    env: { ...process.env, COORD_DIR: D, COORD_TTL: '5', COORD_POLL: '1', COORD_WHO: who, ...extra },
   });
+  let stdout = '';
+  let stderr = '';
+  p.stdout.on('data', (b) => (stdout += b));
+  p.stderr.on('data', (b) => (stderr += b));
+  const done = new Promise((resolve) => p.on('close', (code) => resolve({ code, stdout, stderr })));
+  return { p, done };
+}
+
+function coordAsync(D, who, args, extra = {}) {
+  return coordProc(D, who, args, extra).done;
 }
 
 test('with runs command cleanly without claimed/released chatter and frees lock', () => {
@@ -137,5 +141,72 @@ test('with waits for lock release then runs command', async () => {
   const r = await job;
   assert.strictEqual(r.code, 0, r.stderr);
   assert.strictEqual(r.stdout.trim(), 'acquired');
+  assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
+});
+
+test('exitCodeFor maps exit codes and signals to 128 + signal', () => {
+  assert.strictEqual(exitCodeFor(0, null), 0);
+  assert.strictEqual(exitCodeFor(1, null), 1);
+  assert.strictEqual(exitCodeFor(2, null), 2);
+  assert.strictEqual(exitCodeFor(null, 'SIGINT'), 130);
+  assert.strictEqual(exitCodeFor(null, 'SIGKILL'), 137);
+  assert.strictEqual(exitCodeFor(null, 'SIGTERM'), 143);
+  assert.strictEqual(exitCodeFor(null, 'NO_SUCH_SIGNAL'), 1);
+  assert.strictEqual(exitCodeFor(null, null), 1);
+  assert.strictEqual(exitCodeFor(undefined, undefined), 1);
+});
+
+test('with returns 137 and releases lock when child dies from SIGKILL', { skip: process.platform === 'win32' }, () => {
+  const D = freshDir();
+  const r = coord(D, 'A', ['with', 'phone', 'sig', '--', 'kill -9 $$']);
+  assert.strictEqual(r.code, 137, r.stderr);
+  assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
+});
+
+test('with warns once on stderr when heartbeat fails and preserves child exit code', async () => {
+  const D = freshDir();
+  const ownerFile = path.join(D, 'locks', 'phone', 'owner');
+  const job = coordAsync(D, 'A', ['with', 'phone', 'long', '--', 'node', '-e', 'setTimeout(() => process.exit(7), 2700)'], { COORD_TTL: '3' });
+  for (let i = 0; i < 60 && !fs.existsSync(ownerFile); i++) {
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.ok(fs.existsSync(ownerFile), 'lock should be acquired');
+  fs.rmSync(path.join(D, 'locks', 'phone'), { recursive: true, force: true });
+  const r = await job;
+  assert.strictEqual(r.code, 7, r.stderr);
+  const warnings = r.stderr.match(/\[rmt coord with\] warning: heartbeat failed for phone/g) || [];
+  assert.strictEqual(warnings.length, 1, r.stderr);
+  assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
+});
+
+test('with forwards SIGTERM and lets trapping child exit cleanly', { skip: process.platform === 'win32' }, async () => {
+  const D = freshDir();
+  const ready = path.join(D, 'ready');
+  const cleaned = path.join(D, 'cleaned');
+  const script = "const fs = require('fs'); process.on('SIGTERM', () => { fs.writeFileSync(process.argv[2], 'ok'); process.exit(0); }); fs.writeFileSync(process.argv[1], '1'); setInterval(() => {}, 1000);";
+  const { p, done } = coordProc(D, 'A', ['with', 'phone', 'trap', '--', 'exec', 'node', '-e', script, ready, cleaned]);
+  for (let i = 0; i < 60 && !fs.existsSync(ready); i++) {
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.ok(fs.existsSync(ready), 'child should be ready');
+  p.kill('SIGTERM');
+  const r = await done;
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.strictEqual(fs.readFileSync(cleaned, 'utf8'), 'ok');
+  assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
+});
+
+test('with kills child ignoring SIGTERM after grace period and exits 143', { skip: process.platform === 'win32' }, async () => {
+  const D = freshDir();
+  const ready = path.join(D, 'ready');
+  const script = "const fs = require('fs'); process.on('SIGTERM', () => {}); fs.writeFileSync(process.argv[1], '1'); setInterval(() => {}, 1000);";
+  const { p, done } = coordProc(D, 'A', ['with', 'phone', 'ignore', '--', 'exec', 'node', '-e', script, ready], { COORD_KILL_GRACE_MS: '200' });
+  for (let i = 0; i < 60 && !fs.existsSync(ready); i++) {
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.ok(fs.existsSync(ready), 'child should be ready');
+  p.kill('SIGTERM');
+  const r = await done;
+  assert.strictEqual(r.code, 143, r.stderr);
   assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
 });

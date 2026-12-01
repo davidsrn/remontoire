@@ -143,7 +143,7 @@ Run `rmt land --run` to execute them. The main checkout must be on the base bran
 rmt land --cleanup
 ```
 
-removes worktrees and branches whose work is already on the base branch: in `pr` and `gitflow` modes via `gh` (falling back to strict git ancestry when offline or without `gh`), and in `local` mode via strict git ancestry (skipping 0-commit worktrees at the base tip). It also runs `git worktree prune` and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories. The session brief reminds you when there are merged worktrees to clean up.
+removes worktrees and branches whose work is already on the base branch: in `pr` and `gitflow` modes via `gh` (falling back to strict git ancestry when offline or without `gh`), and in `local` mode via strict git ancestry (skipping branches with no commits of their own). It also runs `git worktree prune` and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories. The session brief reminds you when there are merged worktrees to clean up.
 
 ## 7. Recording the result
 

@@ -56,7 +56,7 @@ Use only the names listed in `coord.locks.shared` and `coord.locks.local` in `.r
 rmt coord wait phone "run UI tests" 600
 ```
 
-`wait` joins a first-in, first-out queue. It prints `claimed phone` when it is your turn and exits 0. The third argument is a timeout in seconds; on timeout it exits 2. Leave it out to wait indefinitely. While it waits it checks every 10 seconds (`COORD_POLL`). A plain `claim` on a lock that has a queue is refused with `queued <name>: <who...>; use wait`, so nobody jumps the line. Agents are told to run `wait` in the background when their tool supports it, and not to poll or message other sessions.
+`wait` joins a first-in, first-out queue. It prints `claimed phone` when it is your turn and exits 0. The third argument is a timeout in seconds; on timeout it exits 2. Leave it out to wait indefinitely. While it waits it checks every 10 seconds (`COORD_POLL`, clamped to the remaining timeout so short timeouts return promptly at the deadline). A plain `claim` on a lock that has a queue is refused with `queued <name>: <who...>; use wait`, so nobody jumps the line. Agents are told to run `wait` in the background when their tool supports it, and not to poll or message other sessions.
 
 ### Heartbeats and lock TTLs
 
@@ -66,7 +66,7 @@ Locks other than `task-*` expire after 15 minutes without a heartbeat. For long 
 rmt coord with phone "run UI tests" -- ./scripts/device-tests.sh
 ```
 
-It waits in the FIFO queue if held (default 900 seconds; pass `--wait <s>` or `--no-wait`), auto-heartbeats the lock at `ttl/3` while the command runs, and releases it on exit or signal. Wrapper messages go to stderr with `[rmt coord with]`, and wrapper errors use exit codes `64` (usage), `124` (wait timeout), or `125` (held under `--no-wait` or missing `COORD_WHO`); otherwise it exits with the child command's exit code.
+It waits in the FIFO queue if held (default 900 seconds; pass `--wait <s>` or `--no-wait`), auto-heartbeats the lock at `ttl/3` while the command runs (printing a one-time `[rmt coord with] warning:` to stderr if heartbeat fails), and releases it on exit or signal. Wrapper messages go to stderr with `[rmt coord with]`, and wrapper errors use exit codes `64` (usage), `124` (wait timeout), or `125` (held under `--no-wait` or missing `COORD_WHO`); otherwise it exits with the child command's exit code (or `128 + signal` if terminated by a signal).
 
 When holding a lock across separate shell calls instead of a single command, refresh it manually:
 

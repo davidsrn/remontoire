@@ -5,10 +5,11 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
-- `rmt coord with <res> "<why>" [--wait <s> | --no-wait] -- <cmd...>`: acquire a coordination lock (FIFO wait default 900 s), run `<cmd...>` with auto-heartbeat at `ttl/3`, and guarantee release on exit or signal (wrapper stderr prefix `[rmt coord with]`, exit codes `64` usage, `124` timeout, `125` held under `--no-wait` or missing `COORD_WHO`, otherwise child exit code).
+- `rmt coord with <res> "<why>" [--wait <s> | --no-wait] -- <cmd...>`: acquire a coordination lock (FIFO wait default 900 s), run `<cmd...>` with auto-heartbeat at `ttl/3` (printing a one-time `[rmt coord with] warning:` to stderr on heartbeat failure), and guarantee release on exit or signal (wrapper stderr prefix `[rmt coord with]`, exit codes `64` usage, `124` timeout, `125` held under `--no-wait` or missing `COORD_WHO`, otherwise child exit code or `128 + signal`).
 
 ### Changed
-- `rmt land --cleanup` now works in `local` mode and offline via strict git ancestry (skipping 0-commit worktrees at the base tip), runs `git worktree prune`, and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories.
+- `rmt land --cleanup` now works in `local` mode and offline via strict git ancestry (skipping branches with no commits of their own), runs `git worktree prune`, and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories.
+- `rmt coord wait` now clamps each poll sleep to the remaining timeout instead of always sleeping the full `COORD_POLL` interval, so short timeouts return promptly at the deadline.
 
 ## [1.0.0] - 2026-11-30
 
