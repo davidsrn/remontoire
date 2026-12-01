@@ -56,7 +56,7 @@ On a prompt the same text is only added, never denied.
 
 ### cache-keepalive
 
-On `Stop`, if background tasks or session crons are still pending, waits `keepalive.seconds` (default 3300) and then wakes the idle session with a message asking for a one-line reply, so the prompt cache stays warm. At most `keepalive.maxWakes` wakes in a row (default 3, `0` = off); a prompt of yours resets the count. The latest Stop payload is saved as `last` in `claude-keepalive/<session>.json` under the OS temp dir. Runs without a config too. See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#cache-keepalive).
+On `Stop`, if background tasks or session crons are still pending, waits `keepalive.seconds` (default 3300) and then wakes the idle session with a message asking for a one-line reply, so the prompt cache stays warm. At most `keepalive.maxWakes` wakes in a row (default 3, `0` = off); a prompt of yours resets the count. Under API billing it does not wake unless the interval is set explicitly (`KEEPALIVE_SECONDS` or `keepalive.seconds` in the config file), because the cache TTL there is 5 minutes. The latest Stop payload is saved as `last` in `claude-keepalive/<session>.json` under the OS temp dir. Runs without a config too. See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#cache-keepalive).
 
 ### autopilot-resume
 

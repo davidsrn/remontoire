@@ -22,6 +22,12 @@ function size(t) {
   return 0;
 }
 
+function explicit(l) {
+  try {
+    return typeof JSON.parse(require('fs').readFileSync(require('path').join(l.root, l.configPath), 'utf8')).keepalive.seconds === 'number';
+  } catch (e) { return false; }
+}
+
 let raw = '';
 process.stdout.on('error', () => {});
 process.stderr.on('error', () => {});
@@ -47,7 +53,9 @@ process.stdin.on('end', () => {
     const input = JSON.parse(raw);
     const sid = String(input.session_id || '').replace(/[^\w-]/g, '');
     if (!sid || input.agent_id) return;
-    const ka = loadConfig(winPath(input.cwd || process.cwd())).config.keepalive;
+    const cwd = winPath(input.cwd || process.cwd());
+    const loaded = loadConfig(cwd);
+    const ka = loaded.config.keepalive;
     const seconds = Number(process.env.KEEPALIVE_SECONDS || ka.seconds);
     const maxWakes = Number(process.env.KEEPALIVE_MAX_WAKES || ka.maxWakes);
     const f = path.join(DIR, sid + '.json');
@@ -59,6 +67,7 @@ process.stdin.on('end', () => {
     if (ev === 'Stop') s.last = { at: new Date().toISOString(), background_tasks: input.background_tasks, session_crons: input.session_crons };
     save(f, s);
     if (ev !== 'Stop' || count(input.background_tasks) + size(input.session_crons) === 0 || s.wakes >= maxWakes) return;
+    if (!process.env.KEEPALIVE_SECONDS && !explicit(loaded) && require('../lib/usage').apiBilling(cwd)) return;
     const seq = s.seq;
     setTimeout(() => {
       try {
