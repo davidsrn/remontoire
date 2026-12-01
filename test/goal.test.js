@@ -19,7 +19,7 @@ function setup(cfg = {}) {
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, ...cfg }));
   fs.writeFileSync(path.join(repo, 'PLAN.md'), '# Plan\n- [x] Task 1 done\n- [ ] Task 3 login\n- [ ] Task 4 logout\n');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-'));
-  const env = { ...BLANK, AUTOPILOT_DIR: dir, RMT_SESSION_ID: 's1', CLAUDE_CODE_SESSION_ID: '' };
+  const env = { ...BLANK, AUTOPILOT_DIR: dir, RMT_SESSION_ID: 's1', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '' };
   const goal = (args, opts = {}) => runRmt(['goal', ...args], { cwd: opts.cwd || repo, env: { ...env, ...(opts.env || {}) } });
   return { repo, dir, env, goal, file: path.join(dir, 's1.goal.json') };
 }

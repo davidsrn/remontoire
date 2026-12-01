@@ -31,7 +31,7 @@ Non-trivial work starts with a design document in `docs/specs/`, written from `d
 
 ### The rmt CLI
 
-`rmt` is the tool agents and you call from a shell. Its commands cover the day-to-day loop (`goal`, `land`, `budget`), coordination between sessions (`coord`, `broadcast`), usage pacing (`usage`, `autopilot`, `statusline`) and setup (`init`, `doctor`). The full list is in the [README reference](../../README.md#rmt-reference). It needs only Node and git.
+`rmt` is the tool agents and you call from a shell. Its commands cover the day-to-day loop (`start`, `status`, `goal`, `handoff`, `land`, `budget`), coordination between sessions (`coord`, `broadcast`), usage pacing (`usage`, `autopilot`, `statusline`) and setup (`init`, `doctor`). The full list is in the [README reference](../../README.md#rmt-reference). It needs only Node and git.
 
 ### Hooks
 
@@ -55,7 +55,7 @@ Tasks are routed to one of three tiers, `low`, `medium` and `high`, each mapped 
 
 remontoire runs on Claude Code, Antigravity, Codex, Cursor and Copilot CLI. The state files, `rmt` and `AGENTS.md` are the same everywhere. What differs is the plumbing: Claude Code uses `.claude/agents/`, `CLAUDE.md` and the hooks in `hooks/hooks.json`; Antigravity uses `.agents/agents/`, `.agents/rules/antigravity.md` and the root `hooks.json`; Codex, Cursor and Copilot read `AGENTS.md`. The `hosts` setting lists the harnesses a repo uses and decides which files `/workflow-init` scaffolds. Gemini CLI is not supported; use Antigravity.
 
-| | Claude Code | Antigravity | Codex | Cursor | Copilot CLI |
+| | Claude Code | Antigravity | Codex (experimental) | Cursor (experimental) | Copilot CLI (experimental) |
 |---|---|---|---|---|---|
 | Skills, `rmt`, AGENTS.md and state files | yes | yes | yes | yes | yes |
 | Session brief and goal at session start | yes | yes | yes | yes | yes |
@@ -63,9 +63,10 @@ remontoire runs on Claude Code, Antigravity, Codex, Cursor and Copilot CLI. The 
 | Agent-side commit guard | yes | yes | no | no | yes (loads the Claude hook file) |
 | Broadcast delivery | yes | yes | no | no | no |
 | Effort override | yes | yes | no | no | no |
+| Local `onNotify` / `onStop` hooks | yes | yes | no | no | no |
 | Usage, autopilot, keepalive, budget | yes | no | no | no | no |
 
-Claude Code and Antigravity are verified live. Codex, Cursor and Copilot CLI were built from their documentation and are unverified against the real harness. Where a feature is missing, the rule in AGENTS.md is all that applies, and the git hook is the one enforcement that does not depend on the harness (see [Hooks](06-hooks.md#the-git-commit-msg-hook)).
+Claude Code and Antigravity are supported and tested live. Codex, Cursor and Copilot CLI are experimental: built from their documentation and not run against the real harness. Where a feature is missing, the rule in AGENTS.md is all that applies, and the git hook is the one enforcement that does not depend on the harness (see [Hooks](06-hooks.md#the-git-commit-msg-hook)).
 
 ### The superpowers plugin
 
@@ -78,16 +79,16 @@ flowchart TD
     you([you]) -->|pick a task| main["main session (orchestrator)"]
     main -->|reads| state["AGENTS.md, STATUS, PLAN, QUESTIONS"]
     main -->|writes handoff, log, decisions| state
-    main --> cli1["rmt goal / budget / land"]
+    main --> cli1["rmt start / status / goal / budget / handoff / land"]
     main --> cli2["rmt coord / broadcast"]
     cli2 --> coord[".coord/ (locks, sessions, messages)"]
     main -->|"delegates (low / medium / high tier)"| impl[implementer]
     main -->|delegates| rev[reviewer]
     impl --> branch["task branch in worktrees/#lt;branch#gt;"]
     rev --> verdict["READY/NOT READY for specs, PASS/FAIL for diffs"]
-    hooks["hooks (run by the host, around all of the above):<br/>guard commits on protected branches, session brief,<br/>broadcast inbox, usage and budget context, session goal"]
+    hooks["hooks (run by the host, around all of the above):<br/>guard commits on protected branches, session brief,<br/>broadcast inbox, usage and budget context, session goal, stop-notify"]
 ```
 
-A typical flow: you pick a task from PLAN.md. The main session sets a goal, writes or checks the spec, and has the reviewer confirm the design. It briefs an implementer, which works on a task branch in its own worktree. The main session runs the gate itself, has the diff reviewed, ticks the box in PLAN.md, adds a line to STATUS.md and lands the branch with `rmt land`. At the end it writes a handoff so the next session, or the same session after a compaction, can pick up cold. [Daily workflow](03-daily-workflow.md) covers this in detail.
+A typical flow: you pick a task from PLAN.md. The main session sets a goal, writes or checks the spec, and has the reviewer confirm the design. It briefs an implementer, which works on a task branch in its own worktree. The main session runs the gate itself, has the diff reviewed, and lands the branch with `rmt land`; once the merge is on the base branch it ticks the box in PLAN.md and adds a line to STATUS.md (or commits them on the task branch right before landing when docs are disallowed on the base branch). At the end it writes a handoff so the next session, or the same session after a compaction, can pick up cold. [Daily workflow](03-daily-workflow.md) covers this in detail.
 
 Next: [Setup](02-setup.md).

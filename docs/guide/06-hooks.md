@@ -23,7 +23,7 @@ Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
 | `PreToolUse` | `Bash\|PowerShell` | `guard-protected-commit` |
 | `PreToolUse` | `Agent` | `usage-context` |
 | `UserPromptSubmit` | | `usage-context`, `cache-keepalive`, `autopilot-resume`, `broadcast-inbox`, `session-goal` |
-| `Stop` | | `cache-keepalive`, `autopilot-resume`, `broadcast-inbox` (all background, can wake the session) |
+| `Stop` | | `cache-keepalive`, `autopilot-resume`, `broadcast-inbox` (background, can wake the session), `stop-notify` (synchronous) |
 | `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal`, `autopilot-compact` |
 | `PreCompact` | | `autopilot-compact` |
 | `PostToolUse` | | `broadcast-inbox` |
@@ -39,7 +39,7 @@ Task work is not committed on main (protected in .remontoire.json). Disallowed f
 Use a worktree under worktrees/main and land it with rmt land.
 ```
 
-A merge in progress (a `MERGE_HEAD` exists) is always allowed, so resolving a merge on `main` is not blocked. The hook only reads the command text, so it guards commits made by the agent, not commits you type in your own terminal.
+A merge in progress (a `MERGE_HEAD` exists) is always allowed, so resolving a merge on `main` is not blocked. The agent-side hook only reads the command text, while the git `commit-msg` hook enforces the same rule in your own terminal (see [The git commit-msg hook](#the-git-commit-msg-hook)).
 
 `/workflow-init` sets `git.protected` to your base branch and, in `local` mode or when you answer yes to docs-only commits, allows docs and config files on it. See [07-configuration.md](07-configuration.md#git).
 
@@ -56,7 +56,7 @@ On a prompt the same text is only added, never denied.
 
 ### cache-keepalive
 
-On `Stop`, if background tasks or session crons are still pending, waits `keepalive.seconds` (default 3300) and then wakes the idle session with a message asking for a one-line reply, so the prompt cache stays warm. At most `keepalive.maxWakes` wakes in a row (default 3, `0` = off); a prompt of yours resets the count. The latest Stop payload is saved as `last` in `claude-keepalive/<session>.json` under the OS temp dir. Runs without a config too. See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#cache-keepalive).
+On `Stop`, if background tasks or session crons are still pending (excluding live-update artifact monitors), waits `keepalive.seconds` (default 3300) and then wakes the idle session with the pending list (suggesting `TaskStop` for unneeded ones) and a request for a one-line reply, so the prompt cache stays warm. At most `keepalive.maxWakes` wakes in a row (default 3, `0` = off); a prompt of yours resets the count. Under API billing it does not wake unless the interval is set explicitly (`KEEPALIVE_SECONDS` or `keepalive.seconds` in the config file), because the cache TTL there is 5 minutes. The latest Stop payload is saved as `last` in `claude-keepalive/<session>.json` under the OS temp dir. Runs without a config too (except under API billing unless `KEEPALIVE_SECONDS` is set). See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#cache-keepalive).
 
 ### autopilot-resume
 
@@ -85,6 +85,10 @@ On `SessionStart` and `UserPromptSubmit`, prints the session goal. With a goal: 
 
 Only for the main session with autopilot on. On `PreCompact`, prints instructions for the compaction summary (keep the latest handoff, plan step, running workers, goal, last commit). On `SessionStart` after a compaction, prints a reload prompt with STATUS line 1 and the latest handoff, and clears the checkpoint marker so the next context fill can trigger a new checkpoint.
 
+### stop-notify
+
+Synchronous `Stop` hook for the main session (subagents are ignored). When local `onNotify` or `onStop` commands are configured (env, `.remontoire.local.json`, or `~/.remontoire/config.json`) and a stop reason (`goal`, `budget`, `weekly`, `blocked`, or `all_done`) matches, runs `onNotify` once per token and runs `onStop` once per token only when all 4 safety gates hold (no subagents, no pending background tasks/crons, last live session, and every worktree clean and pushed). See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notifications-and-stop-hooks-onnotify--onstop).
+
 ## Antigravity
 
 Registered in the root `hooks.json` of the plugin; each command passes `--antigravity` so the hook reads and writes Antigravity's JSON shapes. Antigravity has fewer events, and only a subset of the hooks apply.
@@ -95,16 +99,17 @@ Registered in the root `hooks.json` of the plugin; each command passes `--antigr
 | `PreToolUse` | `invoke_subagent` | `effort-override` |
 | `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal` |
 | `PreInvocation` | | `broadcast-inbox`, `session-goal` |
-| `Stop` | | `broadcast-inbox` |
+| `Stop` | | `broadcast-inbox`, `stop-notify` |
 
 - `guard-protected-commit` works as on Claude Code. A denial is `{"decision":"deny","reason":...}`; anything else is `{"decision":"allow"}`.
 - `effort-override` does not deny. When `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set, it rewrites the `Model` argument of a subagent launch to the Antigravity model for that tier (`models.antigravity.*`), so the session cannot pick a different one.
 - `session-brief` and `session-goal` print the same text as on Claude Code, injected as a system message. The brief does not record a pct-budget baseline.
 - `broadcast-inbox` delivers messages at `PreInvocation` (before each model call). At `Stop` it runs synchronously: if a message is waiting, it answers `continue` with the message as the reason, so the session does not end. It does not poll for later arrivals, so an idle Antigravity session gets a message at its next invocation, not before.
+- `stop-notify` runs on `Stop` synchronously as well: it checks `input.fullyIdle !== false` for background-work gating and triggers local `onNotify` / `onStop` on `goal`, `blocked`, and `all_done` (skipping Claude-only `budget` and `weekly`).
 
 There is no usage, autopilot, keepalive or compaction hook on Antigravity. Those features are Claude Code only; Antigravity gets an AGENTS.md rule instead for handoff and compaction (see [05-usage-and-autopilot.md](05-usage-and-autopilot.md#context-checkpoints-and-compaction)).
 
-## Codex, Cursor and Copilot CLI
+## Codex, Cursor and Copilot CLI (experimental)
 
 These harnesses get only part of the hook set.
 
@@ -114,7 +119,7 @@ These harnesses get only part of the hook set.
 | Cursor | `hooks/hooks-cursor.json` | `sessionStart`: `session-brief`, `session-goal` |
 | Copilot CLI | `hooks/hooks.json` (the Claude file, through `.plugin/plugin.json`) | `guard-protected-commit`, `session-brief`, `session-goal`; the Claude-only hooks and broadcast delivery do nothing there |
 
-Each adapter in `hooks/_io.js` reads that harness's input and writes its output shape. `session-brief` prints the brief without the `Models:` and override lines, since these harnesses have no model table, and `session-goal` shows the goal at session start. Codex needs a one-time trust of the hooks in `/hooks`. Everything else on the Claude Code and Antigravity tables above (agent-side guard on Codex and Cursor, broadcast delivery, effort override, usage, autopilot, keepalive, budget) is absent here. These three harnesses are unverified against the real thing; Codex `${PLUGIN_ROOT}` under Windows PowerShell and Copilot on Windows are also unverified.
+Each adapter in `hooks/_io.js` reads that harness's input and writes its output shape. `session-brief` prints the brief without the `Models:` and override lines, since these harnesses have no model table, and `session-goal` shows the goal at session start. Codex needs a one-time trust of the hooks in `/hooks`. Everything else on the Claude Code and Antigravity tables above (agent-side guard on Codex and Cursor, broadcast delivery, effort override, usage, autopilot, keepalive, budget) is absent here. These three harnesses are experimental (built from documentation, not run against the real thing); Codex `${PLUGIN_ROOT}` under Windows PowerShell and Copilot on Windows are unverified.
 
 ## The git commit-msg hook
 
@@ -140,8 +145,9 @@ The config file is how a repo opts in. Without it (or with a file that is not va
 | `broadcast-inbox` | Does nothing |
 | `autopilot-resume`, `autopilot-compact` | Do nothing |
 | `effort-override` | Does nothing |
+| `stop-notify` | Does nothing |
 | `usage-context` | Still adds the plain `Session usage 5h: ...` line on `Agent` launches. No rules text, no `forceEffort`, no budget, no lockout ladder, no checkpoint, no denies from thresholds. If usage cannot be read, it stays silent. |
-| `cache-keepalive` | Still runs, with the default interval |
+| `cache-keepalive` | Still runs, with the default interval (quiet under API billing unless `KEEPALIVE_SECONDS` is set) |
 
 So installing the plugin does not change how other repos behave, apart from the usage line and the keepalive. To opt a repo in, run `/workflow-init` ([02-setup.md](02-setup.md)).
 

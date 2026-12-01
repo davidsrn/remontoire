@@ -28,7 +28,7 @@ function configure(repo, mode) {
 
 function env(extra = {}) {
   const home = tmpRoot();
-  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, PATH: BIN + path.delimiter + process.env.PATH, COORD_DIR: '', ANTHROPIC_API_KEY: '', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', CLAUDE_CONFIG_DIR: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '', ...extra };
+  return { RMT_USAGE_JSON: USAGE, RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home, PATH: BIN + path.delimiter + process.env.PATH, COORD_DIR: '', ANTHROPIC_API_KEY: '', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '', CLAUDE_CONFIG_DIR: '', CLAUDE_CODE_USE_BEDROCK: '', CLAUDE_CODE_USE_VERTEX: '', ANTHROPIC_AUTH_TOKEN: '', CLAUDE_CODE_USE_FOUNDRY: '', RMT_ON_NOTIFY: '', RMT_ON_STOP: '', ...extra };
 }
 
 test('all ok in a configured pr repo', () => {

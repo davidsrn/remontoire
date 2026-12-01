@@ -1,7 +1,7 @@
 {
   "name": "rmt",
-  "version": "1.0.0",
-  "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+  "version": "1.1.0",
+  "description": "Multi-session agent coordination and git guardrails: worktree flow, protected-branch hooks, FIFO session and device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
   "author": {
     "name": "davidsrn",
     "url": "https://github.com/davidsrn"
@@ -12,7 +12,7 @@
   "hooks": "./hooks/hooks-codex.json",
   "interface": {
     "displayName": "Remontoire",
-    "shortDescription": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+    "shortDescription": "Multi-session agent coordination and git guardrails: worktree flow, protected-branch hooks, FIFO session and device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
     "logo": "./assets/logo.svg"
   }
 }

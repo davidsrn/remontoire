@@ -69,8 +69,7 @@ test('the first-commit exception in Steps 5 skips its question in auto mode', ()
 
 test('README and CHANGELOG mention auto mode', () => {
   assert.ok(read('README.md').includes('/workflow-init auto'));
-  const unreleased = read('CHANGELOG.md').split(/\n## \[/).slice(1).find((s) => s.split('\n').slice(1).join('').trim());
-  assert.match(unreleased, /auto/);
+  assert.match(read('CHANGELOG.md'), /`\/workflow-init auto`/);
 });
 
 test('Steps handle duplicates and render-based conflict integration', () => {

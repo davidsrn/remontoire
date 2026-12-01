@@ -7,7 +7,7 @@ const ROOT = path.resolve(__dirname, '..');
 const dir = path.join(ROOT, 'skills');
 const cliSrc = fs.readFileSync(path.join(ROOT, 'lib', 'cli.js'), 'utf8');
 const known = new Set([...cliSrc.match(/const COMMANDS = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
-const SIDE_EFFECT = ['handoff', 'land', 'broadcast', 'autopilot', 'effort', 'goal', 'coord', 'config', 'welcome'];
+const SIDE_EFFECT = ['handoff', 'land', 'broadcast', 'autopilot', 'effort', 'goal', 'coord', 'config', 'welcome', 'start'];
 const NO_ARGS = "If no arguments were passed, take them from the user's request.";
 
 test('commands/ no longer exists', () => {
@@ -26,6 +26,7 @@ for (const d of fs.readdirSync(dir).filter((n) => n !== 'workflow-init' && fs.st
     for (const m of text.matchAll(/\brmt ([a-z]+)/g)) assert.ok(known.has(m[1]), 'unknown rmt subcommand: ' + m[1]);
     if (text.includes('$ARGUMENTS')) assert.ok(text.includes(NO_ARGS), 'ARGUMENTS needs the no-arguments sentence');
     assert.ok(!/AskUserQuestion|Agent tool/.test(text), 'no Claude tool names');
+    assert.ok(text.includes('bin/rmt'), 'missing bin/rmt fallback');
   });
   test('skills/' + d + ' invocation guards', () => {
     const fm = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/)[1];
@@ -36,3 +37,8 @@ for (const d of fs.readdirSync(dir).filter((n) => n !== 'workflow-init' && fs.st
     if (guarded) assert.strictEqual(fs.readFileSync(policy, 'utf8').replace(/\r\n/g, '\n'), 'policy:\n  allow_implicit_invocation: false\n');
   });
 }
+
+test('skills/workflow-init has bin/rmt fallback', () => {
+  const text = fs.readFileSync(path.join(dir, 'workflow-init', 'SKILL.md'), 'utf8');
+  assert.ok(text.includes('bin/rmt'), 'missing bin/rmt fallback');
+});

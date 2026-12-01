@@ -74,6 +74,15 @@
             "asyncRewake": true
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-notify.js\"",
+            "timeout": 75
+          }
+        ]
       }
     ],
     "SessionStart": [

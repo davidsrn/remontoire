@@ -30,7 +30,7 @@ rmt config unset usage.sessionUsd
 
 `show` lists every key with its effective value and whether it comes from the file or the default. `set` parses the value as JSON (otherwise as a string) and refuses unknown keys and values of the wrong type; `models.forceEffort`, `hosts` (a comma list such as `claude,codex`) and `host` also check their allowed values. `unset` removes the key from the file, so the default applies again. Bad usage exits 2. The file is rewritten with 2-space indentation, and it is tracked, so commit the change (on a protected branch only if `git.allowOnProtected` covers it).
 
-In Claude Code, `/rmt:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/rmt:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
+`/rmt:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/rmt:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
 
 ## Top level
 
@@ -50,6 +50,7 @@ In Claude Code, `/rmt:config` runs the same subcommands, or with no arguments sh
 | `git.allowOnProtected` | `[]` | Globs of files that may be committed directly on a protected branch. `/workflow-init` fills it with docs and config globs in `local` mode, or when you answer yes to docs-only commits. | You want to commit STATUS, PLAN and docs on `main` without a worktree. |
 | `git.merge` | `"human"` | `human`: you merge. `auto`: `rmt land` prints the reviewer and merge steps for the session. remontoire never merges for you. | Rarely. |
 | `git.worktreeDir` | `"worktrees"` | Where task worktrees live, relative to the main checkout. | The name collides with something in your repo. |
+| `git.branchPrefix` | `""` | Prefix prepended by `rmt start` when naming task branches. When empty, `rmt start` uses `"feature/"` in `gitflow` mode and `"feat/"` in `pr` / `local` modes. | Your repo uses another branch convention (or none). |
 | `git.releaseFiles` | `[]` | Globs allowed in a `chore(release)` commit on a protected branch (for a version bump file and changelog). | You cut releases from the protected branch. |
 
 ## usage
@@ -80,7 +81,7 @@ Both budgets are estimates. See [Session budget](05-usage-and-autopilot.md#sessi
 
 | Key | Default | What it changes |
 |---|---|---|
-| `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. |
+| `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. Under API billing the hook does not wake unless this is set explicitly (here or in `KEEPALIVE_SECONDS`), because the cache TTL there is 5 minutes. |
 | `keepalive.maxWakes` | `3` | Most consecutive cache-keepalive wakes; a prompt of yours resets the count. `0` turns the hook off. |
 
 ## coord
@@ -89,6 +90,7 @@ For several sessions in one repo, or several repos sharing devices. See [04-coor
 
 | Key | Default | What it changes |
 |---|---|---|
+| `coord.enabled` | `false` | When `true`, `rmt start` always registers the session and claims `task-<id>` even when no other session is currently on the board. |
 | `coord.multiRepo` | `false` | Lets repos on this machine share device locks and receive `--all` broadcasts. Switch with `rmt coord multirepo on\|off`. |
 | `coord.staleHours` | `12` | Age after which a session with no `hello` or `beat` is marked `[STALE]`, ignored by `rmt broadcast status`, and removed by `rmt coord prune`. `0` means never. |
 | `coord.locks.shared` | `["phone", "watch", "emu-*"]` | Glob names of locks shared across repos in multi-repo mode. |
@@ -107,6 +109,7 @@ Example: a database migration lock that should never expire on its own, and shor
 
 | Key | Default | What it changes |
 |---|---|---|
+| `goal.check` | `""` | Default check command recorded by `rmt start` when setting the session goal (override per call with `--check <cmd>` or skip with `--no-check`). |
 | `goal.checkTimeoutSeconds` | `600` | How long `rmt goal done` lets the check command run before killing it and its child processes. Raise it for a slow test suite. |
 
 ## models
@@ -127,7 +130,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 |---|---|---|
 | `state.status` | `"STATUS.md"` | The handoff file read by the session brief and compaction hook. |
 | `state.questions` | `"QUESTIONS.md"` | The escalation file. |
-| `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal. |
+| `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal, and `rmt land --cleanup`, local `rmt land --run`, and `rmt goal done` warn when a task's line is still unticked. |
 | `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where AGENTS.md moves the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
 
 Change these only if your repo already uses other names. Note that the AGENTS.md you scaffolded still names the default files; edit it to match.
@@ -205,6 +208,19 @@ A repo with `develop` as the integration branch and `main` as releases.
 
 Task branches are cut from and land on `develop`. A `chore(release)` commit may touch only `package.json` and `CHANGELOG.md` on a protected branch.
 
+## Local-only hooks (.remontoire.local.json)
+
+Machine-local notification and stop commands must never be placed in `.remontoire.json`. Configure them instead in untracked, git-ignored `<main checkout>/.remontoire.local.json` (which `/workflow-init` adds to `.gitignore`; pre-existing repos must add it to `.gitignore` or `.git/info/exclude`, or it is ignored for security and flagged by `rmt doctor`) or `~/.remontoire/config.json`:
+
+```json
+{
+  "onNotify": "curl -s -d \"$RMT_STOP_REASON\" https://ntfy.sh/your-topic",
+  "onStop": "systemctl suspend"
+}
+```
+
+See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notifications-and-stop-hooks-onnotify--onstop) for the 4 safety gates on `onStop` and the environment variables passed to each hook.
+
 ## Environment variables
 
 Environment variables override or supplement the file. The full list is in the [README](../../README.md#environment-variables). The ones you are most likely to use:
@@ -217,9 +233,12 @@ Environment variables override or supplement the file. The full list is in the [
 | `KEEPALIVE_SECONDS` | Overrides `keepalive.seconds`. |
 | `KEEPALIVE_MAX_WAKES` | Overrides `keepalive.maxWakes`. |
 | `COORD_TTL` | Default lock expiry in seconds when `coord.locks.ttl` has no match. |
+| `COORD_POLL` | Wait poll interval in seconds (default `10`). |
+| `COORD_KILL_GRACE_MS` | Unix grace period in ms after `SIGINT`/`SIGTERM` before `rmt coord with` force-kills the child tree (default `2000`). |
 | `COORD_WHO`, `COORD_DIR` | Session name and coordination directory. |
+| `RMT_ON_NOTIFY`, `RMT_ON_STOP` | Override local `onNotify` and `onStop` commands from `.remontoire.local.json` / `~/.remontoire/config.json` (the 4 `onStop` gates always remain enforced). |
 | `RMT_SHARED_DIR` | Shared directory for multi-repo mode (default `~/.remontoire/coord`). |
 | `RMT_USAGE_CACHE` | Usage cache file. |
 | `RMT_NO_KEYCHAIN` | `1` skips the macOS Keychain lookup. |
 | `CLAUDE_CONFIG_DIR` | Where credentials and settings are read from (default `~/.claude`). |
-| `CLAUDE_CODE_GIT_BASH_PATH` | Git Bash location for a wrapped status line on Windows. |
+| `CLAUDE_CODE_GIT_BASH_PATH` | Git Bash location used on Windows by `rmt statusline`, `rmt goal done`, and `rmt coord with`. |

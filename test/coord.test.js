@@ -88,7 +88,9 @@ test('5 FIFO order', async () => {
         return asAsync(D, w, ['release', 'phone']);
       })
     );
-    await sleep(400);
+    const qdir = path.join(D, 'queue', 'phone');
+    const queued = () => fs.existsSync(qdir) && fs.readdirSync(qdir).some((n) => n.endsWith('-' + w));
+    for (let i = 0; i < 200 && !queued(); i++) await sleep(50);
   }
   await sleep(1000);
   as(D, 'A', ['release', 'phone']);
@@ -124,8 +126,8 @@ test('7 bye releases all', () => {
 
 test('8 wait timeout', () => {
   const D = freshDir();
-  as(D, 'A', ['claim', 'phone', 'x']);
-  const rc = as(D, 'B', ['wait', 'phone', 'y', '2']).code;
+  as(D, 'A', ['claim', 'phone', 'x'], { COORD_TTL: '600' });
+  const rc = as(D, 'B', ['wait', 'phone', 'y', '2'], { COORD_TTL: '600' }).code;
   assert.strictEqual(`${rc}${fs.readdirSync(path.join(D, 'queue', 'phone')).length}`, '20');
 });
 

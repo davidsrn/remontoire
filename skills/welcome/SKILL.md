@@ -5,3 +5,5 @@ disable-model-invocation: true
 ---
 Run `rmt broadcast welcome` and show its output verbatim (the user pastes each block into a new session).
 Then suggest which sessions to restart first: device or blocking work before docs.
+
+If `rmt` is not on PATH, run `node "<plugin-root>/bin/rmt" broadcast welcome` (`../../bin/rmt` relative to this `SKILL.md`).

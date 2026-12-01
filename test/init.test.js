@@ -192,6 +192,7 @@ test('gitignore lines appended once', () => {
   const lines = fs.readFileSync(path.join(repo, '.gitignore'), 'utf8').split('\n');
   assert.strictEqual(lines.filter((l) => l === 'worktrees/').length, 1);
   assert.strictEqual(lines.filter((l) => l === '.coord/').length, 1);
+  assert.strictEqual(lines.filter((l) => l === '.remontoire.local.json').length, 1);
   assert.ok(lines.includes('node_modules/'));
 });
 
@@ -387,7 +388,7 @@ test('settings merge and gitignore are reported only when they would change', ()
   fs.writeFileSync(path.join(repo, '.gitignore'), 'worktrees/\n');
   let r = runRmt(['init', file], { cwd: repo });
   assert.match(r.stdout, /Settings merge: .*Bash\(rmt:\*\)/);
-  assert.match(r.stdout, /\.gitignore lines \.coord\/\r?$/m);
+  assert.match(r.stdout, /\.gitignore lines \.coord\/, \.remontoire\.local\.json\r?$/m);
   apply(repo, file);
   const settings = path.join(repo, '.claude', 'settings.json');
   const before = fs.statSync(settings).mtimeMs;

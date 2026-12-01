@@ -19,7 +19,7 @@ OK   usage: readable
 OK   budget: pct 3.2 pts/10 pts (estimate)
 OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
-OK   plugin version: 1.0.0
+OK   plugin version: 1.1.0
 OK   plugin id: rmt
 OK   git hook: /home/you/acme-api/.git/hooks/commit-msg
 OK   multi-repo: off
@@ -86,11 +86,15 @@ Prints the plugin version. In Claude Code the hooks run from a cached copy of th
 - `no commit-msg hook at <path>, run rmt init`: the hook was never installed (a repo set up before it existed shows this once). `rmt init <answers.json> --apply` installs it.
 - `foreign commit-msg hook at <path> does not call rmt guard-commit, run rmt init`: another hook is there and remontoire will not overwrite it. Add `rmt guard-commit --msg-file "$1"; [ $? -ne 2 ] || exit 1` to it; `rmt init` prints the line.
 
-The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so on Codex, Cursor and Copilot CLI install `rmt` globally (`npm install -g github:davidsrn/remontoire`).
+The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so when using Antigravity, Codex, Cursor or Copilot CLI (or terminals outside Claude Code), install `rmt` globally (`npm install -g remontoire`, `npm install -g github:davidsrn/remontoire` directly from GitHub before npm publish, or `npm link` from a checkout).
 
 ### multi-repo
 
 `off` or `on (shared dir ...)`. Fails if the shared directory (`~/.remontoire/coord`, or `$RMT_SHARED_DIR`) is not writable.
+
+### onNotify and onStop
+
+`local hooks` fails when `.remontoire.local.json` is tracked in git, missing from `.gitignore`/`.git/info/exclude`, or invalid JSON; untracked and git-ignored copies stay silent here for clarity. `onNotify` and `onStop` lines appear only when configured (`OK   onNotify: configured (<source>)`, `OK   onStop: configured (<source>)`). If `onStop` did not fire when expected, check the 4 gates: no active subagent, no pending background tasks or crons, no other active session (either on `.coord/sessions` or hook-tracked as busy / autopilot-on, unless `byebye` all-acked), and every existing worktree in `git worktree list` clean and pushed to `origin`.
 
 ## Codex hooks do nothing
 
@@ -100,13 +104,15 @@ Codex does not trust bundled hooks on install. Open `/hooks` and trust the remon
 
 Claude Code puts an installed plugin's `bin/` on the PATH of its Bash tool, which is why `rmt` works inside the session. The status line command does not necessarily get that PATH. Symptoms: the status line shows nothing from `rmt`, and `rmt doctor` prints `FAIL budget: usd unmeasured`.
 
-Fix: link `rmt` into your global PATH once. From a checkout of the remontoire repository:
+Fix: install `rmt` globally from npm (directly from GitHub before npm publish, or link it from a git checkout):
 
-```
-npm link
+```sh
+npm install -g remontoire
+# or directly from GitHub before npm publish:
+npm install -g github:davidsrn/remontoire
 ```
 
-Then open a new terminal and check that `rmt help` works there. `/workflow-init` only offers to write the status line when `rmt` is linked; otherwise it lists this step as a manual one.
+Then open a new terminal and check that `rmt help` works there. `/workflow-init` only offers to write the status line when `rmt` is installed globally or linked; otherwise it lists this step as a manual one.
 
 ## Usage unreadable and API billing
 
@@ -118,7 +124,7 @@ Usage limits, autopilot and the pct budget need a claude.ai subscription login. 
 
 `rmt usage` prints the reason, for example `API billing (ANTHROPIC_API_KEY)`. Remember that an environment variable set in your shell profile applies to the whole session, even if you only meant it for another tool.
 
-What to do: if you want subscription pacing, unset the variable or helper for that session. If you are on API billing on purpose, leave it: autopilot will refuse to start (by design, see [Fail-closed](05-usage-and-autopilot.md#fail-closed-on-api-billing)), and use the dollar budget (`usage.sessionUsd`) instead, with the status line installed.
+What to do: if you want subscription pacing, unset the variable or helper for that session. If you are on API billing on purpose, leave it: autopilot will refuse to start (by design, see [Fail-closed](05-usage-and-autopilot.md#fail-closed-on-api-billing)), `cache-keepalive` stays quiet unless `keepalive.seconds` or `KEEPALIVE_SECONDS` is set explicitly, and you can use the dollar budget (`usage.sessionUsd`) instead, with the status line installed.
 
 ## 429 lockouts
 
@@ -145,7 +151,7 @@ Git Bash for the wrapped status line. `rmt statusline -- '<command>'` runs your 
 
 Quoting the printed `rmt goal set` line. When `rmt goal done` succeeds, it prints a ready-to-paste `rmt goal set '...' --task '...' --check '...'` line for the next task. The quotes are POSIX shell quotes. In PowerShell, plain text between single quotes works as is, but a text containing an apostrophe is printed as `'it'\''s'`, which PowerShell does not understand. Replace `'\''` with `''` (two single quotes) before pasting, or paste it in Git Bash instead.
 
-Goal checks run in the system shell. The `--check` command of a goal runs through Node's default shell, which is `cmd.exe` on Windows, not Git Bash. Keep checks to something both understand (`npm test`), or call `bash -c "..."` explicitly.
+Goal checks and `rmt coord with` run in Git Bash on Windows. `rmt goal done` (`--check`) and `rmt coord with ... -- <cmd>` run commands in Git Bash (`CLAUDE_CODE_GIT_BASH_PATH`, then `C:\Program Files\Git\bin\bash.exe`, then `C:\Program Files (x86)\Git\bin\bash.exe`), falling back to `cmd.exe` only when Git Bash is absent, so POSIX checks such as `scripts/test.sh` or `./gradlew test` work directly.
 
 Both `rmt` and `rmt.cmd` are on PATH for the Bash and PowerShell tools once the plugin is installed. `&&` is not available in Windows PowerShell 5.1; chain with `;`.
 
@@ -174,7 +180,7 @@ Work and commit there, then run `rmt land` from that worktree ([03-daily-workflo
 
 If the files in question are things you do want to commit on the protected branch (docs, STATUS.md), add a glob for them to `git.allowOnProtected`. If you are mid-merge on the protected branch, the hook already lets the merge commit through. If the block surprises you because the branch should not be protected, check `git.protected` in the config you are actually reading (a worktree reads its own branch's copy).
 
-You can still commit in your own terminal; the hook only sees commands the agent runs.
+Both `guard-protected-commit` (agent tool calls) and the git `commit-msg` hook (`rmt guard-commit`, commits in your own terminal) enforce the protected-branch rules.
 
 ## Stale sessions and locks
 
@@ -185,9 +191,9 @@ rmt coord status
 rmt coord prune
 ```
 
-`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo). A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat; a long run should call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
+`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo). A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat. Use `rmt coord with <res> ["<why>"] -- <cmd>` for long commands so the lock heartbeats automatically and releases on exit or interrupt; if holding a lock across separate steps, call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
 
-If a session is registered under the wrong name, remember the name is `$COORD_WHO` or the branch name; on the base branch it must be set explicitly.
+If a session is registered under the wrong name, remember the name is `$COORD_WHO`, else the name given to `rmt coord hello` (pinned to the session id), else the branch name; on the base branch `$COORD_WHO` must be set explicitly.
 
 ## Broadcast not delivered
 
