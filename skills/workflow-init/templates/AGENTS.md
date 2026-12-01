@@ -105,8 +105,8 @@ Whoever adds or moves a spec or plan updates this table.
 - Session start: `rmt coord hello "<what>"`; session end: `rmt coord bye`. Your name is your branch;
   on the base branch prefix every call with a fixed unique `COORD_WHO=<tool>-<topic>` (shell state does not persist).
 - Before starting a PLAN task: `rmt coord claim task-<id> "<why>"`; if held, pick another task.
-- Before using a shared resource (a device, a port, a test environment): `claim` it, and `release` right after.
-- Claim the device lock before installing or running on a device (`rmt coord claim <device> "<why>"`), `wait` if it is held, `release` after.
+- Before using a shared resource (a device, a port, a test environment): use `rmt coord with <res> "<why>" -- <cmd>` to acquire the lock, auto-heartbeat while running, and release on exit; otherwise `claim` it before and `release` right after.
+- Claim the device lock before installing or running on a device (`rmt coord claim <device> "<why>"`), `wait` if it is held, `release` after, or wrap the command with `rmt coord with <device> "<why>" -- <cmd>`.
 - Use only the lock names in `coord.locks.shared` / `coord.locks.local` of `.remontoire.json` (the session brief lists them). For a new name, add it to `coord.locks.local` (or `shared` for a device) there instead of inventing one ad hoc.
 - To get a busy resource, use `rmt coord wait <res> "<why>"` (in the background if your tool supports it); do not poll or message.
 - A background polling loop (`until ...; do sleep N; done`) needs a deadline, e.g. `timeout 3600 bash -c 'until ...; do sleep 15; done'`. Stop it (TaskStop in Claude Code) once you have its result or no longer need it.

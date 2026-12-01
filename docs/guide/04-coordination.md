@@ -16,7 +16,7 @@ Every command acts as a name:
 - Otherwise the name this session gave `rmt coord hello`. `hello` pins that name to the session id (`RMT_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`) in `.coord/sids/`, so a session that moves between worktrees or into the main checkout keeps one name for its locks, beats and broadcast acks. Subagents share their parent's session id, so they act under the parent's name unless they set `COORD_WHO`; a later `hello` does not replace a pin whose session is still on the board, and `bye` removes the pin only for the name that set it.
 - Otherwise the current branch name, with any character other than letters, digits, `.`, `_` and `-` replaced by `-`. A session working in `worktrees/feat-invoices` on branch `feat-invoices` is `feat-invoices`.
 
-On `main` or `master` (or a detached HEAD) there is no useful name, so `hello`, `claim`, `beat`, `release`, `wait` and `bye` refuse to run there unless `COORD_WHO` is set. Pick a fixed unique name such as `claude-docs` and prefix every call, because shell state does not persist between an agent's commands:
+On `main` or `master` (or a detached HEAD) there is no useful name, so `hello`, `claim`, `beat`, `release`, `wait`, `with` and `bye` refuse to run there unless `COORD_WHO` is set. Pick a fixed unique name such as `claude-docs` and prefix every call, because shell state does not persist between an agent's commands:
 
 ```
 COORD_WHO=claude-docs rmt coord hello "rewriting the README"
@@ -60,7 +60,15 @@ rmt coord wait phone "run UI tests" 600
 
 ### Heartbeats and lock TTLs
 
-Locks other than `task-*` expire after 15 minutes without a heartbeat. A long run must refresh its lock:
+Locks other than `task-*` expire after 15 minutes without a heartbeat. For long device or resource commands, prefer `rmt coord with`:
+
+```
+rmt coord with phone "run UI tests" -- ./scripts/device-tests.sh
+```
+
+It waits in the FIFO queue if held (default 900 seconds; pass `--wait <s>` or `--no-wait`), auto-heartbeats the lock at `ttl/3` while the command runs, and releases it on exit or signal. Wrapper messages go to stderr with `[rmt coord with]`, and wrapper errors use exit codes `64` (usage), `124` (wait timeout), or `125` (held under `--no-wait` or missing `COORD_WHO`); otherwise it exits with the child command's exit code.
+
+When holding a lock across separate shell calls instead of a single command, refresh it manually:
 
 ```
 rmt coord beat phone

@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `rmt coord with <res> "<why>" [--wait <s> | --no-wait] -- <cmd...>`: acquire a coordination lock (FIFO wait default 900 s), run `<cmd...>` with auto-heartbeat at `ttl/3`, and guarantee release on exit or signal (wrapper stderr prefix `[rmt coord with]`, exit codes `64` usage, `124` timeout, `125` held under `--no-wait` or missing `COORD_WHO`, otherwise child exit code).
+
+### Changed
+- `rmt land --cleanup` now works in `local` mode and offline via strict git ancestry (skipping 0-commit worktrees at the base tip), runs `git worktree prune`, and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories.
+
 ## [1.0.0] - 2026-11-30
 
 ### Changed

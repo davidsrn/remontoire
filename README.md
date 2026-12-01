@@ -174,7 +174,7 @@ The commands are skills, so every harness gets them (on Claude Code they stay na
 - `/rmt:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
 - `/rmt:catchup`: a short Last / Now / Next recap for the start of a session (newest handoff, git since then, goal, board); lighter than `/rmt:status`
 - `/rmt:autopilot [on|off|status]`
-- `/rmt:coord [status | claim <res> "<why>" | release <res> | wait <res> | clean]`: `clean` is `rmt coord prune`; on a protected branch it sets `COORD_WHO` when the command refuses without it
+- `/rmt:coord [status | claim <res> "<why>" | release <res> | wait <res> | with <res> "<why>" [--wait <s> | --no-wait] -- <cmd...> | clean]`: `clean` is `rmt coord prune`; `with` acquires (FIFO wait default 900s), auto-heartbeats, runs `<cmd...>` and releases on exit; on a protected branch it sets `COORD_WHO` when the command refuses without it
 - `/rmt:land [--cleanup]`: never passes `--run`, merges or tags
 - `/rmt:doctor`: runs `rmt doctor` and offers to fix each FAIL
 - `/rmt:usage`: the 5h/7d line
@@ -198,7 +198,7 @@ Prints `5h: ...` and `7d: ...` session usage. `--json` prints the raw JSON. Exit
 
 ### rmt coord
 
-Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout>/.coord`. The session name is `$COORD_WHO`, else the name this session said `hello` with (pinned to the session id, so it stays the same across worktrees and the main checkout), else the branch name (characters outside `[A-Za-z0-9._-]` become `-`); `rmt broadcast ack` uses the same name; on `main`, `master` or a detached HEAD, `hello`, `bye`, `claim`, `beat`, `release` and `wait` require `$COORD_WHO`.
+Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout>/.coord`. The session name is `$COORD_WHO`, else the name this session said `hello` with (pinned to the session id, so it stays the same across worktrees and the main checkout), else the branch name (characters outside `[A-Za-z0-9._-]` become `-`); `rmt broadcast ack` uses the same name; on `main`, `master` or a detached HEAD, `hello`, `bye`, `claim`, `beat`, `release`, `wait` and `with` require `$COORD_WHO`.
 
 - `hello "<what>"`: register this session
 - `bye`: drop this session, its locks and tickets
@@ -206,6 +206,7 @@ Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout
 - `beat <res>`: heartbeat (also refreshes this session's own entry, so it stays fresh)
 - `release <res> [--force]`: release (`--force` only for `task-*`)
 - `wait <res> "<why>" [s]`: FIFO queue, prints `claimed` when acquired, exit 2 on timeout
+- `with <res> "<why>" [--wait <s> | --no-wait] -- <cmd...>`: acquire `<res>` (FIFO wait default 900 s; `--no-wait` fails immediately if held), auto-heartbeat at `ttl/3`, run `<cmd...>` and release on exit or signal; diagnostics go to stderr with `[rmt coord with]`; exit codes: `64` usage, `124` wait timeout, `125` held under `--no-wait` or missing `COORD_WHO`, otherwise the child exit code
 - `status`: sessions, LOCK and QUEUE lines; a session with no `hello` or `beat` for `coord.staleHours` ends its line with `[STALE <N>h]`
 - `prune`: remove stale sessions (local and, when the shared dir exists, every repo's) with their locks and queue tickets; prints `pruned <who>` per session or `pruned nothing`
 - `multirepo on|off|status`: switch multi-repo mode for this repo (writes only `coord.multiRepo` in the main checkout's config)
@@ -256,7 +257,7 @@ Run from a task branch worktree.
 
 - `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
 - `local` mode: prints the `git merge --no-ff`, push and worktree-remove steps; `--run` executes them.
-- `--cleanup`: remove worktrees and branches whose PR `gh pr view` reports as merged. It needs `gh`, so in `local` mode it finds nothing; remove those with the printed `git worktree remove` step. For each merged branch it also prints `PLAN TICK MISSING: ...` when the task's line in `state.plan` (read from `git.base` and `origin/<base>`, matched by the task id in the branch name such as `M21.62-T1` or `task-3`) is still unticked; the exit code stays 0. Local `--run` prints the same reminder after the merge.
+- `--cleanup`: remove worktrees and branches already merged into `git.base` — in `pr` and `gitflow` modes via `gh pr view` (falling back to strict git ancestry when offline or without `gh`), and in `local` mode via strict git ancestry (skipping 0-commit worktrees at the base tip). Also runs `git worktree prune` and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories. For each merged branch it prints `PLAN TICK MISSING: ...` when the task's line in `state.plan` (read from `git.base` and `origin/<base>`, matched by the task id in the branch name such as `M21.62-T1` or `task-3`) is still unticked; the exit code stays 0. Local `--run` prints the same reminder after the merge.
 - With `git.merge` `auto`, when `.claude/agents/reviewer.md` exists on the branch but not on the base (the init PR is not merged yet), the printed reviewer step says to delegate the review to a general-purpose agent whose prompt is the body of that file.
 
 ### rmt init

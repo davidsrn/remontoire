@@ -145,7 +145,7 @@ Git Bash for the wrapped status line. `rmt statusline -- '<command>'` runs your 
 
 Quoting the printed `rmt goal set` line. When `rmt goal done` succeeds, it prints a ready-to-paste `rmt goal set '...' --task '...' --check '...'` line for the next task. The quotes are POSIX shell quotes. In PowerShell, plain text between single quotes works as is, but a text containing an apostrophe is printed as `'it'\''s'`, which PowerShell does not understand. Replace `'\''` with `''` (two single quotes) before pasting, or paste it in Git Bash instead.
 
-Goal checks run in the system shell. The `--check` command of a goal runs through Node's default shell, which is `cmd.exe` on Windows, not Git Bash. Keep checks to something both understand (`npm test`), or call `bash -c "..."` explicitly.
+Goal checks run in Git Bash on Windows. `rmt goal done` runs its `--check` command in Git Bash (`CLAUDE_CODE_GIT_BASH_PATH`, then `C:\Program Files\Git\bin\bash.exe`, then `C:\Program Files (x86)\Git\bin\bash.exe`), falling back to `cmd.exe` only when Git Bash is absent, so POSIX checks such as `scripts/test.sh` or `./gradlew test` work directly.
 
 Both `rmt` and `rmt.cmd` are on PATH for the Bash and PowerShell tools once the plugin is installed. `&&` is not available in Windows PowerShell 5.1; chain with `;`.
 
@@ -185,7 +185,7 @@ rmt coord status
 rmt coord prune
 ```
 
-`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo). A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat; a long run should call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
+`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo). A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat. Use `rmt coord with <res> "<why>" -- <cmd>` for long commands so the lock heartbeats automatically and releases on exit or interrupt; if holding a lock across separate steps, call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
 
 If a session is registered under the wrong name, remember the name is `$COORD_WHO` or the branch name; on the base branch it must be set explicitly.
 
