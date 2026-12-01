@@ -19,7 +19,7 @@ OK   usage: readable
 OK   budget: pct 3.2 pts/10 pts (estimate)
 OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
-OK   plugin version: 1.1.0
+OK   plugin version: 1.1.1
 OK   plugin id: rmt
 OK   git hook: /home/you/acme-api/.git/hooks/commit-msg
 OK   multi-repo: off
@@ -184,14 +184,14 @@ Both `guard-protected-commit` (agent tool calls) and the git `commit-msg` hook (
 
 ## Stale sessions and locks
 
-`rmt coord status` lists sessions and locks. A session with no `hello` or `beat` for `coord.staleHours` (12 by default) shows `[STALE <N>h]`; a lock without heartbeat past its expiry shows `[STALE]`. Typical causes: a session that crashed or was closed without `rmt coord bye`.
+`rmt coord status` lists sessions and locks. A session with no `hello` or `beat` for `coord.staleHours` (12 by default) shows `[STALE <N>h]`; a lock without heartbeat past its expiry shows `[STALE]`; a lock whose owner's session is stale, or whose owner has no session and no `claim` or `beat` for `coord.staleHours`, shows `[STALE <N>h]`. Typical causes: a session that crashed, was closed on a host without the `session-end` hook, claimed without `rmt coord hello`, or said `bye` under a different name than it claimed with.
 
 ```
 rmt coord status
 rmt coord prune
 ```
 
-`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo). A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat. Use `rmt coord with <res> ["<why>"] -- <cmd>` for long commands so the lock heartbeats automatically and releases on exit or interrupt; if holding a lock across separate steps, call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
+`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo), then the sessionless locks marked stale. The session brief runs it at every session start, so this usually clears itself. A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat. Use `rmt coord with <res> ["<why>"] -- <cmd>` for long commands so the lock heartbeats automatically and releases on exit or interrupt; if holding a lock across separate steps, call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
 
 If a session is registered under the wrong name, remember the name is `$COORD_WHO`, else the name given to `rmt coord hello` (pinned to the session id), else the branch name; on the base branch `$COORD_WHO` must be set explicitly.
 

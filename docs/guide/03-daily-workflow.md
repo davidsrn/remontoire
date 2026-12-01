@@ -16,7 +16,7 @@ One topic per session. If you switch topics, or come back after a break of more 
 
 ## 1. The session brief and the first reads
 
-When a session starts, the `session-brief` hook prints a short brief into the agent's context: STATUS line 1, the model for each effort tier (and a warning if `forceEffort` is active), the latest handoffs, the coordination board, the lock names, the last broadcast if one is still live, and, in `pr` and `gitflow` modes, worktrees whose pull request has merged.
+When a session starts, the `session-brief` hook prints a short brief into the agent's context: STATUS line 1, the model for each effort tier (and a warning if `forceEffort` is active), the latest handoffs, the coordination board (after pruning stale sessions and locks), the lock names, the last broadcast if one is still live, and, in `pr` and `gitflow` modes, worktrees whose pull request has merged.
 
 The agent then reads, and only reads:
 

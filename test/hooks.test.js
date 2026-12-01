@@ -6,7 +6,7 @@ const { spawn, execFileSync } = require('child_process');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..');
-const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief', 'session-goal', 'autopilot-compact'];
+const HOOKS = ['usage-context', 'cache-keepalive', 'autopilot-resume', 'broadcast-inbox', 'session-brief', 'session-goal', 'autopilot-compact', 'session-end'];
 
 // This machine may set API billing vars: hooks that read the budget get an explicit env.
 const BLANK_HOME = tmpRoot();
@@ -742,6 +742,58 @@ test('session-brief', async (t) => {
     const out = (await brief(r5)).out;
     assert.match(out, /Models: low=haiku, medium=sonnet, high=opus/);
     assert.match(out, /OVERRIDE active: forceEffort=low/);
+  });
+  await t.test('session-brief: prunes stale sessions and sessionless locks', async () => {
+    const r7 = repoWithConfig();
+    fs.writeFileSync(path.join(r7, 'STATUS.md'), 'IN_PROGRESS\n');
+    const c = { COORD_DIR: '', COORD_WHO: 'live' };
+    runRmt(['coord', 'hello', 'w'], { cwd: r7, env: { ...c, COORD_WHO: 'ghost' } });
+    runRmt(['coord', 'claim', 'task-X', 'x'], { cwd: r7, env: { ...c, COORD_WHO: 'gone' } });
+    const old = new Date(Date.now() - 13 * 3600 * 1000);
+    fs.utimesSync(path.join(r7, '.coord', 'sessions', 'ghost'), old, old);
+    fs.utimesSync(path.join(r7, '.coord', 'locks', 'task-X', 'owner'), old, old);
+    const out = (await brief(r7)).out;
+    assert.match(out, /^Pruned from coord board \(stale for coord\.staleHours\): ghost, lock task-X \(gone\)$/m);
+    assert.ok(!fs.existsSync(path.join(r7, '.coord', 'sessions', 'ghost')));
+    assert.ok(!fs.existsSync(path.join(r7, '.coord', 'locks', 'task-X')));
+    assert.doesNotMatch((await brief(r7)).out, /Pruned/);
+  });
+});
+
+test('session-end', async (t) => {
+  const setup = () => {
+    const repo = repoWithConfig();
+    const env = { COORD_DIR: '', COORD_WHO: 'w1', RMT_SESSION_ID: 'sid1' };
+    runRmt(['coord', 'hello', 'w'], { cwd: repo, env });
+    runRmt(['coord', 'claim', 'task-X', 'x'], { cwd: repo, env });
+    return repo;
+  };
+  const end = (repo, sid, reason) =>
+    hook('session-end', { hook_event_name: 'SessionEnd', session_id: sid, cwd: repo, reason }, { COORD_DIR: '', COORD_WHO: '', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '' });
+  const has = (repo, ...p) => fs.existsSync(path.join(repo, '.coord', ...p));
+
+  await t.test('says bye as the pinned name', async () => {
+    const repo = setup();
+    const r = await end(repo, 'sid1', 'prompt_input_exit');
+    assert.strictEqual(r.out, '');
+    assert.strictEqual(r.code, 0);
+    assert.ok(!has(repo, 'sessions', 'w1'));
+    assert.ok(!has(repo, 'locks', 'task-X'));
+    assert.ok(!has(repo, 'sids', 'sid1'));
+  });
+  await t.test('keeps the session on clear and resume', async () => {
+    const repo = setup();
+    for (const reason of ['clear', 'resume']) await end(repo, 'sid1', reason);
+    assert.ok(has(repo, 'sessions', 'w1'));
+    assert.ok(has(repo, 'locks', 'task-X'));
+  });
+  await t.test('does nothing without a pin for the session', async () => {
+    const repo = setup();
+    runRmt(['coord', 'hello', 'w'], { cwd: repo, env: { COORD_DIR: '', COORD_WHO: 'main', RMT_SESSION_ID: '' } });
+    await end(repo, 'other', 'logout');
+    assert.ok(has(repo, 'sessions', 'w1'));
+    assert.ok(has(repo, 'sessions', 'main'));
+    assert.ok(has(repo, 'locks', 'task-X'));
   });
 });
 
