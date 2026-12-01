@@ -59,13 +59,29 @@ Optional, for finding code without grepping or reading whole files: the Greptile
 
 ### Antigravity
 
-Clone the repository (`git clone https://github.com/davidsrn/remontoire.git`), then load or symlink the checkout as a plugin (e.g. `~/.gemini/config/plugins/remontoire` or in `.agents/plugins.json`). Root `plugin.json`, `hooks.json`, `assets/logo.svg`, and `skills/` are native Antigravity entries.
+Clone the repository and link it into Antigravity's plugins directory (`~/.gemini/config/plugins/remontoire`), or register it in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg`, and `skills/` are native Antigravity entries.
 
-To put `rmt` on your shell `PATH`, run once inside the plugin checkout:
-
+```sh
+git clone https://github.com/davidsrn/remontoire.git
+mkdir -p ~/.gemini/config/plugins
+ln -s /path/to/remontoire ~/.gemini/config/plugins/remontoire
 ```
+
+On Windows (PowerShell):
+
+```powershell
+git clone https://github.com/davidsrn/remontoire.git
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | Out-Null
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\remontoire" -Target "C:\path\to\remontoire"
+```
+
+To put `rmt` on your shell `PATH` (for terminals and git hooks outside Antigravity's plugin `bin/`), run once inside the checkout:
+
+```sh
 npm link
 ```
+
+Verify in a terminal with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` in Antigravity inside a repository.
 
 ### Codex (experimental)
 
@@ -215,7 +231,7 @@ The endpoint rate-limits bursts: in a test on 2026-11-26, four quick calls succe
 
 - `set "<text>" [--task <t>] [--check "<command>"]`: set the session goal, replacing any existing one
 - `status`: print the goal, or `no goal`
-- `done`: with a check, run it from the repo root (the worktree; the current directory outside a repo), killed with its child processes after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then, when the goal's `--task` matches an unticked PLAN line, a step naming that line, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints `goal check failed (exit N): <check>`, then the check's last lines, and exits 1. Without a check it marks the goal done and prints the steps. The check runs in bash: on Windows, Git Bash (`CLAUDE_CODE_GIT_BASH_PATH`, else `C:Program FilesGitinash.exe` or the `(x86)` path), falling back to `cmd.exe` only when none exists. A dirty tree does not block it; the steps start with the commit.
+- `done`: with a check, run it from the repo root (the worktree; the current directory outside a repo), killed with its child processes after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then, when the goal's `--task` matches an unticked PLAN line, a step naming that line, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints `goal check failed (exit N): <check>`, then the check's last lines, and exits 1. Without a check it marks the goal done and prints the steps. The check runs in bash: on Windows, Git Bash (`CLAUDE_CODE_GIT_BASH_PATH`, else `C:\Program Files\Git\bin\bash.exe` or the `(x86)` path), falling back to `cmd.exe` only when none exists. A dirty tree does not block it; the steps start with the commit.
 - `clear`: remove the goal
 
 The goal is per session (same session id variables as autopilot) and lives in the autopilot directory as `<sid>.goal.json`. A hook on both hosts shows `Session goal: ...` on every prompt, tells the session to wrap up once the goal is done, and at session start without a goal nudges to set one. A request outside the goal gets a suggestion to start a new session, never a refusal. Autopilot (`gate` and the resume hook) treats a done goal as stop, so a finished session is not resumed. The printed `rmt goal set ...` line uses POSIX shell quoting (`'...'`); in PowerShell, adapt the quotes before pasting.
