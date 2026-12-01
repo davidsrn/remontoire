@@ -208,7 +208,7 @@ The commands are skills, so every harness gets them (on Claude Code they stay na
 `rmt status [--json] [--catchup]`: gathers session and repo state in a single Node invocation.
 
 - Default: prints `STATUS.md` line 1, `usage`, `budget`, `goal`, `autopilot`, and `coord` (skips Claude-only `usage`, `budget`, and `autopilot` when `hosts` omits `claude`).
-- `--catchup`: prints `STATUS.md` line 1, newest 2 `HANDOFF` lines, current branch, dirty files, commits since the newest handoff date, unmerged branches vs `git.base`, `git worktree list`, `goal`, and `coord`. `--json` prints structured JSON in either mode.
+- `--catchup`: prints `STATUS.md` line 1, newest 2 `HANDOFF` lines (collected across the main checkout and active worktrees so feature-branch handoffs appear immediately), current branch, dirty files, commits since the newest handoff date, unmerged branches vs `git.base`, `git worktree list`, `goal`, and `coord`. `--json` prints structured JSON in either mode.
 
 ### rmt handoff
 
@@ -389,10 +389,10 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
 
 ### Local-only hooks: .remontoire.local.json and ~/.remontoire/config.json
 
-Never committed to `.remontoire.json` (`.remontoire.local.json` is added to `.gitignore`). Each resolves independently to a shell command string (via Git Bash on Windows, 30 s timeout, fail-open):
+Never committed to `.remontoire.json`; `.remontoire.local.json` is only read when untracked and git-ignored (a tracked or unignored copy is ignored for security and flagged by `rmt doctor`). Each resolves independently to a shell command string (via Git Bash on Windows, 30 s per-command timeout within a 75 s Stop hook budget, fail-open):
 
 - `onNotify`: `RMT_ON_NOTIFY` > `<main checkout>/.remontoire.local.json` (`"onNotify"`) > `~/.remontoire/config.json` (`"onNotify"`). Fires ungated (never in subagents), passing `RMT_STOP_REASON` (`blocked`, `all_done`, `weekly`, `budget`, `goal`, `byebye`), `RMT_REPO`, `RMT_SESSION_ID`, `RMT_DIRTY` (`0`/`1`), and `RMT_OTHER_SESSIONS`.
-- `onStop`: `RMT_ON_STOP` > `<main checkout>/.remontoire.local.json` (`"onStop"`) > `~/.remontoire/config.json` (`"onStop"`). Passes `RMT_STOP_REASON`, `RMT_REPO`, and `RMT_SESSION_ID`, and requires all 4 safety gates: (1) main session only (never subagents), (2) no pending background tasks or session crons (`fullyIdle !== false` on Antigravity), (3) last live session on the local + shared coord board (or `byebye` all-acked), and (4) every worktree in `git worktree list` is clean and has zero unpushed commits against `origin`.
+- `onStop`: `RMT_ON_STOP` > `<main checkout>/.remontoire.local.json` (`"onStop"`) > `~/.remontoire/config.json` (`"onStop"`). Passes `RMT_STOP_REASON`, `RMT_REPO`, and `RMT_SESSION_ID`, and requires all 4 safety gates: (1) main session only (never subagents), (2) no pending background tasks or session crons (`fullyIdle !== false` on Antigravity), (3) last active session on the local + shared coord board or hook session state (`busy` / autopilot on), or `byebye` all-acked, and (4) every existing worktree in `git worktree list` is clean and has zero unpushed commits against `origin`.
 - Deduplication is tracked separately for `onNotify` and `onStop`: session triggers (`goal`, `budget`, `weekly`) in `<AUTOPILOT_DIR>/<sid>.onnotify`/`.onstop`, repo-wide triggers (`blocked`, `all_done`, `byebye`) in `<coordDir>/onnotify.json`/`onstop.json`.
 
 ## Environment variables

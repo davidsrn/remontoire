@@ -11,7 +11,9 @@ readStdin((raw) => {
     if (input.agent_id) return noop();
     const { loadConfig } = require('../lib/config');
     const { winPath } = require('../lib/git');
-    if (!loadConfig(winPath(cwdOf(input))).found) return noop();
+    const cwd = winPath(cwdOf(input));
+    if (!loadConfig(cwd).found) return noop();
+    require('../lib/notify').recordSessionState(cwd, sessionId(input), 'busy');
     const g = require('../lib/goal').readGoal(sessionId(input));
     // One line per field: collapse whitespace and cut each field to 200 chars.
     const one = (s) => {

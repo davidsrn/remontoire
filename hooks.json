@@ -60,7 +60,7 @@
       {
         "type": "command",
         "command": "node hooks/stop-notify.js --antigravity",
-        "timeout": 35
+        "timeout": 75
       }
     ]
   }

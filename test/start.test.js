@@ -168,3 +168,47 @@ test('rmt start respects --check and --no-check overrides', () => {
   assert.strictEqual(g.task, 'Task 3');
   assert.strictEqual(g.check, 'node -e 0');
 });
+
+test('rmt start and rmt goal done ignore prose mentions of later task IDs in earlier PLAN lines', () => {
+  const t = setup({}, '# Plan\n- [x] F8 done, unblocks F9\n- [ ] F9: launch plugin\n');
+  const env = baseEnv(t.dir, t.coordDir, { RMT_SESSION_ID: 's-f9' });
+
+  const r = runRmt(['start', 'F9'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /worktree worktrees\/F9-launch-plugin \(branch feat\/F9-launch-plugin from main\)/);
+
+  const g = JSON.parse(fs.readFileSync(path.join(t.dir, 's-f9.goal.json'), 'utf8'));
+  assert.strictEqual(g.task, 'F9');
+  assert.strictEqual(g.text, 'F9: launch plugin');
+
+  const done = runRmt(['goal', 'done'], { cwd: t.repo, env });
+  assert.strictEqual(done.code, 0, done.stderr);
+  assert.match(done.stdout, /PLAN line for this task is still unticked: "F9: launch plugin"/);
+});
+
+test('rmt start from an existing feature worktree uses its own identity instead of main checkout branch', () => {
+  const t = setup({ coord: { enabled: true }, git: { mode: 'gitflow', base: 'develop', protected: ['develop', 'main'] } });
+  execFileSync('git', ['-C', t.repo, 'checkout', '-b', 'develop'], { stdio: 'ignore' });
+  const rA = runRmt(['start', 'M2.1'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir, { RMT_SESSION_ID: 'sa' }) });
+  assert.strictEqual(rA.code, 0, rA.stderr);
+
+  const existingWt = path.join(t.repo, 'worktrees', 'M2.1-add-invoice-proration');
+  const rB = runRmt(['start', 'Task 3'], { cwd: existingWt, env: baseEnv(t.dir, t.coordDir, { RMT_SESSION_ID: 'sb' }) });
+  assert.strictEqual(rB.code, 0, rB.stderr);
+  assert.match(rB.stdout, /claimed task-3/);
+
+  const board = runRmt(['coord', 'status'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) }).stdout;
+  assert.match(board, /LOCK task-3 feature-task-3-fix-login-flow/);
+  assert.doesNotMatch(board, /LOCK task-3 develop/);
+});
+
+test('rmt start rolls back claimed task lock if worktree directory creation fails', () => {
+  const t = setup({ coord: { enabled: true }, git: { worktreeDir: 'not-a-dir' } });
+  fs.writeFileSync(path.join(t.repo, 'not-a-dir'), 'blocker\n');
+  const env = baseEnv(t.dir, t.coordDir, { RMT_SESSION_ID: 's-fail' });
+
+  const r = runRmt(['start', 'M2.1'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stderr, /git worktree add failed/);
+  assert.strictEqual(fs.existsSync(path.join(t.coordDir, 'locks', 'task-M2.1')), false);
+});

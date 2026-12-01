@@ -192,3 +192,83 @@ test('rmt doctor reports onNotify and onStop configuration sources', () => {
   assert.match(some.stdout, /OK\s+onNotify: configured \(\.remontoire\.local\.json\)/);
   assert.match(some.stdout, /OK\s+onStop: configured \(RMT_ON_STOP\)/);
 });
+
+test('tracked or unignored .remontoire.local.json is blocked by resolveHook and flagged by rmt doctor', () => {
+  const tTracked = setup();
+  fs.writeFileSync(path.join(tTracked.repo, '.gitignore'), 'worktrees/\n.coord/\n');
+  fs.writeFileSync(
+    path.join(tTracked.repo, '.remontoire.local.json'),
+    JSON.stringify({ onNotify: hookCmd('RMT_TEST_NOTIFY_LOG'), onStop: hookCmd('RMT_TEST_STOP_LOG') })
+  );
+  execFileSync('git', ['-C', tTracked.repo, 'add', '-f', '.gitignore', '.remontoire.local.json'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', tTracked.repo, 'commit', '-m', 'tracked local hook'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', tTracked.repo, 'push', 'origin', 'main'], { stdio: 'ignore' });
+
+  runStopHook({ cwd: tTracked.repo, session_id: 's1' }, tTracked.env);
+  assert.strictEqual(readRecords(tTracked.notifyLog).length, 0);
+  assert.strictEqual(readRecords(tTracked.stopLog).length, 0);
+
+  const docTracked = runRmt(['doctor'], { cwd: tTracked.repo, env: tTracked.env });
+  assert.match(docTracked.stdout, /FAIL\s+local hooks: .*tracked in git/);
+
+  const tUnignored = setup();
+  fs.writeFileSync(path.join(tUnignored.repo, '.gitignore'), 'worktrees/\n.coord/\n');
+  execFileSync('git', ['-C', tUnignored.repo, 'add', '.gitignore'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', tUnignored.repo, 'commit', '-m', 'drop local from gitignore'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', tUnignored.repo, 'push', 'origin', 'main'], { stdio: 'ignore' });
+  fs.writeFileSync(
+    path.join(tUnignored.repo, '.remontoire.local.json'),
+    JSON.stringify({ onNotify: hookCmd('RMT_TEST_NOTIFY_LOG'), onStop: hookCmd('RMT_TEST_STOP_LOG') })
+  );
+
+  runStopHook({ cwd: tUnignored.repo, session_id: 's1' }, tUnignored.env);
+  assert.strictEqual(readRecords(tUnignored.notifyLog).length, 0);
+  assert.strictEqual(readRecords(tUnignored.stopLog).length, 0);
+
+  const docUnignored = runRmt(['doctor'], { cwd: tUnignored.repo, env: tUnignored.env });
+  assert.match(docUnignored.stdout, /FAIL\s+local hooks: .*not git-ignored/);
+});
+
+test('onStop blocks when another session is active via hook tracking without coord, and unblocks on Stop', () => {
+  const t = setup();
+  fs.writeFileSync(
+    path.join(t.repo, '.remontoire.local.json'),
+    JSON.stringify({ onNotify: hookCmd('RMT_TEST_NOTIFY_LOG'), onStop: hookCmd('RMT_TEST_STOP_LOG') })
+  );
+  const bcInbox = path.join(ROOT, 'hooks', 'broadcast-inbox.js');
+
+  spawnSync('node', [bcInbox], {
+    input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's-other', cwd: t.repo, prompt: 'hi' }),
+    encoding: 'utf8',
+    env: { ...process.env, ...t.env },
+  });
+
+  runStopHook({ cwd: t.repo, session_id: 's1' }, t.env);
+  const notifies = readRecords(t.notifyLog);
+  assert.strictEqual(notifies.length, 1);
+  assert.strictEqual(notifies[0].others, '1');
+  assert.strictEqual(readRecords(t.stopLog).length, 0);
+
+  runStopHook({ cwd: t.repo, session_id: 's-other' }, { ...t.env, RMT_ON_NOTIFY: '', RMT_ON_STOP: '' });
+  runStopHook({ cwd: t.repo, session_id: 's1' }, t.env);
+  assert.strictEqual(readRecords(t.stopLog).length, 1);
+});
+
+test('onStop ignores deleted-but-unpruned worktrees and Stop hook timeout covers both commands', () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.repo, '.remontoire.local.json'), JSON.stringify({ onStop: hookCmd('RMT_TEST_STOP_LOG') }));
+  const wt = path.join(t.repo, 'worktrees', 'feat-gone');
+  execFileSync('git', ['-C', t.repo, 'worktree', 'add', wt, '-b', 'feat/gone', 'main'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', wt, 'push', 'origin', 'feat/gone'], { stdio: 'ignore' });
+  fs.rmSync(wt, { recursive: true, force: true });
+
+  runStopHook({ cwd: t.repo, session_id: 's1' }, t.env);
+  assert.strictEqual(readRecords(t.stopLog).length, 1);
+
+  const claudeHooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'));
+  const agyHooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8'));
+  const claudeStopNotify = claudeHooks.hooks.Stop.flatMap((g) => g.hooks).find((h) => h.command.includes('stop-notify.js'));
+  const agyStopNotify = agyHooks.remontoire.Stop.find((h) => h.command.includes('stop-notify.js'));
+  assert.ok(claudeStopNotify && claudeStopNotify.timeout >= 70);
+  assert.ok(agyStopNotify && agyStopNotify.timeout >= 70);
+});

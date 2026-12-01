@@ -249,6 +249,7 @@ Unlike usage limits and autopilot, `onNotify` and `onStop` run on both **Claude 
 1. **Resolution order** (never stored in committed `.remontoire.json`):
    - `onNotify`: `RMT_ON_NOTIFY` env > `<main checkout>/.remontoire.local.json` (`"onNotify"`) > `~/.remontoire/config.json` (`"onNotify"`).
    - `onStop`: `RMT_ON_STOP` env > `<main checkout>/.remontoire.local.json` (`"onStop"`) > `~/.remontoire/config.json` (`"onStop"`).
+   - `<main checkout>/.remontoire.local.json` is ignored unless it is both untracked and git-ignored (`.gitignore` or `.git/info/exclude`), preventing cloned repos from running hooks; `rmt doctor` checks this under `local hooks`.
 2. **Triggers (`RMT_STOP_REASON`) and independent deduplication:**
    - Session-scoped (`goal`, `budget`, `weekly`, with `budget` and `weekly` on Claude Code only): deduplicated per session under `$AUTOPILOT_DIR/<sid>.onnotify` and `.onstop`.
    - Repo-scoped (`blocked`, `all_done`, `byebye`): deduplicated per repo under `.coord/onnotify.json` and `.coord/onstop.json` by reason and content/broadcast token. Because `onNotify` and `onStop` keep separate state files, an `onNotify` alert firing while unpushed or while another session is active never suppresses `onStop` later once everything is clean, pushed, and idle.
@@ -256,7 +257,7 @@ Unlike usage limits and autopilot, `onNotify` and `onStop` run on both **Claude 
 4. **`onStop` (strictly gated action hook):** intended for heavy actions such as machine suspend/shutdown after an unattended run. Every command passes `RMT_STOP_REASON`, `RMT_REPO`, and `RMT_SESSION_ID`, and all 4 safety gates are unconditional regardless of whether the command came from env or config:
    - Not a subagent (`input.agent_id` unset).
    - No active background tasks or crons (`background_tasks` / `session_crons` on Claude Code; `fullyIdle !== false` on Antigravity).
-   - No other non-stale sessions on the local or shared coord board (or triggered by `rmt broadcast status --wait` when all sessions acknowledged `byebye`).
-   - Every worktree listed by `git worktree list --porcelain` has a clean working tree (`git status --porcelain` empty) and, when remote `origin` exists, 0 commits unpushed to `origin`.
+   - Last active session (checks both the local/shared coord board and hook-tracked session state `busy` / autopilot on, even when `coord` is disabled; or `rmt broadcast status --wait` when all sessions acknowledged `byebye`).
+   - Every existing worktree listed by `git worktree list --porcelain` has a clean working tree (`git status --porcelain` empty) and, when remote `origin` exists, 0 commits unpushed to `origin`.
 
-Commands run via bash (Git Bash on Windows) with a 30-second timeout (`RMT_NOTIFY_TIMEOUT_MS`) and fail open so hook errors never block a session.
+Commands run via bash (Git Bash on Windows) with a 30-second per-command timeout (`RMT_NOTIFY_TIMEOUT_MS`, inside a 75-second Stop hook budget) and fail open so hook errors never block a session.

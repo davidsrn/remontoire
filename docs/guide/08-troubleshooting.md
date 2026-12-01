@@ -19,7 +19,7 @@ OK   usage: readable
 OK   budget: pct 3.2 pts/10 pts (estimate)
 OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
-OK   plugin version: 1.1.0
+OK   plugin version: 1.0.0
 OK   plugin id: rmt
 OK   git hook: /home/you/acme-api/.git/hooks/commit-msg
 OK   multi-repo: off
@@ -94,7 +94,7 @@ The installed hook does nothing when `rmt` is not on the PATH of the shell git r
 
 ### onNotify and onStop
 
-Printed only when `onNotify` or `onStop` resolves to a command (`OK   onNotify: configured (<source>)`, `OK   onStop: configured (<source>)`). If `onStop` did not fire when expected, check the 4 gates: no active subagent, no pending background tasks or crons, no other live session on `.coord/sessions` (unless `byebye` all-acked), and every worktree in `git worktree list` clean and pushed to `origin`.
+`local hooks` fails when `.remontoire.local.json` is tracked in git, missing from `.gitignore`/`.git/info/exclude`, or invalid JSON; untracked and git-ignored copies stay silent here for clarity. `onNotify` and `onStop` lines appear only when configured (`OK   onNotify: configured (<source>)`, `OK   onStop: configured (<source>)`). If `onStop` did not fire when expected, check the 4 gates: no active subagent, no pending background tasks or crons, no other active session (either on `.coord/sessions` or hook-tracked as busy / autopilot-on, unless `byebye` all-acked), and every existing worktree in `git worktree list` clean and pushed to `origin`.
 
 ## Codex hooks do nothing
 

@@ -5,12 +5,19 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
-- `package.json` npm publish readiness (`files` allowlist and public package metadata) so `npm install -g remontoire` packages only runtime, plugin, skill, and guide files.
+- `rmt start <task-id> [--branch <name>] [--check <cmd> | --no-check]` and `/rmt:start` skill: validates an unchecked `PLAN.md` task from the main checkout, claims `task-<id>` (auto-pinning session identity when `coord.enabled` is true or another live session exists), creates the task worktree and branch (`feature/<slug>` in `gitflow`, `feat/<slug>` in `pr`/`local`, or `git.branchPrefix`), and sets the session goal (`goal.check`).
+- Unified `PLAN.md` subtask parser (`lib/plan.js`: `parseTaskRef`, `findLine`, `slugifyTask`, `lockNameFor`, `canonTaskId`) supporting nested subtasks (`M21.62-T1`) and `Task 3` across `rmt start`, `rmt land`, and `rmt goal done`.
+- Config keys `git.branchPrefix` (default `""`), `coord.enabled` (default `false`), and `goal.check` (default `""`).
+- `rmt status [--json] [--catchup]` single-shot workspace snapshot (skipping Claude-only checks when `claude` is absent from `hosts`, and aggregating catchup state in one call).
+- `rmt handoff "<text>" [--who <name>] [--keep-coord] [--no-commit]`: acquires `status-md`, normalizes up to 5 lines as `HANDOFF <who> <YYYY-MM-DD>: ...`, replaces earlier same-session handoffs and archives >30-line overflow chronologically into `state.archive`, skips commit cleanly when `STATUS.md` is git-ignored or disallowed on a protected branch, and signs off with `rmt coord bye` unless `--keep-coord` is passed.
+- Local-only `onNotify` and 4-gate `onStop` hooks (`hooks/stop-notify.js`, `lib/notify.js`, 75 s Stop hook timeout) for Claude Code and Antigravity, resolved from `RMT_ON_NOTIFY`/`RMT_ON_STOP` > untracked git-ignored `.remontoire.local.json` > `~/.remontoire/config.json`, triggered on `goal`, `budget`, `weekly`, `blocked`, `all_done`, and `byebye` all-acked (`rmt broadcast status --wait`), with independent session/repo deduplication, hook-based multi-session activity tracking when `coord` is off, and `rmt doctor` checks (`local hooks`, `onNotify`, `onStop`).
 - `rmt coord with <res> ["<why>"] [--wait <s> | --no-wait] -- <cmd...>`: acquire a coordination lock (FIFO wait default 900 s), run `<cmd...>` with auto-heartbeat at `ttl/3` (printing a one-time `[rmt coord with] warning:` to stderr on heartbeat failure), forward `SIGTERM` on Unix while relying on the foreground process group for `SIGINT` before the grace-period tree kill, and guarantee release on exit or signal (wrapper stderr prefix `[rmt coord with]`, exit codes `64` usage, `124` timeout, `125` held under `--no-wait` or missing `COORD_WHO`, otherwise child exit code or `128 + signal`).
+- `package.json` npm publish readiness (`files` allowlist, `prepublishOnly` test gate, and public package metadata) so `npm install -g remontoire` packages only runtime, plugin, skill, and guide files.
 
 ### Changed
-- Skills now fall back to `node "<plugin-root>/bin/rmt"` when `rmt` is not on `PATH`, and the `status` skill skips Claude-only checks when `hosts` omits `claude` (or continues if `rmt usage` exits non-zero).
-- Updated plugin manifest and package descriptions across Antigravity, Claude Code, Codex, Cursor, and Copilot CLI.
+- `/rmt:status`, `/rmt:catchup`, and `/rmt:handoff` skills now invoke `rmt status`, `rmt status --catchup`, and `rmt handoff` directly, and all skills fall back to `node "<plugin-root>/bin/rmt"` when `rmt` is not on `PATH`.
+- `rmt init` now adds `.remontoire.local.json` to `.gitignore` alongside `worktrees/` and `.coord/`.
+- Updated plugin manifest and package descriptions across Antigravity, Claude Code, Codex, Cursor, and Copilot CLI to a host-neutral description.
 - `rmt land --cleanup` now works in `local` mode and offline via strict git ancestry (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches), runs `git worktree prune`, and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories.
 - `rmt coord wait` now clamps each poll sleep to the remaining timeout instead of always sleeping the full `COORD_POLL` interval, so short timeouts return promptly at the deadline.
 

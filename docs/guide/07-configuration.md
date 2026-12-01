@@ -210,7 +210,7 @@ Task branches are cut from and land on `develop`. A `chore(release)` commit may 
 
 ## Local-only hooks (.remontoire.local.json)
 
-Machine-local notification and stop commands must never be placed in `.remontoire.json`. Configure them instead in git-ignored `<main checkout>/.remontoire.local.json` (which `/workflow-init` adds to `.gitignore`) or `~/.remontoire/config.json`:
+Machine-local notification and stop commands must never be placed in `.remontoire.json`. Configure them instead in untracked, git-ignored `<main checkout>/.remontoire.local.json` (which `/workflow-init` adds to `.gitignore`; pre-existing repos must add it to `.gitignore` or `.git/info/exclude`, or it is ignored for security and flagged by `rmt doctor`) or `~/.remontoire/config.json`:
 
 ```json
 {

@@ -154,3 +154,73 @@ test('rmt handoff skips commit when STATUS.md is git-ignored or disallowed on pr
   assert.strictEqual(rProt.code, 0, rProt.stderr);
   assert.match(rProt.stdout, /on protected branch main and not in git\.allowOnProtected; commit skipped/);
 });
+
+test('rmt handoff commits only STATUS files via pathspec without sweeping pre-staged files', () => {
+  const t = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } }, 'IN_PROGRESS\n');
+  fs.writeFileSync(path.join(t.repo, 'README.md'), 'pre-staged unrelated edit\n');
+  execFileSync('git', ['-C', t.repo, 'add', 'README.md'], { stdio: 'ignore' });
+
+  const r = runRmt(['handoff', 'clean handoff', '--who', 'alpha'], {
+    cwd: t.repo,
+    env: baseEnv(t.dir, t.coordDir),
+  });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const committed = execFileSync('git', ['-C', t.repo, 'show', '--name-only', '--format=', 'HEAD'], { encoding: 'utf8' });
+  assert.match(committed, /^STATUS\.md$/m);
+  assert.doesNotMatch(committed, /README\.md/);
+  const staged = execFileSync('git', ['-C', t.repo, 'diff', '--cached', '--name-only'], { encoding: 'utf8' });
+  assert.match(staged, /^README\.md$/m);
+});
+
+test('rmt handoff from feature worktree surfaces in catchup across checkouts and respects allowOnProtected', () => {
+  const strictRepo = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: [] } }, 'IN_PROGRESS\n');
+  const wt1 = path.join(strictRepo.repo, 'worktrees', 'feat-alpha');
+  execFileSync('git', ['-C', strictRepo.repo, 'worktree', 'add', wt1, '-b', 'feat/alpha', 'main'], { stdio: 'ignore' });
+
+  const r1 = runRmt(['handoff', 'finished strict feature work'], {
+    cwd: wt1,
+    env: baseEnv(strictRepo.dir, strictRepo.coordDir),
+  });
+  assert.strictEqual(r1.code, 0, r1.stderr);
+  assert.match(r1.stdout, /committed docs\(status\): handoff feat-alpha/);
+
+  const cuMain = runRmt(['status', '--catchup', '--json'], {
+    cwd: strictRepo.repo,
+    env: baseEnv(strictRepo.dir, strictRepo.coordDir),
+  });
+  assert.strictEqual(cuMain.code, 0, cuMain.stderr);
+  const parsed = JSON.parse(cuMain.stdout);
+  assert.ok(parsed.handoffs.some((l) => /HANDOFF feat-alpha .*: finished strict feature work/.test(l)));
+
+  const allowRepo = setup(
+    { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } },
+    'IN_PROGRESS\n'
+  );
+  const wt2 = path.join(allowRepo.repo, 'worktrees', 'feat-beta');
+  execFileSync('git', ['-C', allowRepo.repo, 'worktree', 'add', wt2, '-b', 'feat/beta', 'main'], { stdio: 'ignore' });
+  const r2 = runRmt(['handoff', 'shared main handoff'], {
+    cwd: wt2,
+    env: baseEnv(allowRepo.dir, allowRepo.coordDir),
+  });
+  assert.strictEqual(r2.code, 0, r2.stderr);
+  assert.match(fs.readFileSync(path.join(allowRepo.repo, 'STATUS.md'), 'utf8'), /HANDOFF feat-beta .*: shared main handoff/);
+});
+
+test('rmt handoff preserves headings and blank lines and excludes them from the 30-line cap', () => {
+  const dated = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')} log ${i + 1}`);
+  const initial = ['IN_PROGRESS', '', '## Handoff', '(none yet)', '', '## Log', ...dated].join('\n') + '\n';
+  const t = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } }, initial);
+
+  const r = runRmt(['handoff', 'preserve sections', '--who', 'alpha'], {
+    cwd: t.repo,
+    env: baseEnv(t.dir, t.coordDir),
+  });
+  assert.strictEqual(r.code, 0, r.stderr);
+
+  const body = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.doesNotMatch(body, /\(none yet\)/);
+  assert.match(body, /^## Handoff\nHANDOFF alpha \d{4}-\d{2}-\d{2}: preserve sections\n\n## Log\n2026-11-02 log 2/m);
+  const arch = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(arch, /2026-11-01 log 1/);
+  assert.doesNotMatch(arch, /## Handoff|## Log|\(none yet\)/);
+});
