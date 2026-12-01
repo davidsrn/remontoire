@@ -210,3 +210,74 @@ test('with kills child ignoring SIGTERM after grace period and exits 143', { ski
   assert.strictEqual(r.code, 143, r.stderr);
   assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
 });
+
+test('with forced kill terminates a depth-2 background grandchild', { skip: process.platform === 'win32' }, async () => {
+  const D = freshDir();
+  const ready = path.join(D, 'ready');
+  const grandchildPidFile = path.join(D, 'grandchild.pid');
+  const shellCmd = '( node -e "process.on(\'SIGTERM\', () => {}); setInterval(() => {}, 1000)" & echo $! > "$GC_PID_FILE"; wait ) & trap "" TERM; echo 1 > "$READY_FILE"; while :; do sleep 1; done';
+  const { p, done } = coordProc(D, 'A', ['with', 'phone', 'tree', '--', shellCmd], {
+    COORD_KILL_GRACE_MS: '200',
+    READY_FILE: ready,
+    GC_PID_FILE: grandchildPidFile,
+  });
+  let grandchildPid = 0;
+  for (let i = 0; i < 60; i++) {
+    if (fs.existsSync(ready) && fs.existsSync(grandchildPidFile)) {
+      const pid = Number(fs.readFileSync(grandchildPidFile, 'utf8').trim());
+      if (Number.isFinite(pid) && pid > 0) {
+        try {
+          process.kill(pid, 0);
+          grandchildPid = pid;
+          break;
+        } catch (e) {}
+      }
+    }
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.ok(grandchildPid > 0, 'grandchild should be running');
+  p.kill('SIGTERM');
+  const r = await done;
+  assert.strictEqual(r.code, 143, r.stderr);
+  assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
+  let dead = false;
+  for (let i = 0; i < 20; i++) {
+    try {
+      process.kill(grandchildPid, 0);
+    } catch (e) {
+      if (e.code === 'ESRCH') {
+        dead = true;
+        break;
+      }
+    }
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.ok(dead, `grandchild ${grandchildPid} should be terminated`);
+});
+
+test('with does not re-send SIGINT to the child process', { skip: process.platform === 'win32' }, async () => {
+  const D = freshDir();
+  const childPidFile = path.join(D, 'child.pid');
+  const ready = path.join(D, 'ready');
+  const countFile = path.join(D, 'count');
+  const script = "const fs = require('fs'); let count = 0; let exiting = false; process.on('SIGINT', () => { count++; if (!exiting) { exiting = true; setTimeout(() => { fs.writeFileSync(process.argv[3], String(count)); process.exit(0); }, 200); } }); fs.writeFileSync(process.argv[1], String(process.pid)); fs.writeFileSync(process.argv[2], '1'); setInterval(() => {}, 1000);";
+  const { p, done } = coordProc(D, 'A', ['with', 'phone', 'sigint', '--', 'exec', 'node', '-e', script, childPidFile, ready, countFile]);
+  let childPid = 0;
+  for (let i = 0; i < 60; i++) {
+    if (fs.existsSync(ready) && fs.existsSync(childPidFile)) {
+      const pid = Number(fs.readFileSync(childPidFile, 'utf8').trim());
+      if (Number.isFinite(pid) && pid > 0) {
+        childPid = pid;
+        break;
+      }
+    }
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.ok(childPid > 0, 'child should be ready');
+  p.kill('SIGINT');
+  process.kill(childPid, 'SIGINT');
+  const r = await done;
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.strictEqual(fs.existsSync(path.join(D, 'locks', 'phone')), false);
+  assert.strictEqual(fs.readFileSync(countFile, 'utf8').trim(), '1');
+});

@@ -66,7 +66,7 @@ Locks other than `task-*` expire after 15 minutes without a heartbeat. For long 
 rmt coord with phone "run UI tests" -- ./scripts/device-tests.sh
 ```
 
-It waits in the FIFO queue if held (default 900 seconds; pass `--wait <s>` or `--no-wait`), auto-heartbeats the lock at `ttl/3` while the command runs (printing a one-time `[rmt coord with] warning:` to stderr if heartbeat fails), and releases it on exit or signal. Wrapper messages go to stderr with `[rmt coord with]`, and wrapper errors use exit codes `64` (usage), `124` (wait timeout), or `125` (held under `--no-wait` or missing `COORD_WHO`); otherwise it exits with the child command's exit code (or `128 + signal` if terminated by a signal).
+It waits in the FIFO queue if held (default 900 seconds; pass `--wait <s>` or `--no-wait`), auto-heartbeats the lock at `ttl/3` while the command runs (printing a one-time `[rmt coord with] warning:` to stderr if heartbeat fails), and releases it on exit or signal (on Unix, `SIGTERM` is forwarded while `SIGINT` relies on the shared foreground process group before the grace-period tree kill). Wrapper messages go to stderr with `[rmt coord with]`, and wrapper errors use exit codes `64` (usage), `124` (wait timeout), or `125` (held under `--no-wait` or missing `COORD_WHO`); otherwise it exits with the child command's exit code (or `128 + signal` if terminated by a signal).
 
 When holding a lock across separate shell calls instead of a single command, refresh it manually:
 
