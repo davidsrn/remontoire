@@ -124,8 +124,8 @@ test('7 bye releases all', () => {
 
 test('8 wait timeout', () => {
   const D = freshDir();
-  as(D, 'A', ['claim', 'phone', 'x']);
-  const rc = as(D, 'B', ['wait', 'phone', 'y', '2']).code;
+  as(D, 'A', ['claim', 'phone', 'x'], { COORD_TTL: '600' });
+  const rc = as(D, 'B', ['wait', 'phone', 'y', '2'], { COORD_TTL: '600' }).code;
   assert.strictEqual(`${rc}${fs.readdirSync(path.join(D, 'queue', 'phone')).length}`, '20');
 });
 

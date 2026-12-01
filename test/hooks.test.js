@@ -70,7 +70,7 @@ test('malformed input silent', async () => {
 test('keepalive', async (t) => {
   const repo = repoWithConfig();
   const env = { KEEPALIVE_DIR: path.join(tmpRoot(), 'ka'), KEEPALIVE_SECONDS: '1' };
-  const ka = (ev, x = {}, sid = 's1') => hook('cache-keepalive', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, env);
+  const ka = (ev, x = {}, sid = 's1', e = env) => hook('cache-keepalive', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, e);
   const BG = { background_tasks: [{ id: 'a1', type: 'agent', status: 'running' }] };
 
   await t.test('keepalive: stop with no background tasks stays quiet', async () => {
@@ -107,14 +107,14 @@ test('keepalive', async (t) => {
     assert.match(r.out, /\[cache-keepalive\]/);
   });
   await t.test('keepalive: prompt during sleep cancels wake', async () => {
-    const bg = ka('Stop', BG);
-    await sleep(300);
+    const bg = ka('Stop', BG, 's1', { ...env, KEEPALIVE_SECONDS: '4' });
+    await sleep(500);
     await ka('UserPromptSubmit', { prompt: 'hi' });
     assert.strictEqual((await bg).code, 0);
   });
   await t.test('keepalive: subagent activity does not cancel wake', async () => {
-    const bg = ka('Stop', BG);
-    await sleep(300);
+    const bg = ka('Stop', BG, 's1', { ...env, KEEPALIVE_SECONDS: '4' });
+    await sleep(500);
     await ka('PostToolUse', { agent_id: 'x', tool_name: 'Bash' });
     assert.strictEqual((await bg).code, 2);
   });
@@ -367,8 +367,8 @@ test('usage pause resume', async (t) => {
     status = 200;
     const cache = path.join(tmpRoot(), 'usage-cache.json');
     const now = Date.now();
-    const data = { five_hour: { utilization: 90, resets_at: new Date(now + 1500).toISOString() }, seven_day: { utilization: 10, resets_at: null } };
-    fs.writeFileSync(cache, JSON.stringify({ at: now, data, failingSince: now - 1000, blockedUntil: now + 3000, error: 'HTTP 429' }));
+    const data = { five_hour: { utilization: 90, resets_at: new Date(now + 6000).toISOString() }, seven_day: { utilization: 10, resets_at: null } };
+    fs.writeFileSync(cache, JSON.stringify({ at: now, data, failingSince: now - 1000, blockedUntil: now + 7500, error: 'HTTP 429' }));
     fs.writeFileSync(path.join(dir, 'u6'), '');
     const r = await apr('Stop', 'u6', cache, {}, 20000);
     assert.strictEqual(r.code, 2);
