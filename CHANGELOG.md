@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-01
+
+### Added
+- `workflow-init` worker rules (`docs/AGENT_CONTEXT.md` and the Claude `implementer`, `reviewer` and `re-reviewer` templates): describe every shell command (the Bash `description` field in Claude Code, `toolSummary` in Antigravity), never start an interpreter on stdin (`python -`), and, for the implementer, never rebase, amend or force-push an already-pushed branch.
+
 ## [1.1.1] - 2026-12-01
 
 ### Added
