@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- `cache-keepalive` armed a 55-minute wake under API billing, where the prompt cache lasts 5 minutes, so the wake only cost money. It now stays quiet unless `KEEPALIVE_SECONDS` or `keepalive.seconds` in the config file is set explicitly.
+
 ## [1.0.0] - 2026-11-30
 
 ### Changed

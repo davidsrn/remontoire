@@ -80,7 +80,7 @@ Both budgets are estimates. See [Session budget](05-usage-and-autopilot.md#sessi
 
 | Key | Default | What it changes |
 |---|---|---|
-| `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. |
+| `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. Under API billing the hook does not wake unless this is set explicitly (here or in `KEEPALIVE_SECONDS`), because the cache TTL there is 5 minutes. |
 | `keepalive.maxWakes` | `3` | Most consecutive cache-keepalive wakes; a prompt of yours resets the count. `0` turns the hook off. |
 
 ## coord
