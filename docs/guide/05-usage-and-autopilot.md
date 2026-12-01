@@ -234,10 +234,10 @@ The reverse also holds: if the budget is spent or the weekly limit is hit, the g
 Claude Code's prompt cache expires after about an hour of inactivity, and an expired cache makes the next turn expensive. If a session goes idle while background work (workers, background shells) is still running, the `cache-keepalive` Stop hook wakes it shortly before the cache would expire.
 
 - It waits `keepalive.seconds` (default `3300`, 55 minutes) after the turn ends.
-- The wake message tells the session to answer with one short line and end the turn, nothing else. It does no work and starts nothing.
+- The wake message lists up to 5 pending tasks, tells the agent to stop any it no longer needs with `TaskStop`, and asks it to reply with one short line and end the turn without starting new work.
 - It wakes at most `keepalive.maxWakes` times in a row (default `3`; `0` turns the hook off). Any prompt of yours resets the count.
-- It only arms when background tasks or session crons are pending at the end of the turn; every cron entry counts, whatever its status.
+- It only arms when background tasks or session crons are pending at the end of the turn (excluding live-update artifact monitors); every cron entry counts, whatever its status.
 - It does not arm under API billing (detected as in [Fail-closed on API billing](#fail-closed-on-api-billing)), where the cache lasts 5 minutes, so a 55-minute wake would only cost money. Setting `keepalive.seconds` in the config file or `KEEPALIVE_SECONDS` turns it back on.
 - The payload of the latest Stop event is kept in the session state file `claude-keepalive/<session>.json` under the OS temp dir (`last`), to check what the hook counted after an unexpected wake.
 
-It runs even in a repo without `.remontoire.json`, with the default interval. `KEEPALIVE_SECONDS` overrides the interval and `KEEPALIVE_MAX_WAKES` the wake cap. The Stop hook is killed after 3600 seconds, so a larger value will not fire.
+It runs even in a repo without `.remontoire.json`, with the default interval (except under API billing unless `KEEPALIVE_SECONDS` is set). `KEEPALIVE_SECONDS` overrides the interval and `KEEPALIVE_MAX_WAKES` the wake cap. The Stop hook is killed after 3600 seconds, so a larger value will not fire.

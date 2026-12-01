@@ -6,14 +6,14 @@ To turn it on, answer yes to `coordination` in `/workflow-init`. That adds a Coo
 
 ## The coordination board
 
-State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`). All worktrees of the repo share it. `/workflow-init` adds `.coord/` to `.gitignore`. The full command list is in the [README](../../README.md#rmt-coord). In Claude Code, `/rmt:coord` runs the same commands (`status`, `claim`, `release`, `wait`, and `clean` for `rmt coord prune`); on a protected branch it picks a `COORD_WHO` label when the command refuses without one.
+State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`). All worktrees of the repo share it. `/workflow-init` adds `.coord/` to `.gitignore`. The full command list is in the [README](../../README.md#rmt-coord). `/rmt:coord` runs the same commands (`status`, `claim`, `release`, `wait`, `with`, and `clean` for `rmt coord prune`); on a protected branch it picks a `COORD_WHO` label when the command refuses without one.
 
 ### Who is a session
 
 Every command acts as a name:
 
 - `$COORD_WHO` if set.
-- Otherwise the name this session gave `rmt coord hello`. `hello` pins that name to the session id (`RMT_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`) in `.coord/sids/`, so a session that moves between worktrees or into the main checkout keeps one name for its locks, beats and broadcast acks. Subagents share their parent's session id, so they act under the parent's name unless they set `COORD_WHO`; a later `hello` does not replace a pin whose session is still on the board, and `bye` removes the pin only for the name that set it.
+- Otherwise the name this session gave `rmt coord hello`. `hello` pins that name to the session id (`RMT_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, or `ANTIGRAVITY_CONVERSATION_ID`) in `.coord/sids/`, so a session that moves between worktrees or into the main checkout keeps one name for its locks, beats and broadcast acks. Subagents share their parent's session id, so they act under the parent's name unless they set `COORD_WHO`; a later `hello` does not replace a pin whose session is still on the board, and `bye` removes the pin only for the name that set it.
 - Otherwise the current branch name, with any character other than letters, digits, `.`, `_` and `-` replaced by `-`. A session working in `worktrees/feat-invoices` on branch `feat-invoices` is `feat-invoices`.
 
 On `main` or `master` (or a detached HEAD) there is no useful name, so `hello`, `claim`, `beat`, `release`, `wait`, `with` and `bye` refuse to run there unless `COORD_WHO` is set. Pick a fixed unique name such as `claude-docs` and prefix every call, because shell state does not persist between an agent's commands:
@@ -60,13 +60,13 @@ rmt coord wait phone "run UI tests" 600
 
 ### Heartbeats and lock TTLs
 
-Locks other than `task-*` expire after 15 minutes without a heartbeat. For long device or resource commands, prefer `rmt coord with`:
+Locks other than `task-*` expire after 15 minutes without a heartbeat. For long device or resource commands, prefer `rmt coord with` (`rmt coord with <res> ["<why>"] [--wait <s> | --no-wait] -- <cmd...>`):
 
 ```
 rmt coord with phone "run UI tests" -- ./scripts/device-tests.sh
 ```
 
-It waits in the FIFO queue if held (default 900 seconds; pass `--wait <s>` or `--no-wait`), auto-heartbeats the lock at `ttl/3` while the command runs (printing a one-time `[rmt coord with] warning:` to stderr if heartbeat fails), and releases it on exit or signal (on Unix, `SIGTERM` is forwarded while `SIGINT` relies on the shared foreground process group before the grace-period tree kill). Wrapper messages go to stderr with `[rmt coord with]`, and wrapper errors use exit codes `64` (usage), `124` (wait timeout), or `125` (held under `--no-wait` or missing `COORD_WHO`); otherwise it exits with the child command's exit code (or `128 + signal` if terminated by a signal).
+It waits in the FIFO queue if held (default 900 seconds; pass `--wait <s>` or `--no-wait`), auto-heartbeats the lock and refreshes the session's board entry at `ttl/3` while the command runs (printing a one-time `[rmt coord with] warning:` to stderr if heartbeat fails), runs the command in bash (Git Bash on Windows), and releases it on exit or signal (on Unix, `SIGTERM` is forwarded while `SIGINT` relies on the shared foreground process group before the grace-period tree kill). Wrapper messages go to stderr with `[rmt coord with]`, and wrapper errors use exit codes `64` (usage), `124` (wait timeout), or `125` (held/queued under `--no-wait`, missing `COORD_WHO`, or spawn error); otherwise it exits with the child command's exit code (or `128 + signal` if terminated by a signal).
 
 When holding a lock across separate shell calls instead of a single command, refresh it manually:
 
@@ -112,7 +112,7 @@ It deletes every stale session along with its locks and queue tickets and prints
 
 ## Broadcasts
 
-A broadcast is a message from you to every session in the repo. Send one from any session with the slash command (Claude Code) or the CLI:
+A broadcast is a message from you to every session in the repo. Send one from any session with the slash command or the CLI:
 
 ```
 /broadcast say use the new retry helper from now on
@@ -249,7 +249,7 @@ $ rmt coord release emu-5554
 released emu-5554
 ```
 
-B's `wait` returns `claimed emu-5554` within a poll interval and its tests start. When B is done it releases the emulator. Neither session asked the other anything.
+B's `wait` returns `claimed emu-5554` within a poll interval and its tests start. When B is done it releases the emulator. Neither session asked the other anything. (For single commands, `rmt coord with emu-5554 "UI tests" -- <cmd>` wraps `wait`, auto-heartbeat and `release` into one call.)
 
 Later you decide to stop for the day. In either session:
 

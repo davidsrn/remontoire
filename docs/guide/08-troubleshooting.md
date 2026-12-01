@@ -118,7 +118,7 @@ Usage limits, autopilot and the pct budget need a claude.ai subscription login. 
 
 `rmt usage` prints the reason, for example `API billing (ANTHROPIC_API_KEY)`. Remember that an environment variable set in your shell profile applies to the whole session, even if you only meant it for another tool.
 
-What to do: if you want subscription pacing, unset the variable or helper for that session. If you are on API billing on purpose, leave it: autopilot will refuse to start (by design, see [Fail-closed](05-usage-and-autopilot.md#fail-closed-on-api-billing)), and use the dollar budget (`usage.sessionUsd`) instead, with the status line installed.
+What to do: if you want subscription pacing, unset the variable or helper for that session. If you are on API billing on purpose, leave it: autopilot will refuse to start (by design, see [Fail-closed](05-usage-and-autopilot.md#fail-closed-on-api-billing)), `cache-keepalive` stays quiet unless `keepalive.seconds` or `KEEPALIVE_SECONDS` is set explicitly, and you can use the dollar budget (`usage.sessionUsd`) instead, with the status line installed.
 
 ## 429 lockouts
 
@@ -145,7 +145,7 @@ Git Bash for the wrapped status line. `rmt statusline -- '<command>'` runs your 
 
 Quoting the printed `rmt goal set` line. When `rmt goal done` succeeds, it prints a ready-to-paste `rmt goal set '...' --task '...' --check '...'` line for the next task. The quotes are POSIX shell quotes. In PowerShell, plain text between single quotes works as is, but a text containing an apostrophe is printed as `'it'\''s'`, which PowerShell does not understand. Replace `'\''` with `''` (two single quotes) before pasting, or paste it in Git Bash instead.
 
-Goal checks run in Git Bash on Windows. `rmt goal done` runs its `--check` command in Git Bash (`CLAUDE_CODE_GIT_BASH_PATH`, then `C:\Program Files\Git\bin\bash.exe`, then `C:\Program Files (x86)\Git\bin\bash.exe`), falling back to `cmd.exe` only when Git Bash is absent, so POSIX checks such as `scripts/test.sh` or `./gradlew test` work directly.
+Goal checks and `rmt coord with` run in Git Bash on Windows. `rmt goal done` (`--check`) and `rmt coord with ... -- <cmd>` run commands in Git Bash (`CLAUDE_CODE_GIT_BASH_PATH`, then `C:\Program Files\Git\bin\bash.exe`, then `C:\Program Files (x86)\Git\bin\bash.exe`), falling back to `cmd.exe` only when Git Bash is absent, so POSIX checks such as `scripts/test.sh` or `./gradlew test` work directly.
 
 Both `rmt` and `rmt.cmd` are on PATH for the Bash and PowerShell tools once the plugin is installed. `&&` is not available in Windows PowerShell 5.1; chain with `;`.
 
@@ -174,7 +174,7 @@ Work and commit there, then run `rmt land` from that worktree ([03-daily-workflo
 
 If the files in question are things you do want to commit on the protected branch (docs, STATUS.md), add a glob for them to `git.allowOnProtected`. If you are mid-merge on the protected branch, the hook already lets the merge commit through. If the block surprises you because the branch should not be protected, check `git.protected` in the config you are actually reading (a worktree reads its own branch's copy).
 
-You can still commit in your own terminal; the hook only sees commands the agent runs.
+Both `guard-protected-commit` (agent tool calls) and the git `commit-msg` hook (`rmt guard-commit`, commits in your own terminal) enforce the protected-branch rules.
 
 ## Stale sessions and locks
 
@@ -185,9 +185,9 @@ rmt coord status
 rmt coord prune
 ```
 
-`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo). A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat. Use `rmt coord with <res> "<why>" -- <cmd>` for long commands so the lock heartbeats automatically and releases on exit or interrupt; if holding a lock across separate steps, call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
+`prune` removes stale sessions with their locks and queue tickets (and, when multi-repo mode is on, those of every opted-in repo). A lock that is not stale cannot be taken from its owner; a `task-*` lock that outlived its session can be dropped with `rmt coord release task-<M> --force`. Device locks (`phone`, `watch`, `emu-*`) expire on their own 15 minutes after the last heartbeat. Use `rmt coord with <res> ["<why>"] -- <cmd>` for long commands so the lock heartbeats automatically and releases on exit or interrupt; if holding a lock across separate steps, call `rmt coord beat <res>` every few minutes. `coord.locks.ttl` changes the expiry per lock name ([07-configuration.md](07-configuration.md#coord)).
 
-If a session is registered under the wrong name, remember the name is `$COORD_WHO` or the branch name; on the base branch it must be set explicitly.
+If a session is registered under the wrong name, remember the name is `$COORD_WHO`, else the name given to `rmt coord hello` (pinned to the session id), else the branch name; on the base branch `$COORD_WHO` must be set explicitly.
 
 ## Broadcast not delivered
 

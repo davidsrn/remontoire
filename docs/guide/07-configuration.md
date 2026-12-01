@@ -30,7 +30,7 @@ rmt config unset usage.sessionUsd
 
 `show` lists every key with its effective value and whether it comes from the file or the default. `set` parses the value as JSON (otherwise as a string) and refuses unknown keys and values of the wrong type; `models.forceEffort`, `hosts` (a comma list such as `claude,codex`) and `host` also check their allowed values. `unset` removes the key from the file, so the default applies again. Bad usage exits 2. The file is rewritten with 2-space indentation, and it is tracked, so commit the change (on a protected branch only if `git.allowOnProtected` covers it).
 
-In Claude Code, `/rmt:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/rmt:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
+`/rmt:config` runs the same subcommands, or with no arguments shows the settings and walks through them section by section. `/rmt:effort low|medium|high|off` is a shortcut for `models.forceEffort`.
 
 ## Top level
 
@@ -127,7 +127,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 |---|---|---|
 | `state.status` | `"STATUS.md"` | The handoff file read by the session brief and compaction hook. |
 | `state.questions` | `"QUESTIONS.md"` | The escalation file. |
-| `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal. |
+| `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal, and `rmt land --cleanup`, local `rmt land --run`, and `rmt goal done` warn when a task's line is still unticked. |
 | `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where AGENTS.md moves the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
 
 Change these only if your repo already uses other names. Note that the AGENTS.md you scaffolded still names the default files; edit it to match.
@@ -217,9 +217,11 @@ Environment variables override or supplement the file. The full list is in the [
 | `KEEPALIVE_SECONDS` | Overrides `keepalive.seconds`. |
 | `KEEPALIVE_MAX_WAKES` | Overrides `keepalive.maxWakes`. |
 | `COORD_TTL` | Default lock expiry in seconds when `coord.locks.ttl` has no match. |
+| `COORD_POLL` | Wait poll interval in seconds (default `10`). |
+| `COORD_KILL_GRACE_MS` | Unix grace period in ms after `SIGINT`/`SIGTERM` before `rmt coord with` force-kills the child tree (default `2000`). |
 | `COORD_WHO`, `COORD_DIR` | Session name and coordination directory. |
 | `RMT_SHARED_DIR` | Shared directory for multi-repo mode (default `~/.remontoire/coord`). |
 | `RMT_USAGE_CACHE` | Usage cache file. |
 | `RMT_NO_KEYCHAIN` | `1` skips the macOS Keychain lookup. |
 | `CLAUDE_CONFIG_DIR` | Where credentials and settings are read from (default `~/.claude`). |
-| `CLAUDE_CODE_GIT_BASH_PATH` | Git Bash location for a wrapped status line on Windows. |
+| `CLAUDE_CODE_GIT_BASH_PATH` | Git Bash location used on Windows by `rmt statusline`, `rmt goal done`, and `rmt coord with`. |

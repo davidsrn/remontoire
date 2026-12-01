@@ -156,10 +156,10 @@ Run it in a git repository. It first reads the repo to discover `project`, `host
 16. `sessionPct`: per-session limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`
 17. `statusLine` (Claude hosts, when `sessionUsd` > 0): `set`, `wrap` (recommended when a status line already exists) or `skip`; written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it. An existing project `statusLine` is kept and `rmt init` prints the command to wrap it by hand
 
-It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`, and adds `worktrees/` and `.coord/` to `.gitignore`. Depending on `host`:
+It then runs `rmt init`, which scaffolds from `skills/workflow-init/templates`: `AGENTS.md`, `STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/AGENT_CONTEXT.md`, `docs/STATUS_ARCHIVE.md`, `docs/specs/_TEMPLATE.md`, `.remontoire.json`, and optionally `.github/workflows/ci.yml`, and adds `worktrees/` and `.coord/` to `.gitignore`. Depending on `hosts`:
 
-- `claude` or `both`: scaffolds `CLAUDE.md` and `.claude/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in), and merges `Bash(rmt:*)` into `.claude/settings.json`.
-- `antigravity` or `both`: scaffolds `.agents/rules/antigravity.md` and `.agents/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in).
+- `claude`: scaffolds `CLAUDE.md` and `.claude/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in), and merges `Bash(rmt:*)` into `.claude/settings.json`.
+- `antigravity`: scaffolds `.agents/rules/antigravity.md` and `.agents/agents/` (`implementer`, `reviewer`, and `re-reviewer` if opted in).
 - `codex`, `cursor`, `copilot`: no host-specific files; they read `AGENTS.md` and the state files.
 
 Every selected host also gets the `commit-msg` git hook (see Git commit guard above).
@@ -170,11 +170,11 @@ Existing files are never overwritten. Conflicts are listed, shown to you as diff
 
 The commands are skills, so every harness gets them (on Claude Code they stay namespaced `/rmt:<name>`). Each runs the matching `rmt` command and shows the result. Skills with side effects (`goal`, `autopilot`, `broadcast`, `coord`, `config`, `effort`, `handoff`, `land`, `welcome`) are user-invoked only: `disable-model-invocation` where the harness honours it, `agents/openai.yaml` on Codex.
 
-- `/rmt:goal [set "<task>" [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
+- `/rmt:goal [set "<task>" [--task <t>] [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
 - `/rmt:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
 - `/rmt:catchup`: a short Last / Now / Next recap for the start of a session (newest handoff, git since then, goal, board); lighter than `/rmt:status`
 - `/rmt:autopilot [on|off|status]`
-- `/rmt:coord [status | claim <res> "<why>" | release <res> | wait <res> | with <res> "<why>" [--wait <s> | --no-wait] -- <cmd...> | clean]`: `clean` is `rmt coord prune`; `with` acquires (FIFO wait default 900s), auto-heartbeats, runs `<cmd...>` and releases on exit; on a protected branch it sets `COORD_WHO` when the command refuses without it
+- `/rmt:coord [status | claim <res> "<why>" | release <res> | wait <res> | with <res> ["<why>"] [--wait <s> | --no-wait] -- <cmd...> | clean]`: `clean` is `rmt coord prune`; `with` acquires (FIFO wait default 900s), auto-heartbeats, runs `<cmd...>` and releases on exit; on a protected branch it sets `COORD_WHO` when the command refuses without it
 - `/rmt:land [--cleanup]`: never passes `--run`, merges or tags
 - `/rmt:doctor`: runs `rmt doctor` and offers to fix each FAIL
 - `/rmt:usage`: the 5h/7d line
@@ -206,7 +206,7 @@ Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout
 - `beat <res>`: heartbeat (also refreshes this session's own entry, so it stays fresh)
 - `release <res> [--force]`: release (`--force` only for `task-*`)
 - `wait <res> "<why>" [s]`: FIFO queue, prints `claimed` when acquired, exit 2 on timeout
-- `with <res> "<why>" [--wait <s> | --no-wait] -- <cmd...>`: acquire `<res>` (FIFO wait default 900 s; `--no-wait` fails immediately if held), auto-heartbeat at `ttl/3` (printing a one-time `[rmt coord with] warning:` on heartbeat failure), run `<cmd...>` and release on exit or signal (on Unix, `SIGTERM` is forwarded while `SIGINT` relies on the shared foreground process group before the grace-period tree kill); diagnostics go to stderr with `[rmt coord with]`; exit codes: `64` usage, `124` wait timeout, `125` held under `--no-wait` or missing `COORD_WHO`, otherwise the child exit code (or `128 + signal`)
+- `with <res> ["<why>"] [--wait <s> | --no-wait] -- <cmd...>`: acquire `<res>` (FIFO wait default 900 s; `--no-wait` fails immediately if held), auto-heartbeat at `ttl/3` (refreshing the session's board entry too, and printing a one-time `[rmt coord with] warning:` on heartbeat failure), run `<cmd...>` in bash (Git Bash on Windows) and release on exit or signal (on Unix, `SIGTERM` is forwarded while `SIGINT` relies on the shared foreground process group before the grace-period tree kill); diagnostics go to stderr with `[rmt coord with]`; exit codes: `64` usage, `124` wait timeout, `125` held/queued under `--no-wait`, missing `COORD_WHO`, or spawn error, otherwise the child exit code (or `128 + signal`)
 - `status`: sessions, LOCK and QUEUE lines; a session with no `hello` or `beat` for `coord.staleHours` ends its line with `[STALE <N>h]`
 - `prune`: remove stale sessions (local and, when the shared dir exists, every repo's) with their locks and queue tickets; prints `pruned <who>` per session or `pruned nothing`
 - `multirepo on|off|status`: switch multi-repo mode for this repo (writes only `coord.multiRepo` in the main checkout's config)
@@ -253,11 +253,11 @@ Add `--all` to a send (for example `/broadcast --all byebye`) to reach every rep
 
 ### rmt land
 
-Run from a task branch worktree.
+Run from a task branch worktree (`--cleanup` works from any checkout).
 
 - `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
 - `local` mode: prints the `git merge --no-ff`, push and worktree-remove steps; `--run` executes them.
-- `--cleanup`: remove worktrees and branches already merged into `git.base` — in `pr` and `gitflow` modes via `gh pr view` (falling back to strict git ancestry when offline or without `gh`), and in `local` mode via strict git ancestry (skipping branches with no commits of their own). Also runs `git worktree prune` and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories. For each merged branch it prints `PLAN TICK MISSING: ...` when the task's line in `state.plan` (read from `git.base` and `origin/<base>`, matched by the task id in the branch name such as `M21.62-T1` or `task-3`) is still unticked; the exit code stays 0. Local `--run` prints the same reminder after the merge.
+- `--cleanup`: remove worktrees and branches already merged into `git.base` — in `pr` and `gitflow` modes checking local strict git ancestry first and falling back to `gh pr view` for squash/remote merges (so offline cleanup still works), and in `local` mode via strict git ancestry (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). Also runs `git worktree prune` and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories. For each merged branch it prints `PLAN TICK MISSING: ...` when the task's line in `state.plan` (read from `git.base` and `origin/<base>`, matched by the task id in the branch name such as `M21.62-T1` or `task-3`) is still unticked; the exit code stays 0. Local `--run` prints the same reminder after the merge.
 - With `git.merge` `auto`, when `.claude/agents/reviewer.md` exists on the branch but not on the base (the init PR is not merged yet), the printed reviewer step says to delegate the review to a general-purpose agent whose prompt is the body of that file.
 
 ### rmt init
@@ -300,14 +300,14 @@ Claude Code hooks are registered in `hooks/hooks.json` (Copilot CLI loads the sa
 - `broadcast-inbox` (Claude `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` async; Antigravity `SessionStart`, `PreInvocation`, `Stop` synchronous; on Stop it checks once and answers `continue` when a message waits): delivers `rmt broadcast` messages.
 - `effort-override` (Antigravity `PreToolUse(invoke_subagent)`): rewrites the `Model` argument when `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set.
 - `usage-context` (Claude `PreToolUse(Agent)`, `UserPromptSubmit`): enforces `models.forceEffort` on `Agent` launches (except `web-fetch`), adds current session usage on every `Agent` launch and on prompts carrying `<task-notification>` or `Subagent hand-back`, and with a config appends usage rules and denies launches at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on); with autopilot on and usage permanently unreadable it denies every launch, naming the reason. While the usage endpoint fails temporarily it advises short tasks, then denies launches, then (autopilot) asks for a pause that the Stop hook resumes. With a session budget it warns at `usage.budgetWarnAt` of the limit and denies new `Agent` launches at the limit with a wrap-up instruction. On prompts, a spent budget or a lockout only adds text; only `Agent` launches are denied.
-- `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work or session crons pending before the prompt cache expires (`keepalive.seconds`), at most `keepalive.maxWakes` times in a row (default 3, `0` turns it off). The live-update monitors Claude Code arms on every artifact publish do not count as pending work. The wake message lists the pending tasks (up to five) and tells the agent to stop any it no longer needs with TaskStop, so a forgotten polling loop is cleaned up instead of keeping the session awake. The Stop hook times out at 3600 s, so values above that never wake.
+- `cache-keepalive` (Claude `UserPromptSubmit`, `Stop`): wakes an idle session with background work or session crons pending before the prompt cache expires (`keepalive.seconds`), at most `keepalive.maxWakes` times in a row (default 3, `0` turns it off). Under API billing (5-minute cache TTL) it stays quiet unless `KEEPALIVE_SECONDS` or `keepalive.seconds` in the config file is set explicitly. The live-update monitors Claude Code arms on every artifact publish do not count as pending work. The wake message lists the pending tasks (up to five) and tells the agent to stop any it no longer needs with TaskStop, so a forgotten polling loop is cleaned up instead of keeping the session awake. The Stop hook times out at 3600 s, so values above that never wake.
 - `autopilot-resume` (Claude `UserPromptSubmit`, `Stop`): when autopilot is on, resumes the session after the 5h reset; it does not resume a session whose budget is spent or whose goal is done.
 - `autopilot-compact` (Claude `PreCompact`, `SessionStart`): with autopilot on in the main session, steers the compaction summary (keep the latest handoff, current plan step, running workers, goal, last commit) and after a compaction prints a reload prompt with STATUS line 1 and the latest handoff.
 - `session-goal` (Claude `UserPromptSubmit`, `SessionStart`; Antigravity `SessionStart`, `PreInvocation`; Codex, Cursor and Copilot `SessionStart` only): shows the session goal on every prompt, the wrap-up instruction once it is done, and at session start without a goal a nudge to set one.
 
 ## Config: .remontoire.json
 
-Missing file or keys mean defaults. A file that is not valid JSON, or not an object, counts as missing (hooks go quiet and `rmt doctor` reports `FAIL config`), and a key of the wrong type falls back to its default. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`; edit it by hand, with `rmt config` or with `/rmt:config`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `autopilot-compact`, `broadcast-inbox`, `session-brief` and `session-goal` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval.
+Missing file or keys mean defaults. A file that is not valid JSON, or not an object, counts as missing (hooks go quiet and `rmt doctor` reports `FAIL config`), and a key of the wrong type falls back to its default. `.remontoire.json` at the repo root is preferred; `.claude/remontoire.json` is supported as a fallback when `.remontoire.json` is absent. Written by `/workflow-init`; edit it by hand, with `rmt config` or with `/rmt:config`. In a repo without this file, `guard-protected-commit`, `effort-override`, `autopilot-resume`, `autopilot-compact`, `broadcast-inbox`, `session-brief` and `session-goal` do nothing; in Claude Code, `usage-context` still adds the usage line (without rules text or autopilot notes) and `cache-keepalive` still runs with its default interval (except under API billing unless `KEEPALIVE_SECONDS` is set).
 
 ```json
 {
@@ -348,7 +348,7 @@ Missing file or keys mean defaults. A file that is not valid JSON, or not an obj
 - `autopilot.pause5h`, `autopilot.stop7d`, `autopilot.padSeconds`: 5h pause threshold, weekly stop threshold, extra seconds to wait after the reset.
 - `autopilot.compactAt`: context-used percentage (default 60, `0` = off) at which an autopilot main session is asked to write the STATUS handoff and commit before compaction.
 - The usage thresholds (`usage.contextAt`, `usage.denyAgentAt`, `usage.wrapUpAt`, `autopilot.pause5h`, `autopilot.stop7d`) take any number; `100` means run to the limit.
-- `keepalive.seconds`: idle time before a keepalive wake.
+- `keepalive.seconds`: idle time before a keepalive wake (default `3300`; keep under the 3600 s Stop hook timeout). Under API billing the hook stays quiet unless this is set explicitly here or in `KEEPALIVE_SECONDS`.
 - `keepalive.maxWakes`: most keepalive wakes in a row; a prompt of yours resets the count. `0` turns the keepalive off.
 - `coord.multiRepo`: share device locks and allow `--all` broadcasts with other opted-in repos on this machine (default `false`). `coord.locks.shared` (globs, default `phone`, `watch`, `emu-*`) names the shared locks; `coord.locks.local` lists repo-only lock names for agents. `coord.staleHours` (default `12`, `0` = never) is the age after which a session that ran no `hello` or `beat` counts as a ghost: it is marked `[STALE <N>h]`, listed as `stale` (not pending) by `rmt broadcast status`, and removed by `rmt coord prune`.  `coord.locks.ttl` (object, default `{}`) maps lock-name globs to an expiry in seconds (`0` = never expires), first match in key order, e.g. `{ "db-*": 0, "emu-*": 60 }`; the value is decided when the lock is claimed, from the claimant repo's config, and stored in the lock, so shared locks stay consistent across repos. Without a match `task-*` never expires and others use `COORD_TTL` or 900 s. `rmt init` always writes `coord.multiRepo` and the default `coord.locks` (`shared`, `local`, `ttl`) into the new file.
 - `goal.checkTimeoutSeconds`: how long `rmt goal done` lets the check run before killing it and its child processes (default 600).
@@ -364,10 +364,10 @@ Read by `lib/` and `hooks/`:
 - `RMT_NO_KEYCHAIN`: on macOS, skip the Keychain fallback for usage credentials.
 - `RMT_USAGE_CACHE`: usage cache file (default in the OS temp dir). `RMT_USAGE_URL`: usage endpoint (default `https://api.anthropic.com/api/oauth/usage`).
 - `CLAUDE_CONFIG_DIR`: Claude config directory for credentials and settings (default `~/.claude`).
-- `CLAUDE_CODE_GIT_BASH_PATH`: Git Bash used by `rmt statusline -- '<cmd>'` on Windows.
+- `CLAUDE_CODE_GIT_BASH_PATH`: Git Bash used by `rmt statusline -- '<cmd>'`, `rmt goal done`, and `rmt coord with` on Windows.
 - `RMT_USAGE_JSON` (also `AUTOPILOT_USAGE_JSON`): fixed usage JSON instead of a network call (testing).
 - `RMT_GH`, `RMT_GH_TIMEOUT_MS`: `gh` executable (default `gh`) and timeout (default 8000).
-- `COORD_DIR`, `COORD_WHO`, `COORD_TTL`, `COORD_POLL`: coordination state dir, session name, lock TTL in seconds, wait poll interval in seconds (default 10).
+- `COORD_DIR`, `COORD_WHO`, `COORD_TTL`, `COORD_POLL`, `COORD_KILL_GRACE_MS`: coordination state dir, session name, lock TTL in seconds, wait poll interval in seconds (default 10), Unix grace period in ms before `rmt coord with` force-kills the process tree (default 2000).
 - `RMT_SHARED_DIR`: shared directory for multi-repo mode (default `~/.remontoire/coord`).
 - `AUTOPILOT`: set to `1` to force autopilot on. `AUTOPILOT_DIR`, `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS`: override the flag directory and the config limits.
 - `BROADCAST_DIR`, `BROADCAST_STATE`, `BROADCAST_POLL_SECONDS`: broadcast storage, hook state and poll interval (default 5).

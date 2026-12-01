@@ -55,7 +55,7 @@ Tasks are routed to one of three tiers, `low`, `medium` and `high`, each mapped 
 
 remontoire runs on Claude Code, Antigravity, Codex, Cursor and Copilot CLI. The state files, `rmt` and `AGENTS.md` are the same everywhere. What differs is the plumbing: Claude Code uses `.claude/agents/`, `CLAUDE.md` and the hooks in `hooks/hooks.json`; Antigravity uses `.agents/agents/`, `.agents/rules/antigravity.md` and the root `hooks.json`; Codex, Cursor and Copilot read `AGENTS.md`. The `hosts` setting lists the harnesses a repo uses and decides which files `/workflow-init` scaffolds. Gemini CLI is not supported; use Antigravity.
 
-| | Claude Code | Antigravity | Codex | Cursor | Copilot CLI |
+| | Claude Code | Antigravity | Codex (experimental) | Cursor (experimental) | Copilot CLI (experimental) |
 |---|---|---|---|---|---|
 | Skills, `rmt`, AGENTS.md and state files | yes | yes | yes | yes | yes |
 | Session brief and goal at session start | yes | yes | yes | yes | yes |
@@ -88,6 +88,6 @@ flowchart TD
     hooks["hooks (run by the host, around all of the above):<br/>guard commits on protected branches, session brief,<br/>broadcast inbox, usage and budget context, session goal"]
 ```
 
-A typical flow: you pick a task from PLAN.md. The main session sets a goal, writes or checks the spec, and has the reviewer confirm the design. It briefs an implementer, which works on a task branch in its own worktree. The main session runs the gate itself, has the diff reviewed, ticks the box in PLAN.md, adds a line to STATUS.md and lands the branch with `rmt land`. At the end it writes a handoff so the next session, or the same session after a compaction, can pick up cold. [Daily workflow](03-daily-workflow.md) covers this in detail.
+A typical flow: you pick a task from PLAN.md. The main session sets a goal, writes or checks the spec, and has the reviewer confirm the design. It briefs an implementer, which works on a task branch in its own worktree. The main session runs the gate itself, has the diff reviewed, and lands the branch with `rmt land`; once the merge is on the base branch it ticks the box in PLAN.md and adds a line to STATUS.md (or commits them on the task branch right before landing when docs are disallowed on the base branch). At the end it writes a handoff so the next session, or the same session after a compaction, can pick up cold. [Daily workflow](03-daily-workflow.md) covers this in detail.
 
 Next: [Setup](02-setup.md).

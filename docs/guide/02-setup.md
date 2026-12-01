@@ -30,15 +30,25 @@ Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash 
 
 ## Install on Antigravity
 
-Clone the repository and load or symlink the checkout as a plugin, for example at `~/.gemini/config/plugins/remontoire` or through `.agents/plugins.json`:
+Clone the repository and link it into Antigravity's plugins directory (`~/.gemini/config/plugins/remontoire`), or register it in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries.
 
-```
+```sh
 git clone https://github.com/davidsrn/remontoire.git
+mkdir -p ~/.gemini/config/plugins
+ln -s /path/to/remontoire ~/.gemini/config/plugins/remontoire
 ```
 
-The root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries. The [README install section](../../README.md#install) has the exact wording.
+On Windows (PowerShell):
 
-## Install on Codex, Cursor and Copilot CLI
+```powershell
+git clone https://github.com/davidsrn/remontoire.git
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | Out-Null
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\remontoire" -Target "C:\path\to\remontoire"
+```
+
+Run `npm link` once inside the checkout to put `rmt` on your shell `PATH` (for terminals and git hooks outside Antigravity's plugin `bin/`), verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository. See also the [README install section](../../README.md#install).
+
+## Install on Codex, Cursor and Copilot CLI (experimental)
 
 These three need a global `rmt`, because they do not put the plugin's `bin/` on a PATH and the skills and the git hook call `rmt`:
 
