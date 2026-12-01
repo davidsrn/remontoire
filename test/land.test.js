@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
+const { isLocallyMerged } = require('../lib/land');
 
 function g(dir, ...args) {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -256,6 +257,106 @@ test('rmt land', async (t) => {
     assert.strictEqual(r.code, 0, r.stderr);
     assert.doesNotMatch(r.stdout, /orphan|unregistered/);
     assert.ok(fs.existsSync(det));
+  });
+
+  await t.test('cleanup keeps 0-commit branch after base advances (local and pr)', () => {
+    for (const mode of ['local', 'pr']) {
+      const repo = tmpRepo({ branch: 'develop' });
+      fs.mkdirSync(path.join(repo, '.claude'));
+      fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ git: { mode, base: 'develop' } }));
+      g(repo, 'add', '-A');
+      g(repo, 'commit', '-m', 'a');
+      const wt = path.join(repo, 'worktrees', 'feat-fresh');
+      g(repo, 'worktree', 'add', '-b', 'feat/fresh', wt);
+      fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n');
+      g(repo, 'add', '-A');
+      g(repo, 'commit', '-m', 'b');
+      assert.strictEqual(isLocallyMerged(repo, 'feat/fresh', 'develop'), false);
+      const r = runRmt(['land', '--cleanup'], { cwd: repo, env: { RMT_GH: 'no-such-gh' } });
+      assert.strictEqual(r.code, 0, r.stderr);
+      assert.doesNotMatch(r.stdout, /removed feat\/fresh/);
+      assert.ok(fs.existsSync(wt));
+      assert.ok(g(repo, 'branch', '--list', 'feat/fresh').includes('feat/fresh'));
+    }
+  });
+
+  await t.test('cleanup keeps 0-commit branch after base advances even without reflog', () => {
+    const repo = tmpRepo({ branch: 'develop' });
+    fs.mkdirSync(path.join(repo, '.claude'));
+    fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ git: { mode: 'local', base: 'develop' } }));
+    g(repo, 'add', '-A');
+    g(repo, 'commit', '-m', 'a');
+    const wt = path.join(repo, 'worktrees', 'feat-fresh');
+    g(repo, 'worktree', 'add', '-b', 'feat/fresh', wt);
+    fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n');
+    g(repo, 'add', '-A');
+    g(repo, 'commit', '-m', 'b');
+    fs.rmSync(path.join(repo, '.git', 'logs', 'refs', 'heads', 'feat', 'fresh'), { force: true });
+    assert.strictEqual(isLocallyMerged(repo, 'feat/fresh', 'develop'), false);
+    const r = runRmt(['land', '--cleanup'], { cwd: repo });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /removed feat\/fresh/);
+    assert.ok(fs.existsSync(wt));
+    assert.ok(g(repo, 'branch', '--list', 'feat/fresh').includes('feat/fresh'));
+  });
+
+  await t.test('isLocallyMerged and cleanup detect --no-ff merged branch with and without reflog', () => {
+    const repo = tmpRepo({ branch: 'develop' });
+    fs.mkdirSync(path.join(repo, '.claude'));
+    fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ git: { mode: 'local', base: 'develop' } }));
+    g(repo, 'add', '-A');
+    g(repo, 'commit', '-m', 'a');
+    const wt = path.join(repo, 'worktrees', 'feat-merged');
+    g(repo, 'worktree', 'add', '-b', 'feat/merged', wt);
+    fs.writeFileSync(path.join(wt, 'm.txt'), 'm\n');
+    g(wt, 'add', '-A');
+    g(wt, 'commit', '-m', 'm');
+    g(repo, 'merge', '--no-ff', '-m', 'merge feat/merged', 'feat/merged');
+    assert.strictEqual(isLocallyMerged(repo, 'feat/merged', 'develop'), true);
+    fs.rmSync(path.join(repo, '.git', 'logs', 'refs', 'heads', 'feat', 'merged'), { force: true });
+    assert.strictEqual(isLocallyMerged(repo, 'feat/merged', 'develop'), true);
+    const r = runRmt(['land', '--cleanup'], { cwd: repo });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /removed feat\/merged/);
+    assert.ok(!fs.existsSync(wt));
+    assert.strictEqual(g(repo, 'branch', '--list', 'feat/merged'), '');
+  });
+
+  await t.test('isLocallyMerged and cleanup detect fast-forward merged branches', () => {
+    const repo = tmpRepo({ branch: 'develop' });
+    fs.mkdirSync(path.join(repo, '.claude'));
+    fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ git: { mode: 'local', base: 'develop' } }));
+    g(repo, 'add', '-A');
+    g(repo, 'commit', '-m', 'a');
+
+    const wt1 = path.join(repo, 'worktrees', 'feat-ff1');
+    g(repo, 'worktree', 'add', '-b', 'feat/ff1', wt1);
+    fs.writeFileSync(path.join(wt1, 'ff1.txt'), 'ff1\n');
+    g(wt1, 'add', '-A');
+    g(wt1, 'commit', '-m', 'ff1');
+    g(repo, 'merge', '--ff-only', 'feat/ff1');
+    assert.strictEqual(isLocallyMerged(repo, 'feat/ff1', 'develop'), true);
+    const r1 = runRmt(['land', '--cleanup'], { cwd: repo });
+    assert.strictEqual(r1.code, 0, r1.stderr);
+    assert.match(r1.stdout, /removed feat\/ff1/);
+    assert.ok(!fs.existsSync(wt1));
+    assert.strictEqual(g(repo, 'branch', '--list', 'feat/ff1'), '');
+
+    const wt2 = path.join(repo, 'worktrees', 'feat-ff2');
+    g(repo, 'worktree', 'add', '-b', 'feat/ff2', wt2);
+    fs.writeFileSync(path.join(wt2, 'ff2.txt'), 'ff2\n');
+    g(wt2, 'add', '-A');
+    g(wt2, 'commit', '-m', 'ff2');
+    g(repo, 'merge', '--ff-only', 'feat/ff2');
+    fs.writeFileSync(path.join(repo, 'after.txt'), 'after\n');
+    g(repo, 'add', '-A');
+    g(repo, 'commit', '-m', 'after');
+    assert.strictEqual(isLocallyMerged(repo, 'feat/ff2', 'develop'), true);
+    const r2 = runRmt(['land', '--cleanup'], { cwd: repo });
+    assert.strictEqual(r2.code, 0, r2.stderr);
+    assert.match(r2.stdout, /removed feat\/ff2/);
+    assert.ok(!fs.existsSync(wt2));
+    assert.strictEqual(g(repo, 'branch', '--list', 'feat/ff2'), '');
   });
 
   await t.test('outside git exits 3', () => {
