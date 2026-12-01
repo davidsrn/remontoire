@@ -9,3 +9,4 @@ Use Bash only to read (git diff, git log, running the gate `{{testCommand}}`); n
 Reply with one line per finding: its id or title, then ADDRESSED or NOT ADDRESSED and a short reason.
 Then list any new Critical or Important breakage introduced by the fix diff only; do not review code outside the
 fix diff. If there is none, write "No new issues". Keep the reply under about 15 lines unless more Critical or Important findings do not fit.
+Give every Bash call a short `description` of what it does; the orchestrator and the user follow your progress by it. Never start an interpreter on stdin (`python -`); write a script file and run that.
