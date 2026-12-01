@@ -184,6 +184,80 @@ test('rmt land', async (t) => {
     assert.ok(fs.existsSync(s.wt));
   });
 
+  await t.test('local cleanup removes merged worktree and prints plan reminder without gh', () => {
+    const s = setup({ git: { mode: 'local' }, branch: 'feature/M21.62-T1-x', plan: '- [ ] M21.62 Build\n  - [ ] T1 [medium] going train\n' });
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feature/M21.62-T1-x');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /PLAN TICK MISSING: PLAN\.md on main still has "M21\.62 T1 \[medium\] going train"/);
+    assert.match(r.stdout, /removed feature\/M21\.62-T1-x/);
+    assert.ok(!fs.existsSync(s.wt));
+    assert.strictEqual(g(s.repo, 'branch', '--list', 'feature/M21.62-T1-x'), '');
+    assert.strictEqual(s.calls().length, 0);
+  });
+
+  await t.test('local cleanup skips 0-commit worktree sitting at base', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const wt2 = path.join(s.repo, 'worktrees', 'fresh');
+    g(s.repo, 'worktree', 'add', '-b', 'fresh', wt2);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /removed fresh/);
+    assert.ok(fs.existsSync(wt2));
+    assert.strictEqual(s.calls().length, 0);
+  });
+
+  await t.test('pr cleanup removes locally merged worktree when gh is missing', () => {
+    const s = setup();
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feat');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { RMT_GH: 'no-such-gh' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /removed feat/);
+    assert.ok(!fs.existsSync(s.wt));
+  });
+
+  await t.test('cleanup removes empty orphan dir under worktrees', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const orphan = path.join(s.repo, 'worktrees', 'empty-orphan');
+    fs.mkdirSync(orphan, { recursive: true });
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /removed orphan dir worktrees\/empty-orphan/);
+    assert.ok(!fs.existsSync(orphan));
+  });
+
+  await t.test('cleanup removes orphan dir with dead gitdir pointer', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const orphan = path.join(s.repo, 'worktrees', 'dead-ptr');
+    fs.mkdirSync(orphan, { recursive: true });
+    fs.writeFileSync(path.join(orphan, '.git'), 'gitdir: ' + path.join(s.repo, '.git', 'worktrees', 'gone') + '\n');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /removed orphan dir worktrees\/dead-ptr/);
+    assert.ok(!fs.existsSync(orphan));
+  });
+
+  await t.test('cleanup keeps non-empty unregistered dir under worktrees', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const stray = path.join(s.repo, 'worktrees', 'stray');
+    fs.mkdirSync(stray, { recursive: true });
+    fs.writeFileSync(path.join(stray, 'notes.txt'), 'keep\n');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /unregistered worktree dir worktrees\/stray \(non-empty, kept\)/);
+    assert.ok(fs.existsSync(stray));
+  });
+
+  await t.test('cleanup does not treat detached-HEAD worktree as orphan', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const det = path.join(s.repo, 'worktrees', 'detached');
+    g(s.repo, 'worktree', 'add', '--detach', det);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /orphan|unregistered/);
+    assert.ok(fs.existsSync(det));
+  });
+
   await t.test('outside git exits 3', () => {
     const r = runRmt(['land'], { cwd: path.dirname(tmpRepo()) });
     assert.strictEqual(r.code, 3);
