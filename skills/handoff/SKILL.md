@@ -9,3 +9,5 @@ disable-model-invocation: true
 4. Run `rmt coord release status-md`, then `rmt coord bye` (if it needs COORD_WHO on a protected branch, set one as in the coord skill).
 
 If the current branch is protected, commit only when `git.allowOnProtected` in `.remontoire.json` covers the status file; otherwise stop, release the lock and tell the user why.
+
+If `rmt` is not on PATH, run `node "<plugin-root>/bin/rmt"` (`../../bin/rmt` relative to this `SKILL.md`) with the same arguments.

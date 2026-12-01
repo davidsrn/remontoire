@@ -1,1 +1,48 @@
-{"name":"remontoire","version":"1.0.0","private":true,"license":"MIT","bin":{"rmt":"./bin/rmt"},"engines":{"node":">=18"},"scripts":{"test":"node scripts/run-tests.js"}}
+{
+  "name": "remontoire",
+  "version": "1.0.0",
+  "description": "Multi-session agent coordination and git guardrails for Claude Code and Antigravity: worktree flow, protected-branch hooks, FIFO session/device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
+  "license": "MIT",
+  "author": {
+    "name": "davidsrn",
+    "url": "https://github.com/davidsrn"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/davidsrn/remontoire.git"
+  },
+  "keywords": [
+    "claude-code",
+    "antigravity",
+    "ai-agents",
+    "git-worktree",
+    "coordination",
+    "locks",
+    "handoff",
+    "autopilot"
+  ],
+  "bin": {
+    "rmt": "./bin/rmt"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "hooks/",
+    "skills/",
+    "assets/",
+    "docs/guide/",
+    ".claude-plugin/",
+    ".codex-plugin/",
+    ".cursor-plugin/",
+    ".plugin/",
+    "plugin.json",
+    "hooks.json",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node scripts/run-tests.js"
+  }
+}

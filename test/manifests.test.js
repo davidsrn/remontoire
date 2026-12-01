@@ -1,12 +1,16 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (...p) => JSON.parse(fs.readFileSync(path.join(ROOT, ...p), 'utf8'));
 const pkg = read('package.json');
+const rootPlugin = read('plugin.json');
 const claude = read('.claude-plugin', 'plugin.json');
+const marketplace = read('.claude-plugin', 'marketplace.json');
 const codex = read('.codex-plugin', 'plugin.json');
 const cursor = read('.cursor-plugin', 'plugin.json');
 const copilot = read('.plugin', 'plugin.json');
@@ -90,4 +94,60 @@ test('codex hook config is SessionStart only', () => {
 test('gemini files are absent', () => {
   assert.ok(!fs.existsSync(path.join(ROOT, 'gemini-extension.json')));
   assert.ok(!fs.existsSync(path.join(ROOT, 'GEMINI.md')));
+});
+
+test('package.json, root plugin.json, and marketplace.json align for publish', () => {
+  assert.strictEqual(pkg.private, undefined);
+  assert.strictEqual(pkg.description, claude.description);
+  assert.ok(Array.isArray(pkg.files));
+  assert.strictEqual(rootPlugin.description, claude.description);
+  assert.strictEqual(rootPlugin.version, pkg.version);
+  assert.strictEqual(marketplace.plugins[0].description, claude.description);
+});
+
+test('npm pack dry-run ships required files and excludes local/private files', () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmt-npm-cache-'));
+  try {
+    const env = { ...process.env, npm_config_cache: cacheDir };
+    const r = process.platform === 'win32'
+      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/c', 'npm pack --dry-run --json'], { cwd: ROOT, encoding: 'utf8', env })
+      : spawnSync('npm', ['pack', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8', env });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const files = JSON.parse(r.stdout)[0].files.map((f) => f.path);
+    const packed = new Set(files);
+    for (const req of [
+      'bin/rmt',
+      'bin/rmt.cmd',
+      'plugin.json',
+      'hooks.json',
+      '.claude-plugin/plugin.json',
+      '.claude-plugin/marketplace.json',
+      '.codex-plugin/plugin.json',
+      '.cursor-plugin/plugin.json',
+      '.plugin/plugin.json',
+      'assets/logo.svg',
+      'docs/guide/README.md',
+      'skills/workflow-init/SKILL.md',
+      'skills/workflow-init/templates/.agents/rules/antigravity.md',
+      'skills/workflow-init/templates/.claude/agents/implementer.md',
+      'skills/workflow-init/templates/.github/workflows/ci.yml',
+      'README.md',
+      'CHANGELOG.md',
+      'LICENSE',
+    ]) {
+      assert.ok(packed.has(req), 'missing from npm pack: ' + req);
+    }
+    const excluded = /^(STATUS\.md|PLAN\.md|NICE_TO_HAVE\.md|\.remontoire\.json|\.github\/|\.claude\/|\.superpowers\/|docs\/superpowers\/|docs\/team\/|docs\/DECISIONS\.md|test\/|scripts\/|tasks\/|worktrees\/|\.coord\/)/;
+    for (const f of files) {
+      assert.ok(!excluded.test(f), 'unexpected file in npm pack: ' + f);
+    }
+    const privatePat = new RegExp(['tessa' + 'lier', 'movement-' + 'wallpaper', '\\bDa' + 'vid\\b', 'Seb' + 'asti'].join('|'), 'i');
+    for (const f of files) {
+      if (f === 'LICENSE') continue;
+      const body = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      assert.ok(!privatePat.test(body), 'private token in packed file: ' + f);
+    }
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
 });

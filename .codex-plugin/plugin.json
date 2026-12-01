@@ -1,7 +1,7 @@
 {
   "name": "rmt",
   "version": "1.0.0",
-  "description": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+  "description": "Multi-session agent coordination and git guardrails for Claude Code and Antigravity: worktree flow, protected-branch hooks, FIFO session/device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
   "author": {
     "name": "davidsrn",
     "url": "https://github.com/davidsrn"
@@ -12,7 +12,7 @@
   "hooks": "./hooks/hooks-codex.json",
   "interface": {
     "displayName": "Remontoire",
-    "shortDescription": "Spec-driven agent workflow: plain-file state, effort-routed delegation, protected-branch guards, and multi-session coordination.",
+    "shortDescription": "Multi-session agent coordination and git guardrails for Claude Code and Antigravity: worktree flow, protected-branch hooks, FIFO session/device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
     "logo": "./assets/logo.svg"
   }
 }

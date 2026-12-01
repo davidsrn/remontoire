@@ -46,14 +46,14 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | 
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\remontoire" -Target "C:\path\to\remontoire"
 ```
 
-Run `npm link` once inside the checkout to put `rmt` on your shell `PATH` (for terminals and git hooks outside Antigravity's plugin `bin/`), verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository. See also the [README install section](../../README.md#install).
+Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"` automatically when `rmt` is not on `PATH`. Run `npm install -g remontoire` (or `npm link` once inside a checkout) to put `rmt` on your shell `PATH` for terminals and git `commit-msg` hooks, verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository. See also the [README install section](../../README.md#install).
 
 ## Install on Codex, Cursor and Copilot CLI (experimental)
 
-These three need a global `rmt`, because they do not put the plugin's `bin/` on a PATH and the skills and the git hook call `rmt`:
+These three do not put the plugin's `bin/` on a PATH. Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"`, and installing `rmt` globally puts it on `PATH` for terminals and the git `commit-msg` hook:
 
 ```
-npm install -g github:davidsrn/remontoire
+npm install -g remontoire
 ```
 
 **Codex.**
@@ -76,20 +76,21 @@ Copilot CLI 1.0.11 or later is needed for the session brief; earlier versions ig
 
 These three are experimental: they were built from each harness's documentation and not run against the real thing. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows. Gemini CLI is not supported; use Antigravity.
 
-## npm link, and why
+## Global rmt (npm install -g / npm link), and why
 
-Run this once inside a checkout of the remontoire repository:
+Install `rmt` globally from npm (or run `npm link` once inside a local checkout):
 
 ```
-npm link
+npm install -g remontoire
 ```
 
-It puts `rmt` on your shell PATH. You need it in two cases:
+It puts `rmt` on your shell PATH. Agent-invoked skills already fall back to `<plugin-root>/bin/rmt`, so you mainly need `rmt` on `PATH` in three cases:
 
-- Claude Code with a session budget. The status line command (`rmt statusline`) is run by Claude Code outside the Bash tool, and may not have the plugin's `bin/` on its PATH. Without `npm link` the status line shows nothing from `rmt`, and `rmt doctor` reports `FAIL budget: usd unmeasured`.
+- Claude Code with a session budget. The status line command (`rmt statusline`) is run by Claude Code outside the Bash tool, and may not have the plugin's `bin/` on its PATH. Without a global install or `npm link` the status line shows nothing from `rmt`, and `rmt doctor` reports `FAIL budget: usd unmeasured`.
+- Git `commit-msg` hooks (`rmt guard-commit`), which run from git's shell environment.
 - Antigravity, or any time you want to type `rmt` in your own terminal.
 
-Run it from a git checkout, not from the installed plugin copy. A plugin reinstall replaces the installed copy and the link would break.
+If using `npm link`, run it from a git checkout, not from the installed plugin copy. A plugin reinstall replaces the installed copy and the link would break.
 
 ## Run /workflow-init
 

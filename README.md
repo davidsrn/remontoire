@@ -75,10 +75,10 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | 
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\remontoire" -Target "C:\path\to\remontoire"
 ```
 
-To put `rmt` on your shell `PATH` (for terminals and git hooks outside Antigravity's plugin `bin/`), run once inside the checkout:
+Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"` automatically when `rmt` is not on `PATH`. To put `rmt` on your shell `PATH` (for terminals, git `commit-msg` hooks, and Claude Code's `statusLine`), install globally with npm (or run `npm link` once inside a checkout):
 
 ```sh
-npm link
+npm install -g remontoire
 ```
 
 Verify in a terminal with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` in Antigravity inside a repository.
@@ -105,10 +105,10 @@ Copilot CLI 1.0.11 or later is needed for the session brief; earlier versions ig
 
 ### Codex, Cursor and Copilot: global rmt
 
-These harnesses do not put the plugin's `bin/` on a PATH, so install `rmt` globally (the skills and the git hook call it):
+These harnesses do not put the plugin's `bin/` on a PATH. Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"`, and installing `rmt` globally puts it on `PATH` for terminals and the git `commit-msg` hook:
 
 ```
-npm install -g github:davidsrn/remontoire
+npm install -g remontoire
 ```
 
 Gemini CLI is not supported; use Antigravity.
@@ -168,7 +168,7 @@ Existing files are never overwritten. Conflicts are listed, shown to you as diff
 
 ## Slash commands
 
-The commands are skills, so every harness gets them (on Claude Code they stay namespaced `/rmt:<name>`). Each runs the matching `rmt` command and shows the result. Skills with side effects (`goal`, `autopilot`, `broadcast`, `coord`, `config`, `effort`, `handoff`, `land`, `welcome`) are user-invoked only: `disable-model-invocation` where the harness honours it, `agents/openai.yaml` on Codex.
+The commands are skills, so every harness gets them (on Claude Code they stay namespaced `/rmt:<name>`). On Antigravity, `/goal` is a built-in host command, so invoke the session-goal skill as `/remontoire:goal` (or ask to run `rmt goal ...`). Each runs the matching `rmt` command and shows the result. Skills with side effects (`goal`, `autopilot`, `broadcast`, `coord`, `config`, `effort`, `handoff`, `land`, `welcome`) are user-invoked only: `disable-model-invocation` where the harness honours it, `agents/openai.yaml` on Codex.
 
 - `/rmt:goal [set "<task>" [--task <t>] [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
 - `/rmt:status`: one view for the orchestrating session: usage, budget, coord board, goal, autopilot and STATUS.md line 1
