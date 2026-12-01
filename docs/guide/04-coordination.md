@@ -45,7 +45,7 @@ Lock names may contain letters, digits, `.`, `_` and `-`.
 
 Two kinds of names are common:
 
-- `task-<id>`: one per PLAN.md task, claimed before starting it, so two sessions never take the same task. These never expire.
+- `task-<id>`: one per PLAN.md task, claimed before starting it, so two sessions never take the same task. `rmt start <task-id>` claims this lock automatically when `coord.enabled` is true or another live session is on the board. These never expire.
 - Device and environment names such as `phone`, `watch`, `emu-5554`: claimed before installing to or running on that device, released right after.
 
 Use only the names listed in `coord.locks.shared` and `coord.locks.local` in `.remontoire.json`. The session brief prints them as a `Lock names:` line. If a new shared resource appears, add its name to the config instead of inventing one on the fly, so every agent uses the same one.
@@ -150,11 +150,11 @@ You are about to shut down the machine, with several sessions in flight.
    - Wait briefly for running workers' reports and record what they say, without verifying gates.
    - Commit work in progress on its task branch (a WIP commit is fine, never on the base branch) and push the branch to `origin`.
    - Run `rmt autopilot off`.
-   - Write the handoff: take the `status-md` lock with `rmt coord wait status-md "handoff"`, add at most five lines at the top of STATUS.md naming its branch and worktree, its state, anything uncommitted and the next step, commit that on the base branch, push it, and release the lock. The lock stops two sessions editing STATUS.md at once. `/rmt:handoff` runs this sequence for a single session without a broadcast.
+   - Write the handoff (`rmt handoff` / `/rmt:handoff`): take the `status-md` lock with `rmt coord wait status-md "handoff"`, add at most five lines at the top of STATUS.md naming its branch and worktree, its state, anything uncommitted and the next step, commit that on the base branch, push it, and release the lock. The lock stops two sessions editing STATUS.md at once. `/rmt:handoff` runs this sequence for a single session without a broadcast.
    - Acknowledge with `rmt broadcast ack <id> "handoff written, branch pushed"`.
    - Run `rmt coord bye`, then end the turn without asking you anything.
 3. The session you typed `/broadcast` in does the same, then runs `rmt broadcast status --wait` and shows you the last line.
-4. When it says `All sessions on the coord board have acked: safe to shut down.`, shut down. If it says the deadline was reached and names missing sessions, look at those sessions before you power off.
+4. When it says `All sessions on the coord board have acked: safe to shut down.`, shut down. If local `onNotify` or `onStop` hooks are configured, `rmt broadcast status --wait` also fires `onNotify` and (when every worktree is clean and pushed) `onStop` with `RMT_STOP_REASON=byebye`. If it says the deadline was reached and names missing sessions, look at those sessions before you power off.
 
 Later, when you are back:
 

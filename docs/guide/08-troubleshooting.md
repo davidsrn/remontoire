@@ -19,7 +19,7 @@ OK   usage: readable
 OK   budget: pct 3.2 pts/10 pts (estimate)
 OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
-OK   plugin version: 1.0.0
+OK   plugin version: 1.1.0
 OK   plugin id: rmt
 OK   git hook: /home/you/acme-api/.git/hooks/commit-msg
 OK   multi-repo: off
@@ -86,11 +86,15 @@ Prints the plugin version. In Claude Code the hooks run from a cached copy of th
 - `no commit-msg hook at <path>, run rmt init`: the hook was never installed (a repo set up before it existed shows this once). `rmt init <answers.json> --apply` installs it.
 - `foreign commit-msg hook at <path> does not call rmt guard-commit, run rmt init`: another hook is there and remontoire will not overwrite it. Add `rmt guard-commit --msg-file "$1"; [ $? -ne 2 ] || exit 1` to it; `rmt init` prints the line.
 
-The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so when using Antigravity, Codex, Cursor or Copilot CLI (or terminals outside Claude Code), install `rmt` globally (`npm install -g remontoire`, or `npm link` from a checkout).
+The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so when using Antigravity, Codex, Cursor or Copilot CLI (or terminals outside Claude Code), install `rmt` globally (`npm install -g remontoire`, `npm install -g github:davidsrn/remontoire` directly from GitHub before npm publish, or `npm link` from a checkout).
 
 ### multi-repo
 
 `off` or `on (shared dir ...)`. Fails if the shared directory (`~/.remontoire/coord`, or `$RMT_SHARED_DIR`) is not writable.
+
+### onNotify and onStop
+
+Printed only when `onNotify` or `onStop` resolves to a command (`OK   onNotify: configured (<source>)`, `OK   onStop: configured (<source>)`). If `onStop` did not fire when expected, check the 4 gates: no active subagent, no pending background tasks or crons, no other live session on `.coord/sessions` (unless `byebye` all-acked), and every worktree in `git worktree list` clean and pushed to `origin`.
 
 ## Codex hooks do nothing
 
@@ -100,10 +104,12 @@ Codex does not trust bundled hooks on install. Open `/hooks` and trust the remon
 
 Claude Code puts an installed plugin's `bin/` on the PATH of its Bash tool, which is why `rmt` works inside the session. The status line command does not necessarily get that PATH. Symptoms: the status line shows nothing from `rmt`, and `rmt doctor` prints `FAIL budget: usd unmeasured`.
 
-Fix: install `rmt` globally from npm (or link it from a git checkout):
+Fix: install `rmt` globally from npm (directly from GitHub before npm publish, or link it from a git checkout):
 
-```
+```sh
 npm install -g remontoire
+# or directly from GitHub before npm publish:
+npm install -g github:davidsrn/remontoire
 ```
 
 Then open a new terminal and check that `rmt help` works there. `/workflow-init` only offers to write the status line when `rmt` is installed globally or linked; otherwise it lists this step as a manual one.

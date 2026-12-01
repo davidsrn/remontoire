@@ -1,7 +1,7 @@
 {
   "name": "remontoire",
   "version": "1.0.0",
-  "description": "Multi-session agent coordination and git guardrails for Claude Code and Antigravity: worktree flow, protected-branch hooks, FIFO session/device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
+  "description": "Multi-session agent coordination and git guardrails: worktree flow, protected-branch hooks, FIFO session and device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
   "license": "MIT",
   "author": {
     "name": "davidsrn",
@@ -43,6 +43,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node scripts/run-tests.js"
+    "test": "node scripts/run-tests.js",
+    "prepublishOnly": "node scripts/run-tests.js"
   }
 }

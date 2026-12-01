@@ -241,3 +241,22 @@ Claude Code's prompt cache expires after about an hour of inactivity, and an exp
 - The payload of the latest Stop event is kept in the session state file `claude-keepalive/<session>.json` under the OS temp dir (`last`), to check what the hook counted after an unexpected wake.
 
 It runs even in a repo without `.remontoire.json`, with the default interval (except under API billing unless `KEEPALIVE_SECONDS` is set). `KEEPALIVE_SECONDS` overrides the interval and `KEEPALIVE_MAX_WAKES` the wake cap. The Stop hook is killed after 3600 seconds, so a larger value will not fire.
+
+## Unattended notifications and stop hooks (onNotify / onStop)
+
+Unlike usage limits and autopilot, `onNotify` and `onStop` run on both **Claude Code** and **Antigravity** whenever the `stop-notify` hook runs (or when `rmt broadcast status --wait` sees all sessions acknowledge a `byebye`). Instead of hard-coding OS power-off commands or detached watcher daemons into a shared repo config, remontoire lets each user configure two local shell commands:
+
+1. **Resolution order** (never stored in committed `.remontoire.json`):
+   - `onNotify`: `RMT_ON_NOTIFY` env > `<main checkout>/.remontoire.local.json` (`"onNotify"`) > `~/.remontoire/config.json` (`"onNotify"`).
+   - `onStop`: `RMT_ON_STOP` env > `<main checkout>/.remontoire.local.json` (`"onStop"`) > `~/.remontoire/config.json` (`"onStop"`).
+2. **Triggers (`RMT_STOP_REASON`) and independent deduplication:**
+   - Session-scoped (`goal`, `budget`, `weekly`, with `budget` and `weekly` on Claude Code only): deduplicated per session under `$AUTOPILOT_DIR/<sid>.onnotify` and `.onstop`.
+   - Repo-scoped (`blocked`, `all_done`, `byebye`): deduplicated per repo under `.coord/onnotify.json` and `.coord/onstop.json` by reason and content/broadcast token. Because `onNotify` and `onStop` keep separate state files, an `onNotify` alert firing while unpushed or while another session is active never suppresses `onStop` later once everything is clean, pushed, and idle.
+3. **`onNotify` (ungated notification hook):** fires once per trigger token in the main session (never in subagents) with no worker, session-count, or clean-tree gates. It passes `RMT_STOP_REASON`, `RMT_REPO`, `RMT_SESSION_ID`, `RMT_DIRTY` (`1` or `0`), and `RMT_OTHER_SESSIONS`.
+4. **`onStop` (strictly gated action hook):** intended for heavy actions such as machine suspend/shutdown after an unattended run. Every command passes `RMT_STOP_REASON`, `RMT_REPO`, and `RMT_SESSION_ID`, and all 4 safety gates are unconditional regardless of whether the command came from env or config:
+   - Not a subagent (`input.agent_id` unset).
+   - No active background tasks or crons (`background_tasks` / `session_crons` on Claude Code; `fullyIdle !== false` on Antigravity).
+   - No other non-stale sessions on the local or shared coord board (or triggered by `rmt broadcast status --wait` when all sessions acknowledged `byebye`).
+   - Every worktree listed by `git worktree list --porcelain` has a clean working tree (`git status --porcelain` empty) and, when remote `origin` exists, 0 commits unpushed to `origin`.
+
+Commands run via bash (Git Bash on Windows) with a 30-second timeout (`RMT_NOTIFY_TIMEOUT_MS`) and fail open so hook errors never block a session.

@@ -56,6 +56,11 @@
         "type": "command",
         "command": "node hooks/broadcast-inbox.js --antigravity",
         "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "node hooks/stop-notify.js --antigravity",
+        "timeout": 35
       }
     ]
   }

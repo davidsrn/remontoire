@@ -103,6 +103,7 @@ test('package.json, root plugin.json, and marketplace.json align for publish', (
   assert.strictEqual(rootPlugin.description, claude.description);
   assert.strictEqual(rootPlugin.version, pkg.version);
   assert.strictEqual(marketplace.plugins[0].description, claude.description);
+  assert.strictEqual(pkg.scripts.prepublishOnly, 'node scripts/run-tests.js');
 });
 
 test('npm pack dry-run ships required files and excludes local/private files', () => {
@@ -120,6 +121,11 @@ test('npm pack dry-run ships required files and excludes local/private files', (
       'bin/rmt.cmd',
       'plugin.json',
       'hooks.json',
+      'hooks/stop-notify.js',
+      'lib/start.js',
+      'lib/status.js',
+      'lib/handoff.js',
+      'lib/notify.js',
       '.claude-plugin/plugin.json',
       '.claude-plugin/marketplace.json',
       '.codex-plugin/plugin.json',
@@ -127,6 +133,8 @@ test('npm pack dry-run ships required files and excludes local/private files', (
       '.plugin/plugin.json',
       'assets/logo.svg',
       'docs/guide/README.md',
+      'skills/start/SKILL.md',
+      'skills/start/agents/openai.yaml',
       'skills/workflow-init/SKILL.md',
       'skills/workflow-init/templates/.agents/rules/antigravity.md',
       'skills/workflow-init/templates/.claude/agents/implementer.md',

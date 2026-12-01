@@ -6,7 +6,7 @@
     {
       "name": "rmt",
       "source": "./",
-      "description": "Multi-session agent coordination and git guardrails for Claude Code and Antigravity: worktree flow, protected-branch hooks, FIFO session/device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot."
+      "description": "Multi-session agent coordination and git guardrails: worktree flow, protected-branch hooks, FIFO session and device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot."
     }
   ]
 }

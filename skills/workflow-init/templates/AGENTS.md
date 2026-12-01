@@ -37,8 +37,8 @@ Whoever adds or moves a spec or plan updates this table.
    at the 5h threshold (`autopilot.pause5h` in `.remontoire.json`, default 80%) and wake you after the 5h reset,
    unless weekly usage is at `autopilot.stop7d` (default 90%) or more. While it is on, write the
    STATUS handoff and commit at every task boundary, and after a context compaction re-read the STATUS.md handoff first.
-   If `rmt goal status` prints `no goal`, run `rmt goal set "<task>" --task "<task>" --check "{{testCommand}}"`
-   (omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
+   If `rmt goal status` prints `no goal`, use `rmt start <id> --check "{{testCommand}}"` (or run `rmt goal set "<task>" --task "<task>" --check "{{testCommand}}"` when a worktree already exists;
+   omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
    If the check fails, fix the cause or report the failure; never run `rmt goal clear` to get past a failed check.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
    cannot spawn workers; all delegation happens from the main session.
@@ -51,8 +51,8 @@ Whoever adds or moves a spec or plan updates this table.
    Never write done, merged or landed for work that is not on `{{base}}` yet.
    When STATUS.md has more than 30 dated lines, move the oldest to the end of {{archive}} in the same commit; line 1 and the current handoff stay.
 6. When the picked tasks are done, report and wait. Before ending a session or switching topics, write a handoff of at most 5 lines
-   at the top of STATUS.md (below line 1), each starting with `HANDOFF <session-name>:` (the session brief and
-   `rmt broadcast welcome` only pick up those lines), and end.
+   at the top of STATUS.md (below line 1), each starting with `HANDOFF <session-name>:` (or run `rmt handoff "<summary>"`, which writes the lines, rotates past 30 to `{{archive}}`, commits when allowed, and signs off; the session brief and
+   `rmt broadcast welcome` only pick up `HANDOFF` lines), and end.
 
 ## Decide vs escalate
 - Decide yourself and log in DECISIONS.md (one line: date, decision, why) for anything reversible:

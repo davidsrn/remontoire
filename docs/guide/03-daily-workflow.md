@@ -28,7 +28,7 @@ It greps DECISIONS.md and NICE_TO_HAVE.md rather than reading them. If line 1 of
 
 ## 2. Picking a task
 
-The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/rmt:autopilot on`), which paces it around usage limits. `/rmt:usage` shows the current 5h and 7d line; `/rmt:status` shows usage, budget, the coord board, the goal, autopilot and STATUS.md line 1 in one view. At the start of a session, `/rmt:catchup` gives a short Last / Now / Next summary instead. See [Usage limits and autopilot](05-usage-and-autopilot.md).
+The agent lists candidate tasks, small ones first, and waits. It does not start a task you have not picked. If you want it to work through PLAN.md unattended, say so; in an interactive session it then runs `rmt autopilot on` (or you run `/rmt:autopilot on`), which paces it around usage limits. `/rmt:usage` shows the current 5h and 7d line; `/rmt:status` runs `rmt status` (showing usage, budget, the coord board, the goal, autopilot and STATUS.md line 1 in one command, skipping Claude-only lines when `claude` is omitted from `hosts`). At the start of a session, `/rmt:catchup` runs `rmt status --catchup` to give a short Last / Now / Next summary instead. See [Usage limits and autopilot](05-usage-and-autopilot.md).
 
 Before a long task the agent runs `rmt budget` to see how much of the session budget is left, and picks a shorter task if little remains.
 
@@ -38,9 +38,20 @@ A PLAN.md entry looks like this:
 ## M2: billing
 - [ ] M2.1 [medium]: add proration to the invoice builder; gate `npm test`
 - [ ] M2.2 [high]: redesign the retry queue so jobs survive a restart
+
+### M21.62: retries
+  - [ ] T1: add backoff jitter
 ```
 
-The tag is the effort tier. Untagged tasks are classified by the main session.
+Top-level IDs (`M2.1`, `F7.1`), `Task 3`, and nested subtask IDs (`M21.62-T1`) are all understood by `rmt start` and `rmt goal`. The tag is the effort tier; untagged tasks are classified by the main session.
+
+To start a picked task in one command, run:
+
+```
+rmt start M2.1
+```
+
+(or `/rmt:start M2.1`). It checks that the task exists and is unchecked in `PLAN.md`, claims `task-M2.1` when `coord.enabled` is true or another session is active on the board, creates the branch and worktree (`feat/<slug>` in `pr`/`local` modes, `feature/<slug>` in `gitflow`, or `git.branchPrefix` when set; override per call with `--branch <name>`), and sets the session goal using `goal.check` unless `--check <cmd>` or `--no-check` is passed.
 
 ## 3. The goal
 
@@ -56,7 +67,7 @@ The `--check` command is the gate; leave it out for docs-only tasks. `/rmt:goal`
 rmt goal done
 ```
 
-With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, a reminder naming the goal's own PLAN line when `--task` matches an unticked `- [ ]` entry, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. On failure it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
+With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, a reminder naming the goal's own PLAN line when `--task` matches an unticked `- [ ]` entry (including nested subtasks such as `M21.62-T1` and `Task 3`), and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. On failure it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
 
 ## 4. Specs and design review
 
@@ -93,7 +104,7 @@ To save context, workers send build and test output to a file and bring back onl
 
 ## 6. Branches and worktrees
 
-Task work never goes directly on the base branch. Each task gets its own branch in a git worktree under `worktrees/<branch>`, so several tasks (or several sessions) can proceed without trampling each other's working tree.
+Task work never goes directly on the base branch. Each task gets its own branch in a git worktree under `worktrees/<branch>`, so several tasks (or several sessions) can proceed without trampling each other's working tree. `rmt start M2.1` creates this worktree automatically (using `git.branchPrefix`, or `feat/` / `feature/` by mode), or you can create one manually:
 
 ```
 git worktree add worktrees/m2-1-proration -b m2-1-proration main
@@ -173,7 +184,7 @@ Before ending a session or switching topics, the agent writes a handoff of at mo
 
 The next session reads exactly this, and so does the session after a context compaction. Autopilot sessions write one at every task boundary.
 
-One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. If you write handoffs yourself, start each line with `HANDOFF <session-name>:` so they are found. `/rmt:handoff` does the whole sequence: it takes the `status-md` lock, writes the handoff, commits the docs change, releases the lock and signs off with `rmt coord bye`.
+One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. `rmt handoff "<summary>"` (run by `/rmt:handoff`, with optional `--who <name>`, `--keep-coord`, `--no-commit`) automates the whole sequence: it acquires `status-md`, normalizes each of up to 5 lines to `HANDOFF <who> <YYYY-MM-DD>: ...`, moves any earlier `HANDOFF <who>` lines and the oldest lines past 30 chronologically into `state.archive`, skips committing cleanly when `STATUS.md` is git-ignored/excluded or disallowed on a protected branch (otherwise staging only the modified state files and committing `docs(status): handoff <who>`), releases `status-md`, and runs `rmt coord bye` unless `--keep-coord` is passed.
 
 ```
 IN_PROGRESS

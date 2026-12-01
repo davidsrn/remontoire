@@ -50,6 +50,7 @@ rmt config unset usage.sessionUsd
 | `git.allowOnProtected` | `[]` | Globs of files that may be committed directly on a protected branch. `/workflow-init` fills it with docs and config globs in `local` mode, or when you answer yes to docs-only commits. | You want to commit STATUS, PLAN and docs on `main` without a worktree. |
 | `git.merge` | `"human"` | `human`: you merge. `auto`: `rmt land` prints the reviewer and merge steps for the session. remontoire never merges for you. | Rarely. |
 | `git.worktreeDir` | `"worktrees"` | Where task worktrees live, relative to the main checkout. | The name collides with something in your repo. |
+| `git.branchPrefix` | `""` | Prefix prepended by `rmt start` when naming task branches. When empty, `rmt start` uses `"feature/"` in `gitflow` mode and `"feat/"` in `pr` / `local` modes. | Your repo uses another branch convention (or none). |
 | `git.releaseFiles` | `[]` | Globs allowed in a `chore(release)` commit on a protected branch (for a version bump file and changelog). | You cut releases from the protected branch. |
 
 ## usage
@@ -89,6 +90,7 @@ For several sessions in one repo, or several repos sharing devices. See [04-coor
 
 | Key | Default | What it changes |
 |---|---|---|
+| `coord.enabled` | `false` | When `true`, `rmt start` always registers the session and claims `task-<id>` even when no other session is currently on the board. |
 | `coord.multiRepo` | `false` | Lets repos on this machine share device locks and receive `--all` broadcasts. Switch with `rmt coord multirepo on\|off`. |
 | `coord.staleHours` | `12` | Age after which a session with no `hello` or `beat` is marked `[STALE]`, ignored by `rmt broadcast status`, and removed by `rmt coord prune`. `0` means never. |
 | `coord.locks.shared` | `["phone", "watch", "emu-*"]` | Glob names of locks shared across repos in multi-repo mode. |
@@ -107,6 +109,7 @@ Example: a database migration lock that should never expire on its own, and shor
 
 | Key | Default | What it changes |
 |---|---|---|
+| `goal.check` | `""` | Default check command recorded by `rmt start` when setting the session goal (override per call with `--check <cmd>` or skip with `--no-check`). |
 | `goal.checkTimeoutSeconds` | `600` | How long `rmt goal done` lets the check command run before killing it and its child processes. Raise it for a slow test suite. |
 
 ## models
@@ -205,6 +208,19 @@ A repo with `develop` as the integration branch and `main` as releases.
 
 Task branches are cut from and land on `develop`. A `chore(release)` commit may touch only `package.json` and `CHANGELOG.md` on a protected branch.
 
+## Local-only hooks (.remontoire.local.json)
+
+Machine-local notification and stop commands must never be placed in `.remontoire.json`. Configure them instead in git-ignored `<main checkout>/.remontoire.local.json` (which `/workflow-init` adds to `.gitignore`) or `~/.remontoire/config.json`:
+
+```json
+{
+  "onNotify": "curl -s -d \"$RMT_STOP_REASON\" https://ntfy.sh/your-topic",
+  "onStop": "systemctl suspend"
+}
+```
+
+See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notifications-and-stop-hooks-onnotify--onstop) for the 4 safety gates on `onStop` and the environment variables passed to each hook.
+
 ## Environment variables
 
 Environment variables override or supplement the file. The full list is in the [README](../../README.md#environment-variables). The ones you are most likely to use:
@@ -220,6 +236,7 @@ Environment variables override or supplement the file. The full list is in the [
 | `COORD_POLL` | Wait poll interval in seconds (default `10`). |
 | `COORD_KILL_GRACE_MS` | Unix grace period in ms after `SIGINT`/`SIGTERM` before `rmt coord with` force-kills the child tree (default `2000`). |
 | `COORD_WHO`, `COORD_DIR` | Session name and coordination directory. |
+| `RMT_ON_NOTIFY`, `RMT_ON_STOP` | Override local `onNotify` and `onStop` commands from `.remontoire.local.json` / `~/.remontoire/config.json` (the 4 `onStop` gates always remain enforced). |
 | `RMT_SHARED_DIR` | Shared directory for multi-repo mode (default `~/.remontoire/coord`). |
 | `RMT_USAGE_CACHE` | Usage cache file. |
 | `RMT_NO_KEYCHAIN` | `1` skips the macOS Keychain lookup. |
