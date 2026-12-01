@@ -74,7 +74,7 @@ When holding a lock across separate shell calls instead of a single command, ref
 rmt coord beat phone
 ```
 
-An expired lock can be taken over: the next `claim` that finds it stale replaces it and prints `(took over stale lock from <who>)`. The board marks such a lock `[STALE]`.
+An expired lock can be taken over: the next `claim` that finds it stale replaces it and prints `(took over stale lock from <who>)`. The board marks such a lock `[STALE]`. A lock whose owner is gone is marked `[STALE <N>h]` (see [Stale sessions](#stale-sessions)).
 
 You can change expiry per lock name with `coord.locks.ttl`, a map of glob patterns to seconds, where `0` means never expires and the first matching key wins:
 
@@ -100,7 +100,11 @@ Locks do not cover changes that affect everyone, so AGENTS.md asks a session to 
 
 ### Stale sessions
 
-A session that crashed or was closed without `bye` stays on the board. After `coord.staleHours` (default 12; `0` turns this off) with no `hello` or `beat`, its line gets a `[STALE <N>h]` suffix, `rmt broadcast status` lists it as `stale` instead of pending, and broadcasts stop waiting for it. A long-running session should `beat` any lock now and then: `beat` also refreshes the session's own entry, so a live session never looks stale.
+On Claude Code, the `session-end` hook runs `bye` when a session that pinned its name with `hello` exits, so a normal exit leaves nothing behind. It skips `/clear` and `/resume`, where you keep working in the same terminal.
+
+A session that crashed, was closed on a host without that hook, or never said `hello` stays on the board. After `coord.staleHours` (default 12; `0` turns this off) with no `hello` or `beat`, its line gets a `[STALE <N>h]` suffix, `rmt broadcast status` lists it as `stale` instead of pending, and broadcasts stop waiting for it. A long-running session should `beat` any lock now and then: `beat` also refreshes the session's own entry, so a live session never looks stale.
+
+Locks follow their owner. A LOCK line gets `[STALE <N>h]` when its owner's session is stale, or when the owner has no session at all (it claimed without `hello`, or said `bye` under another name) and the lock had no `claim` or `beat` for `coord.staleHours`. A lock without a session that is younger than that is left alone, since `claim` does not require `hello`.
 
 Remove ghosts with:
 
@@ -108,7 +112,7 @@ Remove ghosts with:
 rmt coord prune
 ```
 
-It deletes every stale session along with its locks and queue tickets and prints `pruned <who>` for each, or `pruned nothing`. `/rmt:coord clean` runs it.
+It deletes every stale session along with its locks and queue tickets, then every lock that has no session and is older than `coord.staleHours`, and prints `pruned <who>` or `pruned lock <res> (<owner>)` for each, or `pruned nothing`. `/rmt:coord clean` runs it, and so does the `session-brief` hook at every session start, which lists what it removed.
 
 ## Broadcasts
 

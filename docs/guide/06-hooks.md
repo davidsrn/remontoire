@@ -25,6 +25,7 @@ Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
 | `UserPromptSubmit` | | `usage-context`, `cache-keepalive`, `autopilot-resume`, `broadcast-inbox`, `session-goal` |
 | `Stop` | | `cache-keepalive`, `autopilot-resume`, `broadcast-inbox` (background, can wake the session), `stop-notify` (synchronous) |
 | `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal`, `autopilot-compact` |
+| `SessionEnd` | | `session-end` |
 | `PreCompact` | | `autopilot-compact` |
 | `PostToolUse` | | `broadcast-inbox` |
 
@@ -75,7 +76,11 @@ Messages expire: `byebye` after its minutes plus 30, everything else after 60 mi
 
 ### session-brief
 
-On `SessionStart`, in the main session only, prints a brief taken from the main checkout: STATUS.md line 1, the models per tier (and an override warning if `forceEffort` is set), up to four recent `HANDOFF` lines, the coordination board, the lock names, the last broadcast if it is recent, and, in `pr` and `gitflow` modes, merged PRs whose worktrees can be cleaned with `rmt land --cleanup`. With `usage.sessionPct` set it also records the session's pct-budget baseline, waiting at most 3 seconds for usage. If STATUS.md does not exist, it prints nothing.
+On `SessionStart`, in the main session only, prints a brief taken from the main checkout: STATUS.md line 1, the models per tier (and an override warning if `forceEffort` is set), up to four recent `HANDOFF` lines, the coordination board, the lock names, the last broadcast if it is recent, and, in `pr` and `gitflow` modes, merged PRs whose worktrees can be cleaned with `rmt land --cleanup`. Before reading the board it runs `rmt coord prune` and adds a `Pruned from coord board ...` line naming the sessions and locks it removed (see [04-coordination.md](04-coordination.md#stale-sessions)). With `usage.sessionPct` set it also records the session's pct-budget baseline, waiting at most 3 seconds for usage. If STATUS.md does not exist, it prints nothing.
+
+### session-end
+
+On `SessionEnd`, in the main session only, reads the name this session pinned with `rmt coord hello` (by session id) and runs `rmt coord bye` as that name, which drops its board entry, locks and queue tickets. It does nothing without a pin (it never falls back to the branch name, which another session may share) and nothing when the session ends through `/clear` or `/resume`. It prints nothing. Crashed sessions are left to the `prune` that `session-brief` runs.
 
 ### session-goal
 
@@ -146,6 +151,7 @@ The config file is how a repo opts in. Without it (or with a file that is not va
 | `autopilot-resume`, `autopilot-compact` | Do nothing |
 | `effort-override` | Does nothing |
 | `stop-notify` | Does nothing |
+| `session-end` | Still says `bye` for a session that pinned its name with `rmt coord hello` |
 | `usage-context` | Still adds the plain `Session usage 5h: ...` line on `Agent` launches. No rules text, no `forceEffort`, no budget, no lockout ladder, no checkpoint, no denies from thresholds. If usage cannot be read, it stays silent. |
 | `cache-keepalive` | Still runs, with the default interval (quiet under API billing unless `KEEPALIVE_SECONDS` is set) |
 

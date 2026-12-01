@@ -47,6 +47,12 @@ test('session-goal is registered on UserPromptSubmit and SessionStart with timeo
   }
 });
 
+test('session-end is registered on SessionEnd with timeout 10', () => {
+  const e = entries.find((x) => x.ev === 'SessionEnd' && /hooks\/session-end\.js"$/.test(x.command));
+  assert.ok(e);
+  assert.strictEqual(e.timeout, 10);
+});
+
 test('autopilot-compact is registered on PreCompact and SessionStart with timeout 10', () => {
   for (const ev of ['PreCompact', 'SessionStart']) {
     const e = entries.find((x) => x.ev === ev && /hooks\/autopilot-compact\.js"$/.test(x.command));

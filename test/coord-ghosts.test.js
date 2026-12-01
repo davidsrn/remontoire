@@ -93,6 +93,42 @@ test('prune removes stale sessions with their locks and keeps fresh ones', () =>
   assert.strictEqual(run(a, 's2', ['prune']).stdout, 'pruned nothing\n');
 });
 
+test('lock lines are marked stale when the owner session is stale or missing', () => {
+  const { mk, run } = setup();
+  const a = mk('appa');
+  const owner = (r) => path.join(a, '.coord', 'locks', r, 'owner');
+  run(a, 'old', ['hello', 'w']);
+  run(a, 'new', ['hello', 'w']);
+  run(a, 'old', ['claim', 'task-A', 'x']);
+  run(a, 'new', ['claim', 'task-B', 'x']);
+  run(a, 'gone', ['claim', 'task-C', 'x']);
+  run(a, 'gone', ['claim', 'task-D', 'x']);
+  age(path.join(a, '.coord', 'sessions', 'old'), 71 * H);
+  age(owner('task-C'), 20 * H);
+  const out = run(a, 'new', ['status']).stdout;
+  assert.match(out, /^LOCK task-A old .*\[STALE 71h\]$/m);
+  assert.match(out, /^LOCK task-B new .* x$/m);
+  assert.match(out, /^LOCK task-C gone .*\[STALE 20h\]$/m);
+  assert.match(out, /^LOCK task-D gone .* x$/m);
+});
+
+test('prune drops locks with no session once they pass staleHours', () => {
+  const { mk, run } = setup();
+  const a = mk('appa');
+  const lock = (r) => path.join(a, '.coord', 'locks', r);
+  run(a, 'new', ['hello', 'w']);
+  run(a, 'new', ['claim', 'task-B', 'x']);
+  run(a, 'gone', ['claim', 'task-C', 'x']);
+  run(a, 'gone', ['claim', 'task-D', 'x']);
+  age(path.join(lock('task-B'), 'owner'), 20 * H);
+  age(path.join(lock('task-C'), 'owner'), 20 * H);
+  const r = run(a, 'new', ['prune']);
+  assert.strictEqual(r.stdout, 'pruned lock task-C (gone)\n');
+  assert.ok(fs.existsSync(lock('task-B')));
+  assert.ok(!fs.existsSync(lock('task-C')));
+  assert.ok(fs.existsSync(lock('task-D')));
+});
+
 test('beat refreshes the session file', () => {
   const { mk, run } = setup();
   const a = mk('appa');
