@@ -68,6 +68,10 @@ readStdin(async (raw) => {
     const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF')).slice(0, 4);
     if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
     try {
+      const pruned = require('../lib/coord').prune(cwd);
+      if (pruned.length) out.push(cut('Pruned from coord board (stale for coord.staleHours): ' + pruned.join(', '), 300));
+    } catch (e) {}
+    try {
       const st = require('../lib/coord').status(cwd).filter(Boolean);
       if (st.length) out.push('Coord board (sessions and locks):', ...st.slice(0, 12).map((l) => '- ' + cut(l, 160)));
     } catch (e) {}

@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `session-end` hook (Claude Code `SessionEnd`): runs `rmt coord bye` as the name the session pinned with `rmt coord hello`, so closing a session releases its locks; skipped without a pin and on `/clear` and `/resume`.
+- `session-brief` runs `rmt coord prune` at session start and lists what it removed.
+
+### Fixed
+- `rmt coord status` marks a LOCK line `[STALE <N>h]` when its owner's session is stale, or when the owner has no session and the lock had no `claim` or `beat` for `coord.staleHours`; before, a `task-*` lock of a dead session looked live.
+- `rmt coord prune` also removes locks whose owner has no session once they pass `coord.staleHours`, printing `pruned lock <res> (<owner>)`; before, such locks were never cleaned up.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added

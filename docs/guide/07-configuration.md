@@ -92,7 +92,7 @@ For several sessions in one repo, or several repos sharing devices. See [04-coor
 |---|---|---|
 | `coord.enabled` | `false` | When `true`, `rmt start` always registers the session and claims `task-<id>` even when no other session is currently on the board. |
 | `coord.multiRepo` | `false` | Lets repos on this machine share device locks and receive `--all` broadcasts. Switch with `rmt coord multirepo on\|off`. |
-| `coord.staleHours` | `12` | Age after which a session with no `hello` or `beat` is marked `[STALE]`, ignored by `rmt broadcast status`, and removed by `rmt coord prune`. `0` means never. |
+| `coord.staleHours` | `12` | Age after which a session with no `hello` or `beat` is marked `[STALE]`, ignored by `rmt broadcast status`, and removed by `rmt coord prune` (also run by `session-brief` at session start). Locks of a stale session are marked too, and so is a lock whose owner has no session once it had no `claim` or `beat` for this long; `prune` removes it. `0` means never. |
 | `coord.locks.shared` | `["phone", "watch", "emu-*"]` | Glob names of locks shared across repos in multi-repo mode. |
 | `coord.locks.local` | `[]` | Lock names that stay per repo. Listed in the session brief so agents use the same names. |
 | `coord.locks.ttl` | `{}` | Map of lock-name glob to expiry in seconds (`0` = never). First match in key order wins. Decided when the lock is claimed and stored in the lock. Without a match, `task-*` never expires and other locks use `COORD_TTL` or 900 seconds. |
