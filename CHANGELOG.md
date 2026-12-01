@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-01
+
 ### Added
 - `session-end` hook (Claude Code `SessionEnd`): runs `rmt coord bye` as the name the session pinned with `rmt coord hello`, so closing a session releases its locks; skipped without a pin and on `/clear` and `/resume`.
 - `session-brief` runs `rmt coord prune` at session start and lists what it removed.
