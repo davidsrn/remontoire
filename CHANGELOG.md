@@ -11,6 +11,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt land --cleanup` now works in `local` mode and offline via strict git ancestry (skipping branches with no commits of their own), runs `git worktree prune`, and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories.
 - `rmt coord wait` now clamps each poll sleep to the remaining timeout instead of always sleeping the full `COORD_POLL` interval, so short timeouts return promptly at the deadline.
 
+### Fixed
+- `cache-keepalive` armed a 55-minute wake under API billing, where the prompt cache lasts 5 minutes, so the wake only cost money. It now stays quiet unless `KEEPALIVE_SECONDS` or `keepalive.seconds` in the config file is set explicitly.
+
 ## [1.0.0] - 2026-11-30
 
 ### Changed

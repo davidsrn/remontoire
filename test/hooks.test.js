@@ -69,7 +69,7 @@ test('malformed input silent', async () => {
 
 test('keepalive', async (t) => {
   const repo = repoWithConfig();
-  const env = { KEEPALIVE_DIR: path.join(tmpRoot(), 'ka'), KEEPALIVE_SECONDS: '1' };
+  const env = { ...BLANK, KEEPALIVE_DIR: path.join(tmpRoot(), 'ka'), KEEPALIVE_SECONDS: '1' };
   const ka = (ev, x = {}, sid = 's1', e = env) => hook('cache-keepalive', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, e);
   const BG = { background_tasks: [{ id: 'a1', type: 'agent', status: 'running' }] };
 
@@ -144,7 +144,7 @@ test('keepalive', async (t) => {
   });
   await t.test('keepalive: config seconds sets the delay, env overrides', async () => {
     const slow = repoWithConfig({ keepalive: { seconds: 6 } });
-    const e = { KEEPALIVE_DIR: env.KEEPALIVE_DIR };
+    const e = { ...BLANK, KEEPALIVE_DIR: env.KEEPALIVE_DIR };
     const p = hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'cs', cwd: slow, ...BG }, e);
     const winner = await Promise.race([p.then(() => 'done'), sleep(2000).then(() => 'pending')]);
     assert.strictEqual(winner, 'pending');
@@ -152,6 +152,24 @@ test('keepalive', async (t) => {
     assert.strictEqual((await p).code, 0);
     const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'cs2', cwd: slow, ...BG }, env);
     assert.strictEqual(r.code, 2);
+  });
+  await t.test('keepalive: API billing does not arm the wake', async () => {
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'ab', cwd: tmpRepo(), ...BG }, { ...env, KEEPALIVE_SECONDS: '', ANTHROPIC_API_KEY: 'sk-test' }, 3000);
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /\[cache-keepalive\]/);
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(env.KEEPALIVE_DIR, 'ab.json'), 'utf8')).seq, 1);
+  });
+  await t.test('keepalive: API billing with KEEPALIVE_SECONDS wakes', async () => {
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'ab2', cwd: tmpRepo(), ...BG }, { ...env, ANTHROPIC_API_KEY: 'sk-test' });
+    assert.strictEqual(r.code, 2);
+  });
+  await t.test('keepalive: API billing with seconds in the config file wakes', async () => {
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'ab3', cwd: repoWithConfig({ keepalive: { seconds: 1 } }), ...BG }, { ...env, KEEPALIVE_SECONDS: '', ANTHROPIC_API_KEY: 'sk-test' }, 5000);
+    assert.strictEqual(r.code, 2);
+  });
+  await t.test('keepalive: API billing with only maxWakes in the config stays quiet', async () => {
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'ab4', cwd: repoWithConfig({ keepalive: { maxWakes: 2 } }), ...BG }, { ...env, KEEPALIVE_SECONDS: '', ANTHROPIC_API_KEY: 'sk-test' }, 3000);
+    assert.strictEqual(r.code, 0);
   });
   await t.test('keepalive: session crons count as pending', async () => {
     const r = await ka('Stop', { background_tasks: [], session_crons: [{ id: 'c1' }] }, 'cr');
