@@ -165,14 +165,27 @@ test('with returns 137 and releases lock when child dies from SIGKILL', { skip: 
 
 test('with warns once on stderr when heartbeat fails and preserves child exit code', async () => {
   const D = freshDir();
-  const ownerFile = path.join(D, 'locks', 'phone', 'owner');
-  const job = coordAsync(D, 'A', ['with', 'phone', 'long', '--', 'node', '-e', 'setTimeout(() => process.exit(7), 2700)'], { COORD_TTL: '3' });
-  for (let i = 0; i < 60 && !fs.existsSync(ownerFile); i++) {
+  const ready = path.join(D, 'ready');
+  const stop = path.join(D, 'stop');
+  fs.writeFileSync(
+    path.join(D, 'child.js'),
+    "const fs = require('fs'); fs.writeFileSync('ready', '1'); setInterval(() => { if (fs.existsSync('stop')) process.exit(7); }, 50);\n"
+  );
+  const { p, done } = coordProc(D, 'A', ['with', 'phone', 'long', '--', 'node', 'child.js'], { COORD_TTL: '3' });
+  let errBuf = '';
+  p.stderr.on('data', (b) => (errBuf += b));
+  for (let i = 0; i < 100 && !fs.existsSync(ready); i++) {
     await new Promise((res) => setTimeout(res, 50));
   }
-  assert.ok(fs.existsSync(ownerFile), 'lock should be acquired');
+  assert.ok(fs.existsSync(ready), 'child should be running with heartbeat armed');
   fs.rmSync(path.join(D, 'locks', 'phone'), { recursive: true, force: true });
-  const r = await job;
+  for (let i = 0; i < 100 && !errBuf.includes('[rmt coord with] warning: heartbeat failed for phone'); i++) {
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  assert.match(errBuf, /\[rmt coord with\] warning: heartbeat failed for phone/);
+  await new Promise((res) => setTimeout(res, 1200));
+  fs.writeFileSync(stop, '1');
+  const r = await done;
   assert.strictEqual(r.code, 7, r.stderr);
   const warnings = r.stderr.match(/\[rmt coord with\] warning: heartbeat failed for phone/g) || [];
   assert.strictEqual(warnings.length, 1, r.stderr);
