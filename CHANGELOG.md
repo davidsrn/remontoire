@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
 ### Added
 - `rmt start <task-id> [--branch <name>] [--check <cmd> | --no-check]` and `/rmt:start` skill: validates an unchecked `PLAN.md` task from the main checkout, claims `task-<id>` (auto-pinning session identity when `coord.enabled` is true or another live session exists), creates the task worktree and branch (`feature/<slug>` in `gitflow`, `feat/<slug>` in `pr`/`local`, or `git.branchPrefix`), and sets the session goal (`goal.check`).
 - Unified `PLAN.md` subtask parser (`lib/plan.js`: `parseTaskRef`, `findLine`, `slugifyTask`, `lockNameFor`, `canonTaskId`) supporting nested subtasks (`M21.62-T1`) and `Task 3` across `rmt start`, `rmt land`, and `rmt goal done`.
