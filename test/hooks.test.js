@@ -107,8 +107,11 @@ test('keepalive', async (t) => {
     assert.match(r.out, /\[cache-keepalive\]/);
   });
   await t.test('keepalive: prompt during sleep cancels wake', async () => {
+    const state = path.join(env.KEEPALIVE_DIR, 's1.json');
+    const seq = () => { try { return JSON.parse(fs.readFileSync(state, 'utf8')).seq; } catch (e) { return null; } };
+    const before = seq();
     const bg = ka('Stop', BG, 's1', { ...env, KEEPALIVE_SECONDS: '4' });
-    await sleep(500);
+    for (let i = 0; i < 200 && [before, null].includes(seq()); i++) await sleep(50);
     await ka('UserPromptSubmit', { prompt: 'hi' });
     assert.strictEqual((await bg).code, 0);
   });

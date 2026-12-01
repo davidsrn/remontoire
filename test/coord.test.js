@@ -88,7 +88,9 @@ test('5 FIFO order', async () => {
         return asAsync(D, w, ['release', 'phone']);
       })
     );
-    await sleep(400);
+    const qdir = path.join(D, 'queue', 'phone');
+    const queued = () => fs.existsSync(qdir) && fs.readdirSync(qdir).some((n) => n.endsWith('-' + w));
+    for (let i = 0; i < 200 && !queued(); i++) await sleep(50);
   }
   await sleep(1000);
   as(D, 'A', ['release', 'phone']);
