@@ -1,25 +1,10 @@
+const { pendingTasks, taskCount, cronCount } = require('../lib/notify');
 const MARK = '[cache-keepalive]';
 const msg = (s, list) => MARK + ' No activity for ' + Math.round(s / 60) + ' min while background work is pending. This wake only refreshes the prompt cache.' + (list.length ? ' Pending: ' + list.join('; ') + '. If one of these is no longer needed (a polling loop whose result you already have or no longer wait for, a leftover command), stop it with TaskStop.' : '') + ' Then reply with one short line and end the turn. Do not poll, check status or start anything.\n';
 
-function pending(t) {
-  return Array.isArray(t) ? t.filter((x) => (!x || !x.status || x.status === 'running' || x.status === 'pending') && !(x && x.type === 'monitor' && /auto-armed on publish/.test(x.description || ''))) : [];
-}
-
 function describe(t) {
-  const list = pending(t).filter((x) => x && x.id).map((x) => x.id + ' (' + (x.type || 'task') + (x.description ? ': ' + String(x.description).replace(/\s+/g, ' ').slice(0, 80) : '') + ')');
+  const list = pendingTasks(t).filter((x) => x && x.id).map((x) => x.id + ' (' + (x.type || 'task') + (x.description ? ': ' + String(x.description).replace(/\s+/g, ' ').slice(0, 80) : '') + ')');
   return list.length > 5 ? list.slice(0, 5).concat('and ' + (list.length - 5) + ' more') : list;
-}
-
-function count(t) {
-  if (Array.isArray(t)) return pending(t).length;
-  if (t && typeof t === 'object') return Object.keys(t).length;
-  return Number(t) || 0;
-}
-
-function size(t) {
-  if (Array.isArray(t)) return t.length;
-  if (t && typeof t === 'object') return Object.keys(t).length;
-  return 0;
 }
 
 function explicit(l) {
@@ -66,7 +51,7 @@ process.stdin.on('end', () => {
     if (ev === 'UserPromptSubmit' && !String(input.prompt || '').includes(MARK)) s.wakes = 0;
     if (ev === 'Stop') s.last = { at: new Date().toISOString(), background_tasks: input.background_tasks, session_crons: input.session_crons };
     save(f, s);
-    if (ev !== 'Stop' || count(input.background_tasks) + size(input.session_crons) === 0 || s.wakes >= maxWakes) return;
+    if (ev !== 'Stop' || taskCount(input.background_tasks) + cronCount(input.session_crons) === 0 || s.wakes >= maxWakes) return;
     if (!process.env.KEEPALIVE_SECONDS && !explicit(loaded) && require('../lib/usage').apiBilling(cwd)) return;
     const seq = s.seq;
     setTimeout(() => {

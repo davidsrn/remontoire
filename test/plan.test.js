@@ -77,3 +77,17 @@ test('planReminder: no id, no plan file, Task style', () => {
   assert.match(planReminder(repo, CONFIG, 'feat/task-3-login'), /"Task 3 login"/);
   assert.match(planReminder(repo, CONFIG, 'feat/task3'), /"Task 3 login"/);
 });
+
+test('planReminder and findLine only match task IDs at leading ID position', () => {
+  const { parseTaskRef, findLine } = require('../lib/plan');
+  const txt = '- [x] F8 done, unblocks F9\n- [ ] F9 [medium]: launch plugin\n';
+  const ref = parseTaskRef('F9');
+  const f = findLine(txt, ref);
+  assert.ok(f);
+  assert.strictEqual(f.ticked, false);
+  assert.match(f.text, /^F9 \[medium\]/);
+
+  const repo = repoWith(txt);
+  assert.match(planReminder(repo, CONFIG, 'feat/F9-launch-plugin'), /"F9 \[medium\]: launch plugin"/);
+  assert.strictEqual(planReminder(repo, CONFIG, 'feat/F8-done'), null);
+});

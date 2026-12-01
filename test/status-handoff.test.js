@@ -1,0 +1,226 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+
+function baseEnv(dir, coordDir, extra = {}) {
+  return {
+    AUTOPILOT_DIR: dir,
+    COORD_DIR: coordDir,
+    RMT_SESSION_ID: '',
+    CLAUDE_CODE_SESSION_ID: '',
+    ANTIGRAVITY_CONVERSATION_ID: '',
+    COORD_WHO: '',
+    RMT_USAGE_CACHE: path.join(dir, 'usage-cache.json'),
+    ANTHROPIC_API_KEY: 'sk-test-dummy',
+    ...extra,
+  };
+}
+
+function setup(cfg = {}, statusText = null) {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, ...cfg }));
+  if (statusText !== null) fs.writeFileSync(path.join(repo, 'STATUS.md'), statusText);
+  execFileSync('git', ['-C', repo, 'add', '-A'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'add workflow files'], { stdio: 'ignore' });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rmt-ap-'));
+  const coordDir = path.join(tmpRoot(), 'coord');
+  return { repo, dir, coordDir };
+}
+
+test('rmt status outputs text and json, skipping Claude fields when claude omitted', () => {
+  const agyOnly = setup({ hosts: ['antigravity'] }, 'IN_PROGRESS\nHANDOFF worker 2026-12-01: green\n');
+  const env = baseEnv(agyOnly.dir, agyOnly.coordDir, { RMT_SESSION_ID: 's1' });
+  runRmt(['goal', 'set', 'ship docs'], { cwd: agyOnly.repo, env });
+
+  const r = runRmt(['status'], { cwd: agyOnly.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^status: IN_PROGRESS/m);
+  assert.match(r.stdout, /^goal: ship docs/m);
+  assert.doesNotMatch(r.stdout, /^usage:/m);
+  assert.doesNotMatch(r.stdout, /^budget:/m);
+  assert.doesNotMatch(r.stdout, /^autopilot:/m);
+
+  const rJson = runRmt(['status', '--json'], { cwd: agyOnly.repo, env });
+  assert.strictEqual(rJson.code, 0, rJson.stderr);
+  const parsed = JSON.parse(rJson.stdout);
+  assert.strictEqual(parsed.status, 'IN_PROGRESS');
+  assert.strictEqual(parsed.usage, null);
+  assert.strictEqual(parsed.autopilot, null);
+  assert.strictEqual(parsed.goal.text, 'ship docs');
+
+  const both = setup({ hosts: ['claude', 'antigravity'] }, 'IN_PROGRESS\n');
+  const rBoth = runRmt(['status', '--json'], { cwd: both.repo, env: baseEnv(both.dir, both.coordDir, { RMT_SESSION_ID: 's2' }) });
+  assert.strictEqual(rBoth.code, 0, rBoth.stderr);
+  const pb = JSON.parse(rBoth.stdout);
+  assert.ok(pb.usage && pb.budget && pb.autopilot);
+});
+
+test('rmt status --catchup outputs handoffs, dirty state, and commits since handoff date', () => {
+  const t = setup({}, 'IN_PROGRESS\nHANDOFF alpha 2020-01-01: old work\n');
+  fs.writeFileSync(path.join(t.repo, 'README.md'), 'dirty\n');
+  const env = baseEnv(t.dir, t.coordDir);
+
+  const r = runRmt(['status', '--catchup'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /HANDOFF alpha 2020-01-01: old work/);
+  assert.match(r.stdout, /dirty: 1 file\(s\)/);
+  assert.match(r.stdout, /commits_since 2020-01-01:/);
+
+  const rJson = runRmt(['status', '--catchup', '--json'], { cwd: t.repo, env });
+  assert.strictEqual(rJson.code, 0, rJson.stderr);
+  const pj = JSON.parse(rJson.stdout);
+  assert.strictEqual(pj.sinceDate, '2020-01-01');
+  assert.strictEqual(pj.dirty.length, 1);
+  assert.ok(pj.commitsSince.length >= 1);
+});
+
+test('rmt handoff validates arguments and replaces same-who handoffs into archive', () => {
+  const t = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } }, 'IN_PROGRESS\n');
+  const env = baseEnv(t.dir, t.coordDir);
+
+  const noWho = runRmt(['handoff', 'done'], { cwd: t.repo, env });
+  assert.strictEqual(noWho.code, 2);
+
+  const tooLong = runRmt(['handoff', '1\n2\n3\n4\n5\n6', '--who', 'alpha'], { cwd: t.repo, env });
+  assert.strictEqual(tooLong.code, 2);
+
+  const r1 = runRmt(['handoff', 'first pass\nnext: review', '--who', 'alpha'], { cwd: t.repo, env });
+  assert.strictEqual(r1.code, 0, r1.stderr);
+  assert.match(r1.stdout, /committed docs\(status\): handoff alpha/);
+
+  const today = new Date().toISOString().slice(0, 10);
+  let status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.match(status, new RegExp(`^IN_PROGRESS\\nHANDOFF alpha ${today}: first pass\\nHANDOFF alpha ${today}: next: review`));
+
+  const r2 = runRmt(['handoff', `HANDOFF alpha 2026-11-01: second pass`, '--who', 'alpha'], { cwd: t.repo, env });
+  assert.strictEqual(r2.code, 0, r2.stderr);
+
+  status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  const handoffMatches = status.match(/^HANDOFF alpha /gm) || [];
+  assert.strictEqual(handoffMatches.length, 1);
+  assert.match(status, new RegExp(`HANDOFF alpha ${today}: second pass`));
+
+  const arch = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(arch, new RegExp(`HANDOFF alpha ${today}: first pass`));
+  assert.match(arch, new RegExp(`HANDOFF alpha ${today}: next: review`));
+});
+
+test('rmt handoff archives overflow beyond 30 lines chronologically and runs coord bye unless --keep-coord', () => {
+  const oldLines = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')} log ${i + 1}`);
+  const t = setup(
+    { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } },
+    ['IN_PROGRESS', ...oldLines].join('\n') + '\n'
+  );
+  fs.mkdirSync(t.coordDir, { recursive: true });
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'worker-a', RMT_SESSION_ID: 'sa' });
+  assert.strictEqual(runRmt(['coord', 'hello', 'working'], { cwd: t.repo, env }).code, 0);
+
+  const rKeep = runRmt(['handoff', 'paused cleanly', '--keep-coord'], { cwd: t.repo, env });
+  assert.strictEqual(rKeep.code, 0, rKeep.stderr);
+  assert.ok(fs.existsSync(path.join(t.coordDir, 'sessions', 'worker-a')));
+
+  const statusLines = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8').trimEnd().split(/\r?\n/);
+  assert.strictEqual(statusLines.length, 31);
+  assert.match(statusLines[2], /^2026-11-02 log 2$/);
+
+  const arch = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(arch, /2026-11-01 log 1/);
+
+  const rBye = runRmt(['handoff', 'all done'], { cwd: t.repo, env });
+  assert.strictEqual(rBye.code, 0, rBye.stderr);
+  assert.strictEqual(fs.existsSync(path.join(t.coordDir, 'sessions', 'worker-a')), false);
+});
+
+test('rmt handoff skips commit when STATUS.md is git-ignored or disallowed on protected branch', () => {
+  const ignored = setup();
+  fs.appendFileSync(path.join(ignored.repo, '.git', 'info', 'exclude'), '\nSTATUS.md\ndocs/STATUS_ARCHIVE.md\n');
+  fs.writeFileSync(path.join(ignored.repo, 'STATUS.md'), 'IN_PROGRESS\n');
+  const rIgn = runRmt(['handoff', 'local-only handoff', '--who', 'alpha'], {
+    cwd: ignored.repo,
+    env: baseEnv(ignored.dir, ignored.coordDir),
+  });
+  assert.strictEqual(rIgn.code, 0, rIgn.stderr);
+  assert.match(rIgn.stdout, /status file is git-ignored; commit skipped/);
+
+  const prot = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: [] } }, 'IN_PROGRESS\n');
+  const rProt = runRmt(['handoff', 'blocked commit', '--who', 'alpha'], {
+    cwd: prot.repo,
+    env: baseEnv(prot.dir, prot.coordDir),
+  });
+  assert.strictEqual(rProt.code, 0, rProt.stderr);
+  assert.match(rProt.stdout, /on protected branch main and not in git\.allowOnProtected; commit skipped/);
+});
+
+test('rmt handoff commits only STATUS files via pathspec without sweeping pre-staged files', () => {
+  const t = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } }, 'IN_PROGRESS\n');
+  fs.writeFileSync(path.join(t.repo, 'README.md'), 'pre-staged unrelated edit\n');
+  execFileSync('git', ['-C', t.repo, 'add', 'README.md'], { stdio: 'ignore' });
+
+  const r = runRmt(['handoff', 'clean handoff', '--who', 'alpha'], {
+    cwd: t.repo,
+    env: baseEnv(t.dir, t.coordDir),
+  });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const committed = execFileSync('git', ['-C', t.repo, 'show', '--name-only', '--format=', 'HEAD'], { encoding: 'utf8' });
+  assert.match(committed, /^STATUS\.md$/m);
+  assert.doesNotMatch(committed, /README\.md/);
+  const staged = execFileSync('git', ['-C', t.repo, 'diff', '--cached', '--name-only'], { encoding: 'utf8' });
+  assert.match(staged, /^README\.md$/m);
+});
+
+test('rmt handoff from feature worktree surfaces in catchup across checkouts and respects allowOnProtected', () => {
+  const strictRepo = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: [] } }, 'IN_PROGRESS\n');
+  const wt1 = path.join(strictRepo.repo, 'worktrees', 'feat-alpha');
+  execFileSync('git', ['-C', strictRepo.repo, 'worktree', 'add', wt1, '-b', 'feat/alpha', 'main'], { stdio: 'ignore' });
+
+  const r1 = runRmt(['handoff', 'finished strict feature work'], {
+    cwd: wt1,
+    env: baseEnv(strictRepo.dir, strictRepo.coordDir),
+  });
+  assert.strictEqual(r1.code, 0, r1.stderr);
+  assert.match(r1.stdout, /committed docs\(status\): handoff feat-alpha/);
+
+  const cuMain = runRmt(['status', '--catchup', '--json'], {
+    cwd: strictRepo.repo,
+    env: baseEnv(strictRepo.dir, strictRepo.coordDir),
+  });
+  assert.strictEqual(cuMain.code, 0, cuMain.stderr);
+  const parsed = JSON.parse(cuMain.stdout);
+  assert.ok(parsed.handoffs.some((l) => /HANDOFF feat-alpha .*: finished strict feature work/.test(l)));
+
+  const allowRepo = setup(
+    { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } },
+    'IN_PROGRESS\n'
+  );
+  const wt2 = path.join(allowRepo.repo, 'worktrees', 'feat-beta');
+  execFileSync('git', ['-C', allowRepo.repo, 'worktree', 'add', wt2, '-b', 'feat/beta', 'main'], { stdio: 'ignore' });
+  const r2 = runRmt(['handoff', 'shared main handoff'], {
+    cwd: wt2,
+    env: baseEnv(allowRepo.dir, allowRepo.coordDir),
+  });
+  assert.strictEqual(r2.code, 0, r2.stderr);
+  assert.match(fs.readFileSync(path.join(allowRepo.repo, 'STATUS.md'), 'utf8'), /HANDOFF feat-beta .*: shared main handoff/);
+});
+
+test('rmt handoff preserves headings and blank lines and excludes them from the 30-line cap', () => {
+  const dated = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')} log ${i + 1}`);
+  const initial = ['IN_PROGRESS', '', '## Handoff', '(none yet)', '', '## Log', ...dated].join('\n') + '\n';
+  const t = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } }, initial);
+
+  const r = runRmt(['handoff', 'preserve sections', '--who', 'alpha'], {
+    cwd: t.repo,
+    env: baseEnv(t.dir, t.coordDir),
+  });
+  assert.strictEqual(r.code, 0, r.stderr);
+
+  const body = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.doesNotMatch(body, /\(none yet\)/);
+  assert.match(body, /^## Handoff\nHANDOFF alpha \d{4}-\d{2}-\d{2}: preserve sections\n\n## Log\n2026-11-02 log 2/m);
+  const arch = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(arch, /2026-11-01 log 1/);
+  assert.doesNotMatch(arch, /## Handoff|## Log|\(none yet\)/);
+});

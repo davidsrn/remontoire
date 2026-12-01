@@ -49,6 +49,7 @@ readStdin((raw) => {
       wr(mainSeen, l.length ? l[l.length - 1].id : 0);
       wr(baseF, l.length ? l[l.length - 1].id : 0);
       if (multiRepoOn(cwd)) initSharedBase();
+      if (!sub) require('../lib/notify').recordSessionState(cwd, sid, 'busy');
       return noop();
     }
     if (rd(seenF) < 0) wr(seenF, Math.max(0, rd(sub ? baseF : mainSeen)));
@@ -66,6 +67,7 @@ readStdin((raw) => {
       return msgs.length ? msgs.join('\n') : null;
     };
     if (ev === 'PostToolUse' || ev === 'UserPromptSubmit' || (isAgy && ev === 'PreInvocation')) {
+      if (!sub) require('../lib/notify').recordSessionState(cwd, sid, 'busy');
       const m = unseen();
       if (!m) return noop();
       if (isAgy) process.stdout.write(io.inject(m, ev));

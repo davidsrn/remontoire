@@ -26,7 +26,7 @@ Or from a local checkout. Clone the repository, then:
 
 Upgrading from the old `remontoire@remontoire` install: run `/plugin uninstall remontoire@remontoire` first, then `/plugin install rmt@remontoire`. With both installed every hook runs twice. Rename any `remontoire:` permission rules in your Claude Code settings to `rmt:`. Repos set up with `/workflow-init` need no changes.
 
-Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash tool, so agents can call `rmt` right away. That is not true everywhere. See `npm link` below.
+Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash tool, so agents can call `rmt` right away. That is not true everywhere. See [Global rmt](#global-rmt-npm-install--g--npm-link-and-why) below.
 
 ## Install on Antigravity
 
@@ -46,13 +46,15 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | 
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\remontoire" -Target "C:\path\to\remontoire"
 ```
 
-Run `npm link` once inside the checkout to put `rmt` on your shell `PATH` (for terminals and git hooks outside Antigravity's plugin `bin/`), verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository. See also the [README install section](../../README.md#install).
+Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"` automatically when `rmt` is not on `PATH`. Run `npm install -g remontoire` (or `npm install -g github:davidsrn/remontoire` before npm publish, or `npm link` once inside a checkout) to put `rmt` on your shell `PATH` for terminals and git `commit-msg` hooks, verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository. See also the [README install section](../../README.md#install).
 
 ## Install on Codex, Cursor and Copilot CLI (experimental)
 
-These three need a global `rmt`, because they do not put the plugin's `bin/` on a PATH and the skills and the git hook call `rmt`:
+These three do not put the plugin's `bin/` on a PATH. Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"`, and installing `rmt` globally puts it on `PATH` for terminals and the git `commit-msg` hook:
 
-```
+```sh
+npm install -g remontoire
+# or directly from GitHub before npm publish:
 npm install -g github:davidsrn/remontoire
 ```
 
@@ -76,20 +78,23 @@ Copilot CLI 1.0.11 or later is needed for the session brief; earlier versions ig
 
 These three are experimental: they were built from each harness's documentation and not run against the real thing. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows. Gemini CLI is not supported; use Antigravity.
 
-## npm link, and why
+## Global rmt (npm install -g / npm link), and why
 
-Run this once inside a checkout of the remontoire repository:
+Install `rmt` globally from npm (directly from GitHub before npm publish, or run `npm link` once inside a local checkout):
 
+```sh
+npm install -g remontoire
+# or directly from GitHub before npm publish:
+npm install -g github:davidsrn/remontoire
 ```
-npm link
-```
 
-It puts `rmt` on your shell PATH. You need it in two cases:
+It puts `rmt` on your shell PATH. Agent-invoked skills already fall back to `<plugin-root>/bin/rmt`, so you mainly need `rmt` on `PATH` in three cases:
 
-- Claude Code with a session budget. The status line command (`rmt statusline`) is run by Claude Code outside the Bash tool, and may not have the plugin's `bin/` on its PATH. Without `npm link` the status line shows nothing from `rmt`, and `rmt doctor` reports `FAIL budget: usd unmeasured`.
+- Claude Code with a session budget. The status line command (`rmt statusline`) is run by Claude Code outside the Bash tool, and may not have the plugin's `bin/` on its PATH. Without a global install or `npm link` the status line shows nothing from `rmt`, and `rmt doctor` reports `FAIL budget: usd unmeasured`.
+- Git `commit-msg` hooks (`rmt guard-commit`), which run from git's shell environment.
 - Antigravity, or any time you want to type `rmt` in your own terminal.
 
-Run it from a git checkout, not from the installed plugin copy. A plugin reinstall replaces the installed copy and the link would break.
+If using `npm link`, run it from a git checkout, not from the installed plugin copy. A plugin reinstall replaces the installed copy and the link would break.
 
 ## Run /workflow-init
 
@@ -146,7 +151,7 @@ Auto mode asks nothing. Every answer is the discovered or recommended value. If 
 - Codex, Cursor, Copilot CLI: no host-specific files; they read `AGENTS.md`.
 - Every host: a `commit-msg` git hook that runs `rmt guard-commit` ([Hooks](06-hooks.md#the-git-commit-msg-hook)). `rmt init` never overwrites a hook that is already there; it prints the line to add to it.
 - Optionally `.github/workflows/ci.yml`.
-- Two lines in `.gitignore`: `worktrees/` and `.coord/`, since task worktrees and coordination state are local.
+- Three lines in `.gitignore`: `worktrees/`, `.coord/`, and `.remontoire.local.json`, since task worktrees, coordination state, and local hook overrides are machine-local.
 
 ### Conflicts are never overwritten
 
@@ -186,7 +191,7 @@ The skill ends by committing only the files it wrote, with the message `chore: a
 
 ### Manual steps
 
-The skill prints what it cannot do for you: enable branch protection for the base branch on GitHub (with `merge` set to `auto`, it must not require approving reviews), run `gh auth login`, install superpowers, and run `npm link` if `rmt` is not on your PATH.
+The skill prints what it cannot do for you: enable branch protection for the base branch on GitHub (with `merge` set to `auto`, it must not require approving reviews), run `gh auth login`, install superpowers, and install `rmt` globally (`npm install -g remontoire`, `npm install -g github:davidsrn/remontoire`, or `npm link` from a checkout) if `rmt` is not on your PATH.
 
 ## First rmt doctor
 
@@ -194,16 +199,16 @@ The skill prints what it cannot do for you: enable branch protection for the bas
 rmt doctor
 ```
 
-It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode, plugin version, plugin id and git hook. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
+It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode, plugin version, plugin id and git hook, plus `onNotify` / `onStop` lines when configured locally. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
 
 ## A first session
 
 1. Open a new session in the repo. The session brief appears: STATUS line 1, which models each tier uses, recent handoffs, the coordination board and any merged worktrees to clean up. A fresh repo has `IN_PROGRESS` and no handoffs.
 2. Edit `PLAN.md`. `/workflow-init` leaves one placeholder task, `M1.1 [medium]`. Replace it with a real first task, small and with a clear gate. Add more later.
 3. Tell the agent which task to take. It reads STATUS line 1, the Open section of QUESTIONS.md and the unchecked PLAN items, then waits for you to pick. It will not start a task you have not chosen.
-4. It sets a session goal with `rmt goal set` and, for a non-trivial task, interrogates the design with you before writing any code.
+4. Run `rmt start <task-id>` (`/rmt:start`), or let the agent create the worktree and set the session goal with `rmt goal set`. For a non-trivial task, it interrogates the design with you before writing any code.
 5. It delegates, verifies the gate itself, ticks the box in PLAN.md, adds a dated line to STATUS.md and lands the branch.
-6. Before the session ends it writes a handoff at the top of STATUS.md.
+6. Before the session ends it writes a handoff at the top of STATUS.md with `rmt handoff` (`/rmt:handoff`).
 
 The next page follows this loop step by step.
 

@@ -6,7 +6,7 @@ argument-hint: "[auto]"
 
 # workflow-init
 
-Discover what the repo already answers, ask only the rest, then scaffold the repo with `rmt init`. Never overwrite an existing file.
+Discover what the repo already answers, ask only the rest, then scaffold the repo with `rmt init`. Never overwrite an existing file. If `rmt` is not on PATH in the current tool shell (such as a plugin-only install on Antigravity, Codex, Cursor or Copilot CLI), invoke `node "<plugin-root>/bin/rmt"` (`../../bin/rmt` relative to this `SKILL.md`) for `rmt init` and `rmt doctor`.
 
 ## Asking
 
@@ -92,7 +92,7 @@ Read the repo and fill in what it answers; note the source of each value.
    - Enable branch protection for the base branch on GitHub. With `merge` set to `auto` it must not require approving reviews.
    - Run `gh auth login` if `gh` is not authenticated.
    - If using Claude Code, install the superpowers plugin if `claude plugin list` does not show it.
-   - If using Antigravity and `rmt` is not on PATH, run `npm link` from a remontoire git checkout (not from the installed plugin copy, which a reinstall replaces).
-   - If using Codex, Cursor or Copilot CLI and `rmt` is not on PATH, run `npm install -g github:davidsrn/remontoire` (or `npm link` from a checkout).
-   - If using Claude Code with `sessionUsd` > 0 and `rmtOnPath` was false: run `npm link` in a remontoire checkout so the status line can find `rmt`, then re-run `/workflow-init` or set `statusLine` to `{"type":"command","command":"rmt statusline"}` in `.claude/settings.json` by hand. Until then `rmt doctor` reports the budget as unmeasured.
+   - If using Antigravity and `rmt` is not on PATH, run `npm install -g remontoire` (or `npm install -g github:davidsrn/remontoire`, or `npm link` from a remontoire git checkout, not from the installed plugin copy, which a reinstall replaces) so `rmt` is on your shell PATH for terminals and git `commit-msg` hooks.
+   - If using Codex, Cursor or Copilot CLI and `rmt` is not on PATH, run `npm install -g remontoire` (or `npm install -g github:davidsrn/remontoire`, or `npm link` from a checkout).
+   - If using Claude Code with `sessionUsd` > 0 and `rmtOnPath` was false: install `rmt` globally (`npm install -g remontoire`, `npm install -g github:davidsrn/remontoire`, or `npm link` in a remontoire checkout) so the status line can find `rmt`, then re-run `/workflow-init` or set `statusLine` to `{"type":"command","command":"rmt statusline"}` in `.claude/settings.json` by hand. Until then `rmt doctor` reports the budget as unmeasured.
 7. Run `rmt doctor` and show the user its output. Fix any `FAIL` line before finishing. In auto mode report `FAIL` lines in the summary instead.

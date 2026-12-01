@@ -107,7 +107,7 @@ test('with on unpinned main without COORD_WHO exits 125', () => {
 test('with auto-heartbeat keeps lock fresh and releases on exit', async () => {
   const D = freshDir();
   const ownerFile = path.join(D, 'locks', 'phone', 'owner');
-  const job = coordAsync(D, 'A', ['with', 'phone', 'long', '--', 'node', '-e', 'setTimeout(() => process.exit(0), 2500)'], { COORD_TTL: '3' });
+  const job = coordAsync(D, 'A', ['with', 'phone', 'long', '--', 'node', '-e', 'setTimeout(() => process.exit(0), 6000)'], { COORD_TTL: '3' });
   for (let i = 0; i < 60 && !fs.existsSync(ownerFile); i++) {
     await new Promise((res) => setTimeout(res, 50));
   }
