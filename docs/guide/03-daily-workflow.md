@@ -56,7 +56,7 @@ The `--check` command is the gate; leave it out for docs-only tasks. `/rmt:goal`
 rmt goal done
 ```
 
-With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. If the check fails it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
+With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, a reminder naming the goal's own PLAN line when `--task` matches an unticked `- [ ]` entry, and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. On failure it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
 
 ## 4. Specs and design review
 
@@ -109,7 +109,7 @@ By default `allowOnProtected` is empty, so nothing is allowed on the protected b
 
 Those docs commits follow a fixed order so the base branch never claims more than it has: the PLAN tick and the STATUS line for a task are written only after its merge is on the base branch, under the `status-md` lock (`rmt coord wait status-md`, pull, edit, `git add <path>`, commit, push, release). Task branches leave those files alone, because their copy goes stale as the base branch moves. Without docs on the base branch, the tick is committed on the task branch right before landing, so it merges together with the code.
 
-The guard only covers commands the agent runs. It does not stop you committing in your own terminal. Pair it with branch protection on the remote.
+`guard-protected-commit` covers commands the agent runs; the `commit-msg` git hook installed by `rmt init` (`rmt guard-commit`) enforces the same rule on commits you type in your own terminal. Pair it with branch protection on the remote.
 
 ## Landing work
 
@@ -135,7 +135,7 @@ git -C <main checkout> push origin <base>     (only if there is an origin)
 git -C <main checkout> worktree remove <worktree>
 ```
 
-Run `rmt land --run` to execute them. The main checkout must be on the base branch first, or it refuses.
+Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`). The main checkout must be on the base branch first, or it refuses.
 
 ### Cleaning up
 
@@ -143,16 +143,14 @@ Run `rmt land --run` to execute them. The main checkout must be on the base bran
 rmt land --cleanup
 ```
 
-removes worktrees and branches whose PR is merged, as reported by `gh`. The session brief reminds you when there are some.
+removes worktrees and branches whose work is already on `git.base`: in `pr` and `gitflow` modes via strict git ancestry first and `gh pr view` as fallback for squash/remote merges (so offline cleanup still works), and in `local` mode via strict git ancestry (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). It also runs `git worktree prune`, removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories, and prints `PLAN TICK MISSING: ...` (exit 0) for any merged task still unticked in `state.plan` on `git.base` / `origin/<base>`. The session brief reminds you when there are merged worktrees to clean up in `pr` and `gitflow` modes.
 
 ## 7. Recording the result
 
-After the gate passes and the review is `PASS`, the agent:
+After the gate passes, the review is `PASS` and the branch has landed:
 
-1. Ticks the box in PLAN.md.
-2. Appends a dated one-sentence line to STATUS.md.
-3. Commits, one task per commit.
-4. Lands the branch.
+1. If docs are disallowed on `git.base`, commit the PLAN tick and dated STATUS line on the task branch right before landing.
+2. Otherwise, once the merge is on `git.base`, take `status-md` (`rmt coord wait status-md`), pull, tick the box in PLAN.md, append the dated one-sentence line to STATUS.md, stage by path, commit, push, and release `status-md`.
 
 When STATUS.md has more than 30 dated lines, the oldest move to the end of `docs/STATUS_ARCHIVE.md` in the same commit. Line 1 and the current handoff stay.
 

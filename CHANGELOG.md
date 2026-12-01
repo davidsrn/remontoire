@@ -4,6 +4,13 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `rmt coord with <res> ["<why>"] [--wait <s> | --no-wait] -- <cmd...>`: acquire a coordination lock (FIFO wait default 900 s), run `<cmd...>` with auto-heartbeat at `ttl/3` (printing a one-time `[rmt coord with] warning:` to stderr on heartbeat failure), forward `SIGTERM` on Unix while relying on the foreground process group for `SIGINT` before the grace-period tree kill, and guarantee release on exit or signal (wrapper stderr prefix `[rmt coord with]`, exit codes `64` usage, `124` timeout, `125` held under `--no-wait` or missing `COORD_WHO`, otherwise child exit code or `128 + signal`).
+
+### Changed
+- `rmt land --cleanup` now works in `local` mode and offline via strict git ancestry (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches), runs `git worktree prune`, and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories.
+- `rmt coord wait` now clamps each poll sleep to the remaining timeout instead of always sleeping the full `COORD_POLL` interval, so short timeouts return promptly at the deadline.
+
 ### Fixed
 - `cache-keepalive` armed a 55-minute wake under API billing, where the prompt cache lasts 5 minutes, so the wake only cost money. It now stays quiet unless `KEEPALIVE_SECONDS` or `keepalive.seconds` in the config file is set explicitly.
 
