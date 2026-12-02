@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+- Recommend a new session: the usage rules text suggests one when 5h usage is past the hand-off threshold (`usage.contextAt` second value) and below `usage.wrapUpAt` with autopilot off, the `rmt goal done` wrap-up now says to start a new session with a continuation prompt, and local `rmt land --run` and `rmt land --cleanup` (after removing a merged worktree) print a task-landed line asking for the STATUS handoff and a new session (#11).
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

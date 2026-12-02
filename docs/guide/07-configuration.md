@@ -59,7 +59,7 @@ Percentages are 5-hour window utilization. How they play together is in [05-usag
 
 | Key | Default | What it changes |
 |---|---|---|
-| `usage.contextAt` | `[50, 80, 90]` | Three numbers quoted in the usage rules text. The second is "hand off only short tasks", the third "launch nothing new". They trigger nothing. |
+| `usage.contextAt` | `[50, 80, 90]` | Three numbers quoted in the usage rules text. The second is "hand off only short tasks", the third "launch nothing new". With autopilot off, usage above the second and below `usage.wrapUpAt` also adds a line asking the session to suggest a new session. They deny nothing. |
 | `usage.denyAgentAt` | `90` | With autopilot off, `Agent` launches are denied at or above this. Lower it to leave yourself headroom. |
 | `usage.wrapUpAt` | `95` | Quoted as the "wrap up" level. Text only. |
 | `usage.sessionUsd` | `5` | Session spend limit in dollars, used under API billing. `0` turns it off. |

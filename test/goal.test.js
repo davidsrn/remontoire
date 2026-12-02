@@ -163,6 +163,14 @@ test('done: wrap-up names the unticked PLAN line of the goal task', () => {
   assert.doesNotMatch(r.stdout, /still unticked/);
 });
 
+test('done: wrap-up suggests a new session with a continuation prompt', () => {
+  const t = setup();
+  t.goal(['set', 'fix login']);
+  const r = t.goal(['done']);
+  assert.match(r.stdout, /4. Start a new session for the next task: give the user a self-contained continuation prompt/);
+  assert.doesNotMatch(r.stdout, /Next session: set the next goal/);
+});
+
 test('wrapUp prompt line round-trips through bash', (ctx) => {
   const probe = spawnSync('bash', ['-c', 'true']);
   if (probe.error || probe.status !== 0) return ctx.skip('no bash');
