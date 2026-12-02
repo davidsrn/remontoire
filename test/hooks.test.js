@@ -411,6 +411,12 @@ test('usage-context', async (t) => {
   await t.test('usage-context: 85% allowed without autopilot', async () => {
     assert.match((await uc('u1', use(85, 10))).out, /additionalContext/);
   });
+  await t.test('usage-context: suggests a new session past hand-off without autopilot', async () => {
+    assert.match((await uc('u1', use(85, 10))).out, /suggest a new session now/);
+    assert.doesNotMatch((await uc('u1', use(50, 10))).out, /suggest a new session/);
+    assert.doesNotMatch((await uc('u1', use(95, 10))).out, /suggest a new session/);
+    assert.doesNotMatch((await uc('u2', use(85, 10))).out, /suggest a new session/);
+  });
   await t.test('usage-context: autopilot denies at 80%', async () => {
     assert.match((await uc('u2', use(81, 10))).out, /deny/);
   });

@@ -48,6 +48,7 @@ test('rmt land', async (t) => {
     assert.match(r.stdout, /merge --no-ff feat/);
     assert.match(r.stdout, /push origin main/);
     assert.match(r.stdout, /worktree remove/);
+    assert.doesNotMatch(r.stdout, /Task landed/);
     assert.strictEqual(g(s.repo, 'branch', '--merged', 'main').includes('feat'), false);
   });
 
@@ -64,6 +65,7 @@ test('rmt land', async (t) => {
     assert.ok(g(s.repo, 'log', 'main', '--format=%s').includes('feat work'));
     assert.ok(g(s.repo, 'log', 'origin/main', '--format=%s').includes('feat work'));
     assert.ok(!fs.existsSync(s.wt));
+    assert.match(r.stdout, /Task landed: write the STATUS handoff and suggest a new session/);
   });
 
   await t.test('local --run refuses when main checkout is not on base', () => {
@@ -72,6 +74,7 @@ test('rmt land', async (t) => {
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 1);
     assert.match(r.stderr, /main checkout is on other, not main; check out main first/);
+    assert.doesNotMatch(r.stdout, /Task landed/);
     assert.ok(fs.existsSync(s.wt));
     assert.ok(!g(s.repo, 'log', 'other', '--format=%s').includes('feat work'));
   });
@@ -156,6 +159,7 @@ test('rmt land', async (t) => {
     const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_STATE: 'MERGED' } });
     assert.strictEqual(r.code, 0, r.stderr);
     assert.match(r.stdout, /removed feat/);
+    assert.strictEqual(r.stdout.split('Task landed').length - 1, 1);
     assert.ok(!fs.existsSync(s.wt));
     assert.strictEqual(g(s.repo, 'branch', '--list', 'feat'), '');
   });

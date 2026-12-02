@@ -129,6 +129,7 @@ process.stdin.on('end', async () => {
       const c = config.usage.contextAt;
       const L = ap.limits(cwd);
       msg += ' Rules: >' + (c[1] ?? 80) + '% hand off only ~5 min tasks, >=' + (c[2] ?? 90) + '% launch nothing new, >=' + config.usage.wrapUpAt + '% wrap up (commit, STATUS handoff, continuation prompt).';
+      if (!ap.isOn(input.session_id) && pct > (c[1] ?? 80) && pct < config.usage.wrapUpAt) msg += ' Past the hand-off threshold with work left: suggest a new session now (commit and push in-flight branches, write the STATUS handoff, give the user a self-contained continuation prompt) rather than waiting for the reset.';
       limit = config.usage.denyAgentAt;
       if (ap.isOn(input.session_id)) {
         limit = L.limit5h;

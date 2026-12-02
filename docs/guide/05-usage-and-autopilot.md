@@ -74,7 +74,7 @@ All of these are in `.remontoire.json` ([07-configuration.md](07-configuration.m
 
 | Setting | Default | Effect |
 |---|---|---|
-| `usage.contextAt` | `[50, 80, 90]` | The second and third values are quoted in the usage text the session sees: above the second, hand off only short tasks; at or above the third, launch nothing new. They trigger nothing on their own. |
+| `usage.contextAt` | `[50, 80, 90]` | The second and third values are quoted in the usage text the session sees: above the second, hand off only short tasks; at or above the third, launch nothing new. With autopilot off, usage above the second value and below `usage.wrapUpAt` also adds a line telling the session to suggest a new session now (commit and push in-flight branches, STATUS handoff, continuation prompt). Nothing else is triggered. |
 | `usage.denyAgentAt` | `90` | Autopilot off: `Agent` launches are denied at or above this percentage. |
 | `usage.wrapUpAt` | `95` | Quoted as the "wrap up" level (commit, STATUS handoff, continuation prompt). Text only. |
 | `autopilot.pause5h` | `80` | Autopilot on: replaces `denyAgentAt`. Launches are denied at or above it, the session is told to pause, and the Stop hook waits for the reset. |
