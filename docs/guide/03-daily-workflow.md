@@ -67,7 +67,7 @@ The `--check` command is the gate; leave it out for docs-only tasks. `/rmt:goal`
 rmt goal done
 ```
 
-With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, a reminder naming the goal's own PLAN line when `--task` matches an unticked `- [ ]` entry (including nested subtasks such as `M21.62-T1` and `Task 3`), and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. Step 4 tells the session to start a new session for the next task and give you a self-contained continuation prompt. Local `rmt land --run` and `rmt land --cleanup` (when it removes a merged worktree) print a one-line reminder to write the STATUS handoff and suggest a new session. On failure it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [README](../../README.md#rmt-goal).
+With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, a reminder naming the goal's own PLAN line when `--task` matches an unticked `- [ ]` entry (including nested subtasks such as `M21.62-T1` and `Task 3`), and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. Step 4 tells the session to start a new session for the next task and give you a self-contained continuation prompt. Local `rmt land --run` and `rmt land --cleanup` (when it removes a merged worktree) print a one-line reminder to write the STATUS handoff and suggest a new session. On failure it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [command reference](09-reference.md#rmt-goal).
 
 ## 4. Specs and design review
 
@@ -124,7 +124,7 @@ Those docs commits follow a fixed order so the base branch never claims more tha
 
 ## Landing work
 
-Run `rmt land` (or `/rmt:land`) from the task branch worktree and follow what it prints. It behaves by `git.mode`. The [README](../../README.md#rmt-land) has the reference.
+Run `rmt land` (or `/rmt:land`) from the task branch worktree and follow what it prints. It behaves by `git.mode`. The [command reference](09-reference.md#rmt-land) has the details.
 
 ### pr
 

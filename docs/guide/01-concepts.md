@@ -31,7 +31,7 @@ Non-trivial work starts with a design document in `docs/specs/`, written from `d
 
 ### The rmt CLI
 
-`rmt` is the tool agents and you call from a shell. Its commands cover the day-to-day loop (`start`, `status`, `goal`, `handoff`, `land`, `budget`), coordination between sessions (`coord`, `broadcast`), usage pacing (`usage`, `autopilot`, `statusline`) and setup (`init`, `doctor`). The full list is in the [README reference](../../README.md#rmt-reference). It needs only Node and git.
+`rmt` is the tool agents and you call from a shell. Its commands cover the day-to-day loop (`start`, `status`, `goal`, `handoff`, `land`, `budget`), coordination between sessions (`coord`, `broadcast`), usage pacing (`usage`, `autopilot`, `statusline`) and setup (`init`, `doctor`). The full list is in the [command reference](09-reference.md#rmt-commands). It needs only Node and git.
 
 ### Hooks
 

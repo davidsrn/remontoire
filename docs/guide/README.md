@@ -1,6 +1,6 @@
 # remontoire user guide
 
-This guide is for developers who install remontoire on their own repository and want to understand how it works and how to use it day to day. It explains concepts and workflows, with examples. The [project README](../../README.md) is the terse reference for commands, hooks and config keys; the guide links to it instead of repeating its tables.
+This guide is for developers who install remontoire on their own repository and want to understand how it works and how to use it day to day. It explains concepts and workflows with examples, and ends with the full command reference. The [project README](../../README.md) is the short front page.
 
 Read the pages in order the first time. Later, jump to the page you need.
 
@@ -12,3 +12,4 @@ Read the pages in order the first time. Later, jump to the page you need.
 6. [Hooks](06-hooks.md): what each hook does and when it fires.
 7. [Configuration](07-configuration.md): the `.remontoire.json` keys explained.
 8. [Troubleshooting](08-troubleshooting.md): `rmt doctor` and common problems.
+9. [Command reference](09-reference.md): every slash command and `rmt` subcommand, with flags and exit codes.

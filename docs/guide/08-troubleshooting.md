@@ -19,7 +19,7 @@ OK   usage: readable
 OK   budget: pct 3.2 pts/10 pts (estimate)
 OK   gh: authenticated
 OK   coord dir: /home/you/acme-api/.coord
-OK   plugin version: 1.2.1
+OK   plugin version: 1.2.2
 OK   plugin id: rmt
 OK   git hook: /home/you/acme-api/.git/hooks/commit-msg
 OK   multi-repo: off
@@ -86,7 +86,7 @@ Prints the plugin version. In Claude Code the hooks run from a cached copy of th
 - `no commit-msg hook at <path>, run rmt init`: the hook was never installed (a repo set up before it existed shows this once). `rmt init <answers.json> --apply` installs it.
 - `foreign commit-msg hook at <path> does not call rmt guard-commit, run rmt init`: another hook is there and remontoire will not overwrite it. Add `rmt guard-commit --msg-file "$1"; [ $? -ne 2 ] || exit 1` to it; `rmt init` prints the line.
 
-The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so when using Antigravity, Codex, Cursor or Copilot CLI (or terminals outside Claude Code), install `rmt` globally (`npm install -g remontoire`, `npm install -g github:davidsrn/remontoire` directly from GitHub before npm publish, or `npm link` from a checkout).
+The installed hook does nothing when `rmt` is not on the PATH of the shell git runs in, so when using Antigravity, Codex, Cursor or Copilot CLI (or terminals outside Claude Code), install `rmt` globally (`npm install -g remontoire`, `npm install -g github:davidsrn/remontoire` to install straight from GitHub, or `npm link` from a checkout).
 
 ### multi-repo
 
@@ -104,11 +104,11 @@ Codex does not trust bundled hooks on install. Open `/hooks` and trust the remon
 
 Claude Code puts an installed plugin's `bin/` on the PATH of its Bash tool, which is why `rmt` works inside the session. The status line command does not necessarily get that PATH. Symptoms: the status line shows nothing from `rmt`, and `rmt doctor` prints `FAIL budget: usd unmeasured`.
 
-Fix: install `rmt` globally from npm (directly from GitHub before npm publish, or link it from a git checkout):
+Fix: install `rmt` globally from npm (or straight from GitHub, or link it from a git checkout):
 
 ```sh
 npm install -g remontoire
-# or directly from GitHub before npm publish:
+# or straight from GitHub:
 npm install -g github:davidsrn/remontoire
 ```
 

@@ -20,13 +20,13 @@ test('root plugin.json uses only allowed Antigravity fields and existing logo', 
   const p = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
   const allowed = new Set(['name', 'description', 'logo', 'suggestedPrompts', 'displayName', 'version', 'author', 'homepage', 'repository', 'disabled']);
   for (const k of Object.keys(p)) assert.ok(allowed.has(k), 'unexpected key: ' + k);
-  assert.strictEqual(p.name, 'remontoire');
+  assert.strictEqual(p.name, 'rmt');
   assert.ok(p.logo && fs.existsSync(path.join(ROOT, p.logo)), 'logo file missing');
 });
 
 test('root hooks.json follows Antigravity schema and references existing files', () => {
   const h = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8'));
-  const block = h.remontoire;
+  const block = h.rmt;
   assert.ok(block && typeof block === 'object');
   for (const ev of ['PreToolUse', 'SessionStart', 'PreInvocation', 'Stop']) {
     assert.ok(Array.isArray(block[ev]), 'missing event ' + ev);
@@ -172,7 +172,7 @@ test('session-goal --antigravity injects the goal line or returns {}', () => {
 });
 
 test('root hooks.json registers session-goal on SessionStart and PreInvocation', () => {
-  const block = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8')).remontoire;
+  const block = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8')).rmt;
   for (const ev of ['SessionStart', 'PreInvocation']) {
     const h = block[ev].find((x) => x.command === 'node hooks/session-goal.js --antigravity');
     assert.ok(h, ev);

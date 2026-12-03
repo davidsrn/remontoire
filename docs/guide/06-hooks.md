@@ -1,6 +1,6 @@
 # 6. Hooks
 
-Hooks are small scripts the host runs at fixed points in a session. They are how remontoire acts without you asking: it adds a brief when a session starts, refuses a commit on a protected branch, tells the session about usage, and delivers broadcast messages. The one-line-per-hook reference is in the [README](../../README.md#hooks); this page explains what each hook does for you.
+Hooks are small scripts the host runs at fixed points in a session. They are how remontoire acts without you asking: it adds a brief when a session starts, refuses a commit on a protected branch, tells the session about usage, and delivers broadcast messages. This page lists each hook and explains what it does for you.
 
 Three properties hold for every hook:
 
@@ -92,7 +92,7 @@ Only for the main session with autopilot on. On `PreCompact`, prints instruction
 
 ### stop-notify
 
-Synchronous `Stop` hook for the main session (subagents are ignored). When local `onNotify` or `onStop` commands are configured (env, `.remontoire.local.json`, or `~/.remontoire/config.json`) and a stop reason (`goal`, `budget`, `weekly`, `blocked`, or `all_done`) matches, runs `onNotify` once per token and runs `onStop` once per token only when all 4 safety gates hold (no subagents, no pending background tasks/crons, last live session, and every worktree clean and pushed). See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notifications-and-stop-hooks-onnotify--onstop).
+Synchronous `Stop` hook for the main session (subagents are ignored). When local `onNotify` or `onStop` commands are configured (env, `.remontoire.local.json`, or `~/.remontoire/config.json`) and a stop reason (`goal`, `budget`, `weekly`, `blocked`, or `all_done`; `byebye` fires from `rmt broadcast status --wait` instead) matches, runs `onNotify` once per token and runs `onStop` once per token only when all 4 safety gates hold (no subagents, no pending background tasks/crons, last live session, and every worktree clean and pushed). See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notifications-and-stop-hooks-onnotify--onstop).
 
 ## Antigravity
 

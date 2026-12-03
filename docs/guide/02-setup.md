@@ -26,16 +26,18 @@ Or from a local checkout. Clone the repository, then:
 
 Upgrading from the old `remontoire@remontoire` install: run `/plugin uninstall remontoire@remontoire` first, then `/plugin install rmt@remontoire`. With both installed every hook runs twice. Rename any `remontoire:` permission rules in your Claude Code settings to `rmt:`. Repos set up with `/workflow-init` need no changes.
 
+Optional, for finding code without grepping or reading whole files: the Greptile plugin, whose per-repo knowledge base the main session and workers can search before opening files (needs a Greptile account, and the repo is indexed on Greptile's service), or `ctags` for a local symbol index. remontoire bundles neither.
+
 Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash tool, so agents can call `rmt` right away. That is not true everywhere. See [Global rmt](#global-rmt-npm-install--g--npm-link-and-why) below.
 
 ## Install on Antigravity
 
-Clone the repository and link it into Antigravity's plugins directory (`~/.gemini/config/plugins/remontoire`), or register it in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries.
+Clone the repository and link it into Antigravity's plugins directory (`~/.gemini/config/plugins/rmt`; the folder must be named `rmt`), or register it in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries.
 
 ```sh
 git clone https://github.com/davidsrn/remontoire.git
 mkdir -p ~/.gemini/config/plugins
-ln -s /path/to/remontoire ~/.gemini/config/plugins/remontoire
+ln -s /path/to/remontoire ~/.gemini/config/plugins/rmt
 ```
 
 On Windows (PowerShell):
@@ -43,10 +45,12 @@ On Windows (PowerShell):
 ```powershell
 git clone https://github.com/davidsrn/remontoire.git
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | Out-Null
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\remontoire" -Target "C:\path\to\remontoire"
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\rmt" -Target "C:\path\to\remontoire"
 ```
 
-Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"` automatically when `rmt` is not on `PATH`. Run `npm install -g remontoire` (or `npm install -g github:davidsrn/remontoire` before npm publish, or `npm link` once inside a checkout) to put `rmt` on your shell `PATH` for terminals and git `commit-msg` hooks, verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository. See also the [README install section](../../README.md#install).
+The folder name must match the plugin name, `rmt`: Antigravity skips a linked folder with another name. Upgrading from 1.2.1 or earlier, where the Antigravity plugin was named `remontoire`: run `agy plugin uninstall remontoire` (or remove the old `plugins/remontoire` link), then link the checkout as `plugins/rmt`. The session-goal skill moves from `/remontoire:goal` to `/rmt:goal`.
+
+Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"` automatically when `rmt` is not on `PATH`. Run `npm install -g remontoire` (or `npm install -g github:davidsrn/remontoire` to install straight from GitHub, or `npm link` once inside a checkout) to put `rmt` on your shell `PATH` for terminals and git `commit-msg` hooks, verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository.
 
 ## Install on Codex, Cursor and Copilot CLI (experimental)
 
@@ -54,7 +58,7 @@ These three do not put the plugin's `bin/` on a PATH. Agent-invoked skills fall 
 
 ```sh
 npm install -g remontoire
-# or directly from GitHub before npm publish:
+# or straight from GitHub:
 npm install -g github:davidsrn/remontoire
 ```
 
@@ -76,15 +80,15 @@ copilot plugin install davidsrn/remontoire
 
 Copilot CLI 1.0.11 or later is needed for the session brief; earlier versions ignore `sessionStart` output.
 
-These three are experimental: they were built from each harness's documentation and not run against the real thing. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows. Gemini CLI is not supported; use Antigravity.
+These three are experimental: they were built from each harness's documentation and not run against the real thing. Also unverified: Codex `${PLUGIN_ROOT}` in hook commands under Windows PowerShell, and Copilot CLI on Windows. Gemini CLI is not supported; use Antigravity. For what each harness gets, see [Five harnesses](01-concepts.md#five-harnesses).
 
 ## Global rmt (npm install -g / npm link), and why
 
-Install `rmt` globally from npm (directly from GitHub before npm publish, or run `npm link` once inside a local checkout):
+Install `rmt` globally from npm (or straight from GitHub, or run `npm link` once inside a local checkout):
 
 ```sh
 npm install -g remontoire
-# or directly from GitHub before npm publish:
+# or straight from GitHub:
 npm install -g github:davidsrn/remontoire
 ```
 
@@ -131,7 +135,14 @@ What each answer changes:
 | `sessionUsd`, `sessionPct` | The per-session budget. See [Usage limits](05-usage-and-autopilot.md). |
 | `statusLine` | Set or wrap the Claude Code status line so spend is recorded. |
 
-The [README section](../../README.md#workflow-init) has the full numbered list.
+Details the table leaves out:
+
+- The base branch is checked first; if it does not exist the skill offers to create it. A `dev` or `develop` branch is read as `gitflow`, which protects `main` as well.
+- `plannerModel`, `workerModel` and `lowModel` are offered from the session's own model list in alias form; the recommended planner is the `model` in your Claude settings. `agyMedium` recommends `inherit`.
+- `multiRepo` can be switched later with `rmt coord multirepo on|off`.
+- `sessionUsd` is the per-session spend limit in USD under API billing, an estimate (default 5, `0` = off), written to `usage.sessionUsd`. `sessionPct` is the limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`.
+- `statusLine` is asked on Claude hosts when `sessionUsd` is above 0: `set`, `wrap` (recommended when a status line already exists) or `skip`, written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it.
+- `host` (`both`, `claude`, `antigravity`) in an old answers file is still read.
 
 ### Auto mode
 

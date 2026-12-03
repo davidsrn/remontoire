@@ -1,5 +1,5 @@
 {
-  "remontoire": {
+  "rmt": {
     "PreToolUse": [
       {
         "matcher": "run_command",
