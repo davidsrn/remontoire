@@ -146,7 +146,7 @@ test('npm pack dry-run ships required files and excludes local/private files', (
     ]) {
       assert.ok(packed.has(req), 'missing from npm pack: ' + req);
     }
-    const excluded = /^(STATUS\.md|PLAN\.md|NICE_TO_HAVE\.md|\.remontoire\.json|\.github\/|\.claude\/|\.superpowers\/|docs\/superpowers\/|docs\/team\/|docs\/DECISIONS\.md|test\/|scripts\/|tasks\/|worktrees\/|\.coord\/)/;
+    const excluded = /^(STATUS\.md|PLAN\.md|NICE_TO_HAVE\.md|\.remontoire\.json|\.github\/|\.claude\/|\.superpowers\/|docs\/superpowers\/|docs\/team\/|docs\/DECISIONS\.md|docs\/NICE_TO_HAVE\.md|test\/|scripts\/|tasks\/|worktrees\/|\.coord\/)/;
     for (const f of files) {
       assert.ok(!excluded.test(f), 'unexpected file in npm pack: ' + f);
     }
