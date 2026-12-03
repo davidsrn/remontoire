@@ -1,0 +1,154 @@
+# 9. Command reference
+
+The slash commands and every `rmt` subcommand, with flags and exit codes. The other pages explain when and why to use them; this page is the lookup. `rmt help` lists the subcommands.
+
+## Slash commands
+
+The commands are skills, so every harness gets them (on Claude Code they stay namespaced `/rmt:<name>`). On Antigravity, `/goal` is a built-in host command, so invoke the session-goal skill as `/remontoire:goal` (or ask to run `rmt goal ...`). Each runs the matching `rmt` command and shows the result. Skills with side effects (`start`, `goal`, `autopilot`, `broadcast`, `coord`, `config`, `effort`, `handoff`, `land`, `welcome`) are user-invoked only: `disable-model-invocation` where the harness honours it, `agents/openai.yaml` on Codex.
+
+- `/workflow-init [auto]`: scaffolds the workflow into the current repo; see [Setup](02-setup.md#run-workflow-init)
+- `/rmt:start <task-id> [--branch <name>] [--check "<cmd>" | --no-check]`: creates the task worktree from `PLAN.md`, claims `task-<id>` when coordination is active, and sets the session goal
+- `/rmt:goal [set "<task>" [--task <t>] [--check "<cmd>"] | status | done | clear]`: `set` without `--check` offers the repo's test command as the check; after `done` it follows the printed wrap-up steps
+- `/rmt:status`: runs `rmt status` for one view of usage, budget, coord board, goal, autopilot and STATUS.md line 1 (skipping Claude-only lines when `claude` is not in `hosts`)
+- `/rmt:catchup`: runs `rmt status --catchup` for a short Last / Now / Next recap at the start of a session (newest handoff, git since then, goal, board); lighter than `/rmt:status`
+- `/rmt:autopilot [on|off|status]`
+- `/rmt:coord [status | claim <res> "<why>" | release <res> | wait <res> | with <res> ["<why>"] [--wait <s> | --no-wait] -- <cmd...> | clean]`: `clean` is `rmt coord prune`; `with` acquires (FIFO wait default 900s), auto-heartbeats, runs `<cmd...>` and releases on exit; on a protected branch it sets `COORD_WHO` when the command refuses without it
+- `/rmt:land [--cleanup]`: never passes `--run`, merges or tags
+- `/rmt:doctor`: runs `rmt doctor` and offers to fix each FAIL
+- `/rmt:usage`: the 5h/7d line
+- `/rmt:handoff`: runs `rmt handoff "<summary>"` (takes the `status-md` lock, writes up to 5 `HANDOFF <who> <YYYY-MM-DD>:` lines under line 1, replaces prior handoffs for `<who>` and rotates lines past 30 to `state.archive`, commits when allowed, releases the lock, and runs `rmt coord bye`)
+- `/rmt:config [show | get <key> | set <key> <value> | unset <key>]`: with no arguments, walks through the settings by section
+- `/rmt:effort [low|medium|high|off]`: sets or unsets `models.forceEffort`; with no arguments shows it
+
+`/broadcast` and `/welcome` are described under [rmt broadcast](#rmt-broadcast).
+
+## rmt commands
+
+`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `config`, `guard-commit`, `start`, `status`, `handoff`, `help`.
+
+### rmt start
+
+`rmt start <task-id> [--branch <name>] [--check "<cmd>" | --no-check]`: starts a task from `state.plan` in the main checkout's working tree.
+
+- Parses top-level IDs (`F7.1`, `M21.53`), nested subtasks (`M21.62-T1`, `M21.62 T10`), and `Task 3` items (`lib/plan.js`), and refuses with exit 1 if missing or already ticked.
+- Creates a git worktree under `git.worktreeDir` from `git.base` on `<prefix><slug>` (default prefix: `feature/` in `gitflow` mode, `feat/` in `pr`/`local` modes; override with `git.branchPrefix` or `--branch <name>`).
+- When `coord.enabled` is true or non-stale sessions exist on the board, ensures session identity (`hello` if unpinned on a protected branch) and claims `task-<id>` before creating the worktree (rolling back the lock on git failure).
+- Sets the session goal when a session id is present (`--check` overrides `goal.check`; `--no-check` omits the check). Exit codes: `0` success, `1` task/git/lock error, `2` usage, `3` outside git repo.
+
+### rmt status
+
+`rmt status [--json] [--catchup]`: gathers session and repo state in a single Node invocation.
+
+- Default: prints `STATUS.md` line 1, `usage`, `budget`, `goal`, `autopilot`, and `coord` (skips Claude-only `usage`, `budget`, and `autopilot` when `hosts` omits `claude`).
+- `--catchup`: prints `STATUS.md` line 1, newest 2 `HANDOFF` lines (collected across the main checkout and active worktrees so feature-branch handoffs appear immediately), current branch, dirty files, commits since the newest handoff date, unmerged branches vs `git.base`, `git worktree list`, `goal`, and `coord`. `--json` prints structured JSON in either mode.
+
+### rmt handoff
+
+`rmt handoff "<text>" [--who <name>] [--keep-coord] [--no-commit]`: deterministically writes the session handoff (1–5 non-empty lines) and rotates `STATUS.md`.
+
+- Normalizes each line to `HANDOFF <who> <YYYY-MM-DD>: <text>`, replaces any prior `HANDOFF <who>` lines (archiving them), and moves oldest lines past 30 below line 1 into `state.archive` in chronological order under the `status-md` lock.
+- Commits `docs(status): handoff <who>` staging only the touched state files by path, or skips committing with a note when `--no-commit`, when `state.status` is git-ignored (e.g. `.git/info/exclude`), or when on a protected branch without `git.allowOnProtected`.
+- Signs off with `rmt coord bye` unless `--keep-coord` is passed. Exit codes: `0` success, `2` usage / >5 lines / missing identity on protected branch / lock timeout, `3` outside git repo.
+
+### rmt guard-commit
+
+`rmt guard-commit --msg-file <file>`: the check the `commit-msg` git hook runs. Exit 2 with the reason on stderr when the commit is not allowed on a protected branch, otherwise 0; any error exits 0.
+
+### rmt usage
+
+Prints `5h: ...` and `7d: ...` session usage. `--json` prints the raw JSON. Exits 1 with a message on failure. During a lockout with no reading under 15 min old it prints `HTTP 429: rate-limited until HH:MM` (or the other error) and `last reading N min old: ...`, and exits 1.
+
+### rmt coord
+
+Multi-session coordination board. State lives in `$COORD_DIR` or `<main checkout>/.coord`. The session name is `$COORD_WHO`, else the name this session said `hello` with (pinned to the session id, so it stays the same across worktrees and the main checkout), else the branch name (characters outside `[A-Za-z0-9._-]` become `-`); `rmt broadcast ack` uses the same name; on `main`, `master` or a detached HEAD, `hello`, `bye`, `claim`, `beat`, `release`, `wait` and `with` require `$COORD_WHO`.
+
+- `hello "<what>"`: register this session
+- `bye`: drop this session, its locks and tickets
+- `claim <res> "<why>"`: take a lock (exit 1 if held; refused with `queued ...; use wait` while others are queued)
+- `beat <res>`: heartbeat (also refreshes this session's own entry, so it stays fresh)
+- `release <res> [--force]`: release (`--force` only for `task-*`)
+- `wait <res> "<why>" [s]`: FIFO queue, prints `claimed` when acquired, exit 2 on timeout
+- `with <res> ["<why>"] [--wait <s> | --no-wait] -- <cmd...>`: acquire `<res>` (FIFO wait default 900 s; `--no-wait` fails immediately if held), auto-heartbeat at `ttl/3` (refreshing the session's board entry too, and printing a one-time `[rmt coord with] warning:` on heartbeat failure), run `<cmd...>` in bash (Git Bash on Windows) and release on exit or signal (on Unix, `SIGTERM` is forwarded while `SIGINT` relies on the shared foreground process group before the grace-period tree kill); diagnostics go to stderr with `[rmt coord with]`; exit codes: `64` usage, `124` wait timeout, `125` held/queued under `--no-wait`, missing `COORD_WHO`, or spawn error, otherwise the child exit code (or `128 + signal`)
+- `status`: sessions, LOCK and QUEUE lines; a session with no `hello` or `beat` for `coord.staleHours` ends its line with `[STALE <N>h]`, and so does a LOCK line whose owner's session is stale (owner's hours) or has no session and no `claim` or `beat` for `coord.staleHours` (lock's hours); a lock past its own expiry shows `[STALE]`
+- `prune`: remove stale sessions (local and, when the shared dir exists, every repo's) with their locks and queue tickets, then locks whose owner has no session and that had no `claim` or `beat` for `coord.staleHours`; prints `pruned <who>` per session, `pruned lock <res> (<owner>)` per lock, or `pruned nothing`. `session-brief` runs it at every session start
+- `multirepo on|off|status`: switch multi-repo mode for this repo (writes only `coord.multiRepo` in the main checkout's config)
+
+Resources: `task-<M>` never expires; `phone`, `watch`, `emu-<port>` expire after 15 minutes without a heartbeat. `coord.locks.ttl` overrides this per lock name (see [Configuration](07-configuration.md#coord)).
+
+Multi-repo mode (`coord.multiRepo`, default off) lets repos on this machine share device locks. With it on, the lock names listed in `coord.locks.shared` (globs, default `phone`, `watch`, `emu-*`) live in a shared directory (`~/.remontoire/coord`, override `RMT_SHARED_DIR`) and all other locks stay per repo; `task-*` and `status-md` are never shared, and `coord.locks.local` lists repo-only lock names for agents to use; the session brief lists these names so every agent uses the same ones. A claim in one opted-in repo blocks the others and `wait` queues across them. `status` and the session brief also list the shared locks and the other repos' sessions as `<repo>/<who>`. Repos with the mode off keep their own board, as before. Switch it with `/workflow-init`, `rmt coord multirepo on|off` or by editing the config; locks held at the switch stay where they were taken until released.
+
+### rmt autopilot
+
+- `on`, `off`, `status`: per-session flag, keyed by `RMT_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, or `ANTIGRAVITY_CONVERSATION_ID`
+- `gate`: print the current usage gate result
+
+While on, the Claude Code Stop hook pauses at 5h usage >= `autopilot.pause5h` and wakes the session after the 5h reset, unless 7d usage is >= `autopilot.stop7d`.
+
+Context checkpoints (Claude Code): `rmt statusline` records `context_window.used_percentage` per session. Once it reaches `autopilot.compactAt`, `usage-context` adds one context message asking the main session to write the STATUS handoff and commit at the next step boundary (once per compaction, never a deny). The `autopilot-compact` hook then steers the compaction summary and, after it, tells the session to re-read the handoff, `rmt goal status` and `rmt coord status` before continuing. Compaction happens in place; nothing runs `/clear`. To compact earlier than Claude Code's default, set the `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` env var or `autoCompactWindow` in `.claude/settings.json` (this applies to every session of the repo, not only autopilot). Antigravity gets only the AGENTS.md rule (handoff and commit at task boundaries, re-read the handoff after compaction); set `AGY_CLI_AUTO_COMPACT_OVERRIDE` (for example `60%`) in the shell profile to compact earlier.
+
+Usage comes from the Claude subscription (OAuth) endpoint. When it cannot be read (API billing via `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, an `apiKeyHelper` in Claude settings, Bedrock, Vertex or Foundry, or no credentials), autopilot fails closed: `on` refuses to start, `gate` prints `stop`, and an active autopilot session has `Agent` launches denied with an instruction to hand off and run `rmt autopilot off`. `rmt doctor` names the API billing variable it finds. Readings are cached (`RMT_USAGE_CACHE`, default in the OS temp dir): one under 3 min old is reused without a request, and while the endpoint fails one under 15 min old is used. Only one process fetches at a time (a `<cache>.lock` file; others wait up to 2 s for its result). A `429` blocks every request until its `Retry-After` (300 s when missing), a 5xx, timeout or network error for 60 s. Each successful reading is appended to `rmt-usage-history.jsonl` next to the cache, trimmed to its newer half past 1 MB. With `rmt statusline` installed, readings come from Claude Code's status line data (subscribers) and refresh this cache, so the endpoint is called only when that is missing or older than 3 min.
+
+The endpoint rate-limits bursts: in a test on 2026-11-26, four quick calls succeeded and every call after that got `429` with `Retry-After: 300` (a 5 min lockout), while one call per minute never did. Scripts of your own that check usage should call `rmt usage`, which goes through the cache, instead of the endpoint. A lockout or other temporary error slows work down instead of stopping it. Counted from the first failure: under 5 min the hooks advise launching only short tasks; from 5 to 15 min new `Agent` launches are denied; from 15 min an autopilot session is told to pause (finish, commit, STATUS handoff, end the turn) and the Stop hook wakes it once the endpoint answers again. Autopilot stays on, `rmt autopilot on` accepts a temporary lockout (it prints a note), the wake after the 5h reset waits out a lockout the same way, `rmt doctor` reports the lockout on its `usage` line, and `gate` prints the seconds until the lockout ends. Permanent failures (API billing, no token, 401 or 403) still stop autopilot as above.
+
+### rmt goal
+
+- `set "<text>" [--task <t>] [--check "<command>"]`: set the session goal, replacing any existing one
+- `status`: print the goal, or `no goal`
+- `done`: with a check, run it from the repo root (the worktree; the current directory outside a repo), killed with its child processes after `goal.checkTimeoutSeconds` (default 600). Exit 0 marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, then, when the goal's `--task` matches an unticked PLAN line, a step naming that line, then a ready-to-paste `rmt goal set ...` for the next unchecked PLAN.md task. On failure it prints `goal check failed (exit N): <check>`, then the check's last lines, and exits 1. Without a check it marks the goal done and prints the steps. The check runs in bash: on Windows, Git Bash (`CLAUDE_CODE_GIT_BASH_PATH`, else `C:\Program Files\Git\bin\bash.exe` or the `(x86)` path), falling back to `cmd.exe` only when none exists. A dirty tree does not block it; the steps start with the commit.
+- `clear`: remove the goal
+
+`rmt goal done` and `nextTask` use the unified `PLAN.md` subtask parser (`lib/plan.js`) to match and suggest leaf subtasks such as `M21.62-T1`. The goal is per session (same session id variables as autopilot) and lives in the autopilot directory as `<sid>.goal.json`. A hook on both hosts shows `Session goal: ...` on every prompt, tells the session to wrap up once the goal is done, and at session start without a goal nudges to set one. A request outside the goal gets a suggestion to start a new session, never a refusal. Autopilot (`gate` and the resume hook) treats a done goal as stop, so a finished session is not resumed. The printed `rmt goal set ...` line uses POSIX shell quoting (`'...'`); in PowerShell, adapt the quotes before pasting.
+
+### rmt broadcast
+
+Messages to every session in the repo. Also available via `/broadcast`; `/welcome` runs `welcome`.
+
+- `byebye [minutes]`, `pause`, `resume`, `report`, `sync`, `say <text>`: send
+- `status [id] [--wait [s]]`: show acks
+- `ack <id> "<note>"`: acknowledge
+- `welcome`: after a byebye, print one start prompt per signed-off session
+- `halted`: exit 0 if the latest byebye or pause is not followed by resume
+
+A broadcast expires after 60 minutes, a byebye after its minutes plus 30. `status --wait` exits 2 at its deadline (the byebye minutes, else 300 s, or the seconds given); when a `byebye` reaches 0 pending sessions, `status --wait` fires any configured `onNotify` and (when all worktrees are clean and pushed) `onStop` hook with `RMT_STOP_REASON=byebye`.
+
+Add `--all` to a send (for example `/broadcast --all byebye`) to reach every repo on this machine with multi-repo mode on; from a repo with the mode off it is refused. `status`, `--wait` and `welcome` then cover the sessions of all those repos.
+
+### rmt land
+
+Run from a task branch worktree (`--cleanup` works from any checkout).
+
+- `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
+- `local` mode: prints the `git merge --no-ff`, push and worktree-remove steps; `--run` executes them.
+- `--cleanup`: remove worktrees and branches already merged into `git.base` — in `pr` and `gitflow` modes checking local strict git ancestry first and falling back to `gh pr view` for squash/remote merges (so offline cleanup still works), and in `local` mode via strict git ancestry (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). Also runs `git worktree prune` and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories. For each merged branch it prints `PLAN TICK MISSING: ...` when the task's line in `state.plan` (read from `git.base` and `origin/<base>`, matched by the task id in the branch name such as `M21.62-T1` or `task-3`) is still unticked; the exit code stays 0. Local `--run` prints the same reminder after the merge.
+- With `git.merge` `auto`, when `.claude/agents/reviewer.md` exists on the branch but not on the base (the init PR is not merged yet), the printed reviewer step says to delegate the review to a general-purpose agent whose prompt is the body of that file.
+
+### rmt init
+
+`rmt init <answers.json> [--apply | --render <dir>]`: dry run or apply the scaffold described in [Setup](02-setup.md#run-workflow-init); `--render <dir>` writes the rendered template of each conflicting file into `<dir>` without touching the repo. The dry run and `--apply` also print `Duplicates of plugin pieces` when found. On a repo that already has `.remontoire.json` it prints `Already initialised`, lists missing template files and `Drift from current templates` (existing files that differ from the current templates; `--render` renders those), and `--apply` only creates the missing files; config keys it would write but the existing config lacks are listed too. Only real changes are reported. Used by `/workflow-init`.
+
+### rmt config
+
+`rmt config [show | get <key> | set <key> <value> | unset <key>]` reads and edits `.remontoire.json` (`.claude/remontoire.json` when only that exists) from the repo root. Keys are dotted paths such as `usage.sessionUsd`.
+
+- `show` (default): every key with its effective value and whether it comes from the `file` or the `default`
+- `get <key>`: print the effective value as JSON
+- `set <key> <value>`: the value is parsed as JSON, otherwise taken as a string (`rmt config set git.protected '["main","dev"]'`). It must match the type of the default; unknown keys are refused, except under the free-form `coord.locks.ttl`. `models.forceEffort` must be `""`, `low`, `medium` or `high`, `hosts` a comma list of host ids, `host` one of `both`, `claude`, `antigravity`
+- `unset <key>`: remove it from the file (empty parent objects go too) and print the effective value
+
+The file is rewritten with 2-space indentation. Bad usage or an invalid value exits 2, a directory outside a git repository exits 3. The file is tracked, so a change needs a commit.
+
+### rmt statusline
+`rmt statusline` reads Claude Code's status line JSON on stdin, records `cost.total_cost_usd` for the session and prints `rmt $<spend>/$<limit> est.` (in `pct` mode, `rmt $<spend> est.`, since that limit is not in dollars). `rmt statusline -- '<cmd>'` runs your existing status line command and prints its output instead, so the spend is still recorded. Pass the command as one single-quoted argument (as `rmt init` writes it) so its quoting, pipes and `&&` survive; several arguments are joined with spaces. On Windows the wrapped command runs under Git Bash, like Claude Code does (`CLAUDE_CODE_GIT_BASH_PATH`, else the default Git install path). With the status line installed, usage readings also come from Claude Code's status line data (`rate_limits`, claude.ai subscribers), so the endpoint is called only when that is missing or older than 3 min.
+
+### rmt budget
+
+`rmt budget [--json]` shows the session budget: mode, spend, limit and level. All numbers are estimates.
+
+- `usd` mode applies under API billing (including `apiKeyHelper`): the spend is Claude Code's client-side list-price estimate, limited by `usage.sessionUsd` (default 5, `0` = off).
+- `pct` mode applies otherwise: the share of the 5h window used since the session started (the baseline is recorded by `session-brief` at session start, Claude Code only, when `usage.sessionPct` > 0), limited by `usage.sessionPct` (default 0 = no budget). The percentage is account-wide, so other sessions count too.
+
+Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agent` launches at the limit with a wrap-up instruction; autopilot does not resume a session that has spent its budget. `rmt doctor` has a `budget` line.
+
+### rmt doctor
+
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `claude` is not in the hosts), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped when `claude` is not in the hosts), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped when `claude` is not in the hosts), git hook (`FAIL` when the `commit-msg` hook is missing, or is another hook that does not call `rmt guard-commit`; run `rmt init`), and `onNotify` / `onStop` (appended only when configured, showing the source). Exits 1 if any check fails.

@@ -1,6 +1,6 @@
 # 5. Usage limits, session budget and autopilot
 
-This page explains how remontoire knows how much of your Claude plan a session has used, what it does about it, and how autopilot lets a long run survive the 5-hour limit. The terse reference is in the [README](../../README.md#rmt-autopilot); this page covers the behavior behind it.
+This page explains how remontoire knows how much of your Claude plan a session has used, what it does about it, and how autopilot lets a long run survive the 5-hour limit. The command syntax is in the [command reference](09-reference.md#rmt-autopilot); this page covers the behavior behind it.
 
 Everything here applies to Claude Code on a claude.ai subscription. Antigravity gets no usage hooks and no autopilot hooks (see [06-hooks.md](06-hooks.md)). Under API billing, usage limits do not apply and autopilot refuses to start (see [Fail-closed on API billing](#fail-closed-on-api-billing)).
 
@@ -8,10 +8,10 @@ Everything here applies to Claude Code on a claude.ai subscription. Antigravity 
 
 There are two sources, and both feed the same cache.
 
-1. The OAuth usage endpoint, `https://api.anthropic.com/api/oauth/usage`. remontoire reads your Claude Code login token from `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`). On macOS, when that file is missing, it asks the Keychain instead (see [08-troubleshooting.md](08-troubleshooting.md#macos-keychain-prompt)). The endpoint returns the 5-hour and 7-day utilization and the time each window resets.
+1. The OAuth usage endpoint, `https://api.anthropic.com/api/oauth/usage`. remontoire reads your Claude Code login token from `~/.claude/.credentials.json`. On macOS, when that file is missing, it asks the Keychain instead (see [08-troubleshooting.md](08-troubleshooting.md#macos-keychain-prompt)). The endpoint returns the 5-hour and 7-day utilization and the time each window resets.
 2. The status line. Claude Code passes `rate_limits` to the status line command on every refresh. When you use `rmt statusline` as the status line (or wrap your own with it), it writes that reading straight into the cache. With the status line installed, the endpoint is called only when the status line data is missing or older than 3 minutes.
 
-Install the status line. It is the difference between a usage check that rarely touches the network and one that polls an endpoint that rate-limits bursts. Setup is in [02-setup.md](02-setup.md); the command is described in the [README](../../README.md#rmt-statusline).
+Install the status line. It is the difference between a usage check that rarely touches the network and one that polls an endpoint that rate-limits bursts. Setup is in [02-setup.md](02-setup.md); the command is described in the [command reference](09-reference.md#rmt-statusline).
 
 Check what remontoire sees at any time:
 
@@ -225,7 +225,7 @@ To make compaction happen earlier than Claude Code's default, set the `CLAUDE_AU
 
 ## How the session goal interacts
 
-The session goal ([03-daily-workflow.md](03-daily-workflow.md); reference in the [README](../../README.md#rmt-goal)) is the one thing the session is working on. For autopilot it matters in one way: once `rmt goal done` has marked the goal done, autopilot treats the session as finished. `gate` prints `stop`, and the resume hook does not wake it. This stops an unattended run from resuming after its goal is complete and starting to improvise.
+The session goal ([03-daily-workflow.md](03-daily-workflow.md); reference in the [command reference](09-reference.md#rmt-goal)) is the one thing the session is working on. For autopilot it matters in one way: once `rmt goal done` has marked the goal done, autopilot treats the session as finished. `gate` prints `stop`, and the resume hook does not wake it. This stops an unattended run from resuming after its goal is complete and starting to improvise.
 
 The reverse also holds: if the budget is spent or the weekly limit is hit, the goal is left unfinished, and the handoff should say so.
 
