@@ -1,7 +1,7 @@
 {
-  "name": "remontoire",
+  "name": "rmt",
   "displayName": "Remontoire",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Multi-session agent coordination and git guardrails: worktree flow, protected-branch hooks, FIFO session and device locks, STATUS/PLAN handoffs, and quota-paced budget autopilot.",
   "logo": "assets/logo.svg",
   "author": {
