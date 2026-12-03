@@ -4,8 +4,15 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-03
+
 ### Changed
+- README is now a short front page; the full slash command and `rmt` reference moved to `docs/guide/09-reference.md`, and the guide gained the environment variables and `/workflow-init` details only the README had.
 - CI tests Node 20, 22 and 24. Node 18 is end-of-life; `engines` still allows >=18.
+
+### Fixed
+- Docs said the usage token is read from `$CLAUDE_CONFIG_DIR/.credentials.json`; `rmt usage` always reads `~/.claude/.credentials.json` (macOS Keychain fallback).
+- Docs no longer describe installing from GitHub as the way to go "before npm publish".
 
 ## [1.2.1] - 2026-12-03
 
@@ -146,7 +153,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/davidsrn/remontoire/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/davidsrn/remontoire/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/davidsrn/remontoire/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/davidsrn/remontoire/compare/v1.1.0...v1.1.1
