@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+- CI tests Node 20, 22 and 24. Node 18 is end-of-life; `engines` still allows >=18.
+
 ## [1.2.1] - 2026-12-03
 
 ### Changed
@@ -142,3 +145,11 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - macOS Keychain fallback for usage credentials, disabled with `RMT_NO_KEYCHAIN`.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
+
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/davidsrn/remontoire/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/davidsrn/remontoire/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/davidsrn/remontoire/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/davidsrn/remontoire/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/davidsrn/remontoire/compare/v0.9.0...v1.0.0
+[0.9.0]: https://github.com/davidsrn/remontoire/releases/tag/v0.9.0
