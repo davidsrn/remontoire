@@ -4,7 +4,7 @@
 [![npm](https://img.shields.io/npm/v/remontoire)](https://www.npmjs.com/package/remontoire)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-remontoire keeps AI coding agent sessions resumable, reviewable and safe to run in parallel. It is a plugin and a small CLI (`rmt`) for **Claude Code** and **Antigravity**, with experimental support for **Codex**, **Cursor** and **Copilot CLI**. State lives in plain files (`STATUS.md`, `PLAN.md`, `QUESTIONS.md`, `DECISIONS.md`), hooks enforce branch protection and usage limits, and autopilot paces long runs around the 5-hour window. It is meant to sit next to the superpowers plugin, not replace it.
+remontoire keeps AI coding agent sessions resumable, reviewable and safe to run in parallel. It is a plugin and a small CLI (`rmt`) for **Claude Code** and **Antigravity**, with experimental support for **Codex**, **Cursor** and **Copilot CLI**. It sits next to the superpowers plugin rather than replacing it.
 
 A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
 
@@ -12,7 +12,7 @@ Requires Node >= 18 (standard library only, no npm install of dependencies) and 
 
 ## How it differs from other tools
 
-remontoire is not an agent, a session launcher or a skill library. It is a set of repo conventions plus hooks and a CLI that enforce them, so agent work is resumable, reviewable and safe to run in parallel. Against the kinds of tools you might weigh it with:
+remontoire is not an agent, a session launcher or a skill library. It is a set of repo conventions plus the hooks and CLI that enforce them:
 
 | Kind of tool | What it gives you | What remontoire does differently |
 |---|---|---|
@@ -75,7 +75,7 @@ Details and what each harness gets: [setup](docs/guide/02-setup.md#install-on-co
 ## Quickstart
 
 1. Install the plugin and `rmt` as above, then open a session in a git repository.
-2. Run `/workflow-init`. It reads the repo, asks a few questions and scaffolds `AGENTS.md`, the state files, worker agents, `.remontoire.json` and a `commit-msg` git hook. `/workflow-init auto` skips the questions.
+2. Run `/workflow-init` (`/rmt:workflow-init` on Claude Code). It reads the repo, asks a few questions and scaffolds `AGENTS.md`, the state files, worker agents, `.remontoire.json` and a `commit-msg` git hook. `/workflow-init auto` skips the questions.
 3. Run `rmt doctor` (or `/rmt:doctor`) and fix any `FAIL` line.
 4. Replace the placeholder task in `PLAN.md` with a real one, then start it with `rmt start <task-id>` (or `/rmt:start <task-id>`). That creates a worktree and sets the session goal.
 5. Work the task. When it is done, run `rmt goal done`, then `rmt land` to push the branch and open the pull request.
@@ -109,28 +109,14 @@ Run `rmt help` for the list. Details, flags and exit codes are in the [command r
 
 ### Slash commands
 
-Each is a skill that runs the matching `rmt` command. On Claude Code they are namespaced `/rmt:<name>`; `/workflow-init` is not. All details are in the [command reference](docs/guide/09-reference.md#slash-commands).
+Most `rmt` commands have a skill of the same name (`/start`, `/goal`, `/land`, ...) that runs it and shows the result. On Claude Code every skill is namespaced: `/rmt:start`, `/rmt:workflow-init`, and so on. On Antigravity `/goal` is a built-in, so use `/remontoire:goal` there. Four skills have no `rmt` command of the same name:
 
-| Command | What it does |
-|---|---|
-| [`/workflow-init`](docs/guide/02-setup.md#run-workflow-init) | Scaffold the workflow into the current repo |
-| `/rmt:start`, `/rmt:goal`, `/rmt:handoff`, `/rmt:land` | The task loop: start, goal, handoff, land |
-| `/rmt:status`, `/rmt:catchup`, `/rmt:usage`, `/rmt:doctor` | Look at state: combined view, session recap, usage line, setup check |
-| `/rmt:coord`, [`/broadcast`](docs/guide/09-reference.md#rmt-broadcast), [`/welcome`](docs/guide/09-reference.md#rmt-broadcast) | Coordinate sessions; after a `byebye`, print one restart prompt per session |
-| `/rmt:autopilot`, `/rmt:config`, `/rmt:effort` | Autopilot on or off, edit settings, force an effort tier |
+- [`/workflow-init`](docs/guide/02-setup.md#run-workflow-init): scaffold the workflow into the current repo
+- `/catchup`: a short Last / Now / Next recap at session start
+- `/effort`: force one effort tier for delegated tasks
+- [`/welcome`](docs/guide/09-reference.md#rmt-broadcast): after a `byebye`, print one restart prompt per session
 
-## Where things live
-
-| Area | Path | Purpose |
-|---|---|---|
-| Decisions | `docs/DECISIONS.md` | Spike findings and logged calls |
-| Core CLI & libs | `lib/`, `bin/` | Tool-neutral `rmt` implementation |
-| Hooks | `hooks/` | Per-host lifecycle adapters (`hooks/_io.js`) |
-| Host manifests | `.claude-plugin/`, `hooks/hooks.json`, `plugin.json`, `hooks.json`, `.codex-plugin/`, `hooks/hooks-codex.json`, `.cursor-plugin/`, `hooks/hooks-cursor.json`, `.plugin/` | Plugin definitions for Claude Code, Antigravity, Codex, Cursor and Copilot CLI |
-| Skills & templates | `skills/` | `/workflow-init`, `/broadcast`, `/welcome` and the other slash commands (all skills), scaffold templates |
-| Tests | `test/`, `scripts/run-tests.js` | `node:test` suites and zero-warning runner |
-
-Whoever adds or moves an area updates this table.
+All details are in the [command reference](docs/guide/09-reference.md#slash-commands).
 
 ## Documentation
 
