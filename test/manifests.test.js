@@ -102,6 +102,7 @@ test('package.json, root plugin.json, and marketplace.json align for publish', (
   assert.ok(Array.isArray(pkg.files));
   assert.strictEqual(rootPlugin.description, claude.description);
   assert.strictEqual(rootPlugin.version, pkg.version);
+  assert.strictEqual(claude.version, pkg.version);
   assert.strictEqual(marketplace.plugins[0].description, claude.description);
   assert.strictEqual(pkg.scripts.prepublishOnly, 'node scripts/run-tests.js');
 });
