@@ -1,0 +1,29 @@
+# The package must already exist on npm and have this repo and workflow
+# (publish.yml) added as a trusted publisher on npmjs.com.
+name: publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Configure git identity
+        run: |
+          git config --global user.email ci@example.com
+          git config --global user.name ci
+      - name: Run tests
+        run: npm test
+      - name: Publish
+        run: npm publish --provenance --access public
