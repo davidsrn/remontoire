@@ -4,7 +4,7 @@ The slash commands and every `rmt` subcommand, with flags and exit codes. The ot
 
 ## Slash commands
 
-The commands are skills, so every harness gets them (on Claude Code they stay namespaced `/rmt:<name>`). On Antigravity, `/goal` is a built-in host command, so invoke the session-goal skill as `/remontoire:goal` (or ask to run `rmt goal ...`). Each runs the matching `rmt` command and shows the result. Skills with side effects (`start`, `goal`, `autopilot`, `broadcast`, `coord`, `config`, `effort`, `handoff`, `land`, `welcome`) are user-invoked only: `disable-model-invocation` where the harness honours it, `agents/openai.yaml` on Codex.
+The commands are skills, so every harness gets them (on Claude Code they stay namespaced `/rmt:<name>`). On Antigravity, `/goal` is a built-in host command, so invoke the session-goal skill as `/rmt:goal` (or ask to run `rmt goal ...`). Each runs the matching `rmt` command and shows the result. Skills with side effects (`start`, `goal`, `autopilot`, `broadcast`, `coord`, `config`, `effort`, `handoff`, `land`, `welcome`) are user-invoked only: `disable-model-invocation` where the harness honours it, `agents/openai.yaml` on Codex.
 
 - `/workflow-init [auto]`: scaffolds the workflow into the current repo; see [Setup](02-setup.md#run-workflow-init)
 - `/rmt:start <task-id> [--branch <name>] [--check "<cmd>" | --no-check]`: creates the task worktree from `PLAN.md`, claims `task-<id>` when coordination is active, and sets the session goal

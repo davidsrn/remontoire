@@ -32,12 +32,12 @@ Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash 
 
 ## Install on Antigravity
 
-Clone the repository and link it into Antigravity's plugins directory (`~/.gemini/config/plugins/remontoire`), or register it in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries.
+Clone the repository and link it into Antigravity's plugins directory (`~/.gemini/config/plugins/rmt`; the folder must be named `rmt`), or register it in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries.
 
 ```sh
 git clone https://github.com/davidsrn/remontoire.git
 mkdir -p ~/.gemini/config/plugins
-ln -s /path/to/remontoire ~/.gemini/config/plugins/remontoire
+ln -s /path/to/remontoire ~/.gemini/config/plugins/rmt
 ```
 
 On Windows (PowerShell):
@@ -45,8 +45,10 @@ On Windows (PowerShell):
 ```powershell
 git clone https://github.com/davidsrn/remontoire.git
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | Out-Null
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\remontoire" -Target "C:\path\to\remontoire"
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\rmt" -Target "C:\path\to\remontoire"
 ```
+
+The folder name must match the plugin name, `rmt`: Antigravity skips a linked folder with another name. Upgrading from 1.2.1 or earlier, where the Antigravity plugin was named `remontoire`: run `agy plugin uninstall remontoire` (or remove the old `plugins/remontoire` link), then link the checkout as `plugins/rmt`. The session-goal skill moves from `/remontoire:goal` to `/rmt:goal`.
 
 Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"` automatically when `rmt` is not on `PATH`. Run `npm install -g remontoire` (or `npm install -g github:davidsrn/remontoire` to install straight from GitHub, or `npm link` once inside a checkout) to put `rmt` on your shell `PATH` for terminals and git `commit-msg` hooks, verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository.
 

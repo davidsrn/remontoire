@@ -7,6 +7,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [1.2.2] - 2026-12-03
 
 ### Changed
+- **Breaking (Antigravity only):** the Antigravity plugin is now named `rmt`, as on every other harness (root `plugin.json` and the `hooks.json` group). The session-goal skill is `/rmt:goal` instead of `/remontoire:goal`, and the plugin folder must be `~/.gemini/config/plugins/rmt`. To upgrade, run `agy plugin uninstall remontoire` (or remove the old link), then link the checkout as `plugins/rmt`. Config files and paths (`.remontoire.json`, `~/.remontoire/`) do not change.
 - README is now a short front page; the full slash command and `rmt` reference moved to `docs/guide/09-reference.md`, and the guide gained the environment variables and `/workflow-init` details only the README had.
 - CI tests Node 20, 22 and 24. Node 18 is end-of-life; `engines` still allows >=18.
 

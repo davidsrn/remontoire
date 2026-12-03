@@ -50,12 +50,12 @@ Recommended: also install the superpowers plugin. remontoire does not bundle or 
 
 ### Antigravity
 
-Clone the repository and link it into Antigravity's plugins directory:
+Clone the repository and link it into Antigravity's plugins directory as `rmt` (the folder name must match the plugin name):
 
 ```sh
 git clone https://github.com/davidsrn/remontoire.git
 mkdir -p ~/.gemini/config/plugins
-ln -s /path/to/remontoire ~/.gemini/config/plugins/remontoire
+ln -s /path/to/remontoire ~/.gemini/config/plugins/rmt
 ```
 
 The Windows (PowerShell) junction command and the `.agents/plugins.json` alternative are in the [setup guide](docs/guide/02-setup.md#install-on-antigravity).
@@ -109,7 +109,7 @@ Run `rmt help` for the list. Details, flags and exit codes are in the [command r
 
 ### Slash commands
 
-Most `rmt` commands have a skill of the same name (`/start`, `/goal`, `/land`, ...) that runs it and shows the result. On Claude Code every skill is namespaced: `/rmt:start`, `/rmt:workflow-init`, and so on. On Antigravity `/goal` is a built-in, so use `/remontoire:goal` there. Four skills have no `rmt` command of the same name:
+Most `rmt` commands have a skill of the same name (`/start`, `/goal`, `/land`, ...) that runs it and shows the result. On Claude Code every skill is namespaced: `/rmt:start`, `/rmt:workflow-init`, and so on. On Antigravity `/goal` is a built-in, so use `/rmt:goal` there. Four skills have no `rmt` command of the same name:
 
 - [`/workflow-init`](docs/guide/02-setup.md#run-workflow-init): scaffold the workflow into the current repo
 - `/catchup`: a short Last / Now / Next recap at session start

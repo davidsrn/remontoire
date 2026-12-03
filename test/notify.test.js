@@ -268,7 +268,7 @@ test('onStop ignores deleted-but-unpruned worktrees and Stop hook timeout covers
   const claudeHooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'));
   const agyHooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8'));
   const claudeStopNotify = claudeHooks.hooks.Stop.flatMap((g) => g.hooks).find((h) => h.command.includes('stop-notify.js'));
-  const agyStopNotify = agyHooks.remontoire.Stop.find((h) => h.command.includes('stop-notify.js'));
+  const agyStopNotify = agyHooks.rmt.Stop.find((h) => h.command.includes('stop-notify.js'));
   assert.ok(claudeStopNotify && claudeStopNotify.timeout >= 70);
   assert.ok(agyStopNotify && agyStopNotify.timeout >= 70);
 });
