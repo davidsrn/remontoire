@@ -2,7 +2,7 @@
 
 Everything configurable lives in one file at the repo root, `.remontoire.json`. `/workflow-init` writes it ([02-setup.md](02-setup.md)). You can edit it by hand at any time; hooks and `rmt` read it fresh on each run, so changes apply to the next call without a restart.
 
-The reference list is in the [README](../../README.md#config-remontoirejson). This page groups the keys, says what each one changes in practice, and shows complete examples.
+This page groups the keys, says what each one changes in practice, and shows complete examples.
 
 ## How the file is read
 
@@ -223,22 +223,30 @@ See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notificatio
 
 ## Environment variables
 
-Environment variables override or supplement the file. The full list is in the [README](../../README.md#environment-variables). The ones you are most likely to use:
+Environment variables override or supplement the file. The full list:
 
 | Variable | Overrides or does |
 |---|---|
 | `RMT_FORCE_EFFORT` | Overrides `models.forceEffort` (`low`, `medium`, `high`). |
+| `RMT_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID` | Session identifier for autopilot, the goal and the default broadcast name. |
 | `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS` | Override `autopilot.pause5h`, `stop7d` and `padSeconds`. |
 | `AUTOPILOT` | `1` forces autopilot on. |
+| `AUTOPILOT_DIR` | Directory for the autopilot flags and per-session goal and `onNotify` / `onStop` state. |
 | `KEEPALIVE_SECONDS` | Overrides `keepalive.seconds`. |
-| `KEEPALIVE_MAX_WAKES` | Overrides `keepalive.maxWakes`. |
+| `KEEPALIVE_MAX_WAKES` | Overrides `keepalive.maxWakes` (`0` = off). |
+| `KEEPALIVE_DIR`, `KEEPALIVE_DEBUG` | Keepalive state directory and a debug log. |
+| `BROADCAST_DIR`, `BROADCAST_STATE`, `BROADCAST_POLL_SECONDS` | Broadcast storage, hook state and poll interval (default 5 seconds). |
 | `COORD_TTL` | Default lock expiry in seconds when `coord.locks.ttl` has no match. |
 | `COORD_POLL` | Wait poll interval in seconds (default `10`). |
 | `COORD_KILL_GRACE_MS` | Unix grace period in ms after `SIGINT`/`SIGTERM` before `rmt coord with` force-kills the child tree (default `2000`). |
 | `COORD_WHO`, `COORD_DIR` | Session name and coordination directory. |
 | `RMT_ON_NOTIFY`, `RMT_ON_STOP` | Override local `onNotify` and `onStop` commands from `.remontoire.local.json` / `~/.remontoire/config.json` (the 4 `onStop` gates always remain enforced). |
 | `RMT_SHARED_DIR` | Shared directory for multi-repo mode (default `~/.remontoire/coord`). |
-| `RMT_USAGE_CACHE` | Usage cache file. |
+| `RMT_USAGE_CACHE` | Usage cache file (default in the OS temp dir). |
+| `RMT_USAGE_URL` | Usage endpoint (default `https://api.anthropic.com/api/oauth/usage`). |
+| `RMT_USAGE_JSON`, `AUTOPILOT_USAGE_JSON` | Fixed usage JSON instead of a network call (for testing). |
+| `RMT_GH`, `RMT_GH_TIMEOUT_MS` | The `gh` executable (default `gh`) and its timeout in ms (default 8000). |
+| `RMT_NOTIFY_TIMEOUT_MS` | Execution timeout in ms for local `onNotify` / `onStop` commands (default 30000). |
 | `RMT_NO_KEYCHAIN` | `1` skips the macOS Keychain lookup. |
 | `CLAUDE_CONFIG_DIR` | Where credentials and settings are read from (default `~/.claude`). |
 | `CLAUDE_CODE_GIT_BASH_PATH` | Git Bash location used on Windows by `rmt statusline`, `rmt goal done`, and `rmt coord with`. |

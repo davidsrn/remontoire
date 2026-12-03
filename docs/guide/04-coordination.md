@@ -6,7 +6,7 @@ To turn it on, answer yes to `coordination` in `/workflow-init`. That adds a Coo
 
 ## The coordination board
 
-State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`). All worktrees of the repo share it. `/workflow-init` adds `.coord/` to `.gitignore`. The full command list is in the [README](../../README.md#rmt-coord). `/rmt:coord` runs the same commands (`status`, `claim`, `release`, `wait`, `with`, and `clean` for `rmt coord prune`); on a protected branch it picks a `COORD_WHO` label when the command refuses without one.
+State lives in the `.coord/` directory of the main checkout (or in `$COORD_DIR`). All worktrees of the repo share it. `/workflow-init` adds `.coord/` to `.gitignore`. The full command list is in the [command reference](09-reference.md#rmt-coord). `/rmt:coord` runs the same commands (`status`, `claim`, `release`, `wait`, `with`, and `clean` for `rmt coord prune`); on a protected branch it picks a `COORD_WHO` label when the command refuses without one.
 
 ### Who is a session
 
