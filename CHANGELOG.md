@@ -4,7 +4,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-03
+
 ### Changed
+- `workflow-init` worker rules (`docs/AGENT_CONTEXT.md` and the worker agent templates): the Claude `implementer`, `reviewer` and `re-reviewer` now require every Bash call to set `description` to a 5-10 word plain-words line, never the command text; the Antigravity (`.agents/agents/`) templates gain the same rule for `run_command`'s `toolSummary`, worded to apply only when that field exists. Already-scaffolded repos see these files under `Drift from current templates` on a `/workflow-init` re-run and get the line through the approved-merge flow; project-specific agents are never touched.
 - Recommend a new session: the usage rules text suggests one when 5h usage is past the hand-off threshold (`usage.contextAt` second value) and below `usage.wrapUpAt` with autopilot off, the `rmt goal done` wrap-up now says to start a new session with a continuation prompt, and local `rmt land --run` and `rmt land --cleanup` (after removing a merged worktree) print a task-landed line asking for the STATUS handoff and a new session (#11).
 
 ## [1.2.0] - 2026-12-01
