@@ -8,7 +8,7 @@ Everything here applies to Claude Code on a claude.ai subscription. Antigravity 
 
 There are two sources, and both feed the same cache.
 
-1. The OAuth usage endpoint, `https://api.anthropic.com/api/oauth/usage`. remontoire reads your Claude Code login token from `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`). On macOS, when that file is missing, it asks the Keychain instead (see [08-troubleshooting.md](08-troubleshooting.md#macos-keychain-prompt)). The endpoint returns the 5-hour and 7-day utilization and the time each window resets.
+1. The OAuth usage endpoint, `https://api.anthropic.com/api/oauth/usage`. remontoire reads your Claude Code login token from `~/.claude/.credentials.json`. On macOS, when that file is missing, it asks the Keychain instead (see [08-troubleshooting.md](08-troubleshooting.md#macos-keychain-prompt)). The endpoint returns the 5-hour and 7-day utilization and the time each window resets.
 2. The status line. Claude Code passes `rate_limits` to the status line command on every refresh. When you use `rmt statusline` as the status line (or wrap your own with it), it writes that reading straight into the cache. With the status line installed, the endpoint is called only when the status line data is missing or older than 3 minutes.
 
 Install the status line. It is the difference between a usage check that rarely touches the network and one that polls an endpoint that rate-limits bursts. Setup is in [02-setup.md](02-setup.md); the command is described in the [command reference](09-reference.md#rmt-statusline).

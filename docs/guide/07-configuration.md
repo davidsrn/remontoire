@@ -248,5 +248,5 @@ Environment variables override or supplement the file. The full list:
 | `RMT_GH`, `RMT_GH_TIMEOUT_MS` | The `gh` executable (default `gh`) and its timeout in ms (default 8000). |
 | `RMT_NOTIFY_TIMEOUT_MS` | Execution timeout in ms for local `onNotify` / `onStop` commands (default 30000). |
 | `RMT_NO_KEYCHAIN` | `1` skips the macOS Keychain lookup. |
-| `CLAUDE_CONFIG_DIR` | Where credentials and settings are read from (default `~/.claude`). |
+| `CLAUDE_CONFIG_DIR` | Claude Code config directory that `rmt` reads settings from, for example to detect an `apiKeyHelper` and for `rmt doctor` (default `~/.claude`). The usage token is always read from `~/.claude/.credentials.json`. |
 | `CLAUDE_CODE_GIT_BASH_PATH` | Git Bash location used on Windows by `rmt statusline`, `rmt goal done`, and `rmt coord with`. |
