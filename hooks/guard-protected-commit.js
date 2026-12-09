@@ -70,6 +70,16 @@ const SHORT_NEXT = 'mFCct';
 const LONG_NEXT = ['--message', '--file', '--author', '--date', '--template', '--trailer', '--cleanup', '--reuse-message', '--reedit-message', '--fixup', '--squash'];
 const CONFIG_NEXT = ['-f', '--file', '--blob', '--default', '--type', '--comment'];
 const CONFIG_READ = ['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--unset', '--unset-all', '--list', '-l'];
+const WRAPPERS = new Map([
+  ['env', ['-u', '-C']],
+  ['command', []],
+  ['time', []],
+  ['timeout', ['-s', '-k', '--signal', '--kill-after']],
+  ['exec', ['-a']],
+  ['nice', ['-n', '--adjustment']],
+  ['nohup', []],
+  ['sudo', ['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U', '-T', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout', '--close-from']],
+]);
 const NO_VERIFY = /^--no-veri(?:fy?)?$/;
 const HOOKS_PATH = /^core\.hookspath(?:=|$)/i;
 
@@ -80,9 +90,17 @@ function gitOf(stmt, cwd) {
     const t = texts[i];
     if (t === undefined) return null;
     if (/^[A-Za-z_]\w*=/.test(t)) i++;
-    else if (t === 'env' || t === 'command' || t === 'time') {
+    else if (WRAPPERS.has(t)) {
+      const takes = WRAPPERS.get(t);
       i++;
-      while (texts[i] !== undefined && (texts[i].startsWith('-') || /^[A-Za-z_]\w*=/.test(texts[i]))) i += texts[i] === '-u' || texts[i] === '-C' ? 2 : 1;
+      while (texts[i] !== undefined && (texts[i].startsWith('-') || /^[A-Za-z_]\w*=/.test(texts[i]))) {
+        if (texts[i] === '--') {
+          i++;
+          break;
+        }
+        i += takes.includes(texts[i]) ? 2 : 1;
+      }
+      if (t === 'timeout') i++;
     } else break;
   }
   if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(texts[i])) return null;
@@ -176,8 +194,7 @@ readStdin((raw) => {
       const g = gitOf(stmt, cwd);
       if (!g || g.sub !== 'commit') continue;
       const r = checkCommit(g.dir, { all: commitFlags(g.args).all, release: cmd.includes('chore(release)') });
-      if (r.ok) return allow();
-      return deny(r.reason);
+      if (!r.ok) return deny(r.reason);
     }
     allow();
   } catch (e) {
