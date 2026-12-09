@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
-const { render, plan, configFor } = require('../lib/init');
+const { render, plan, configFor, renderHash } = require('../lib/init');
 
 const TEMPLATES = path.join(__dirname, '..', 'skills', 'workflow-init', 'templates');
 
@@ -423,7 +423,7 @@ test('initialised repo: missing files are created, existing ones are drift, neve
   assert.deepStrictEqual(p.conflicts, []);
   const r = runRmt(['init', file], { cwd: repo });
   assert.match(r.stdout, /Would create:\r?\n  QUESTIONS\.md/);
-  assert.match(r.stdout, /Drift from current templates:\r?\n  AGENTS\.md .*rmt init <file> --render <dir>/);
+  assert.match(r.stdout, /Drift from current templates:\r?\n  AGENTS\.md .*\(run \/rmt:upgrade\)/);
   apply(repo, file);
   assert.ok(fs.existsSync(path.join(repo, 'QUESTIONS.md')));
   assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
@@ -527,8 +527,8 @@ test('multiRepo answer writes coord.multiRepo only when given', () => {
 test('configFor always writes coord.locks from the defaults', () => {
   const { DEFAULTS } = require('../lib/config');
   const c = require('../lib/init').configFor(ANSWERS);
-  assert.deepStrictEqual(c.coord, { multiRepo: false, locks: DEFAULTS.coord.locks });
-  assert.deepStrictEqual(c.state, { archive: 'docs/STATUS_ARCHIVE.md' });
+  assert.deepStrictEqual(c.coord, { enabled: true, multiRepo: false, locks: DEFAULTS.coord.locks });
+  assert.deepStrictEqual(c.state, { archive: 'docs/STATUS_ARCHIVE.md', templates: {}, templateHashes: {} });
 });
 
 test('plan lists duplicate commands and plugin-named hooks in settings.json', () => {
@@ -636,4 +636,42 @@ test('apply installs the commit-msg git hook, reports present on rerun and forei
   const foreign = apply(repo, file);
   assert.match(foreign.stdout, /^Git hook: foreign .*commit-msg: add this line: rmt guard-commit --msg-file "\$1"; \[ \$\? -ne 2 \] \|\| exit 1$/m);
   assert.strictEqual(fs.readFileSync(hook, 'utf8'), '#!/bin/sh\necho hi\n');
+});
+
+test('configFor writes goal.check and coord.enabled', () => {
+  assert.strictEqual(configFor(ANSWERS).goal.check, 'npm test');
+  assert.strictEqual(configFor(ANSWERS).coord.enabled, true);
+  assert.strictEqual(configFor({ ...ANSWERS, coordination: false }).coord.enabled, false);
+});
+
+test('apply records template state', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.strictEqual(cfg.state.templates.version, require('../package.json').version);
+  assert.strictEqual(cfg.state.templates.answers.testCommand, 'npm test');
+  assert.strictEqual(cfg.state.templateHashes['AGENTS.md'], renderHash(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8')));
+  assert.ok(Object.keys(cfg.state.templateHashes).length > 3);
+  assert.strictEqual('STATUS.md' in cfg.state.templateHashes, false);
+  assert.strictEqual('docs/STATUS_ARCHIVE.md' in cfg.state.templateHashes, false);
+});
+
+test('missing keys ignore template state', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const cfgPath = path.join(repo, '.remontoire.json');
+  const cfg = readJson(cfgPath);
+  delete cfg.state.templates;
+  delete cfg.state.templateHashes;
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg));
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.doesNotMatch(r.stdout, /state\.template/);
+});
+
+test('drift hint points to upgrade', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'mine\n');
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.match(r.stdout, /AGENTS\.md {2}\(run \/rmt:upgrade\)/);
 });
