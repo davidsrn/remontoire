@@ -8,6 +8,7 @@ readStdin((raw) => {
   };
   try {
     if (io.host !== 'claude' && !isAgy) return noop();
+    if (io.disabled(raw)) return;
     const fs = require('fs');
     const os = require('os');
     const path = require('path');

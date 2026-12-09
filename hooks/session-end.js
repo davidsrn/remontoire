@@ -2,6 +2,7 @@ const { readStdin, cwdOf } = require('./_io');
 
 readStdin(async (raw) => {
   try {
+    if (require('./_io').disabled(raw)) return;
     const input = JSON.parse(raw);
     if (input.agent_id || !input.session_id || input.reason === 'clear' || input.reason === 'resume') return;
     const { winPath } = require('../lib/git');

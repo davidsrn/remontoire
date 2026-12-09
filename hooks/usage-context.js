@@ -16,6 +16,7 @@ process.stdin.on('error', () => {});
 process.stdin.on('end', async () => {
   try {
     if (require('./_io').host !== 'claude') return;
+    if (require('./_io').disabled(raw)) return;
     const input = JSON.parse(raw);
     const ap = require('../lib/autopilot');
     const { loadConfig, forcedEffort, resolveModel } = require('../lib/config');

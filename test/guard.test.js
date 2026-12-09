@@ -199,3 +199,167 @@ test('first commit on an unborn protected branch is allowed', () => {
   execFileSync('git', ['-C', dir, 'add', '-A'], { stdio: 'ignore' });
   assert.strictEqual(run(dir, 'git commit -m "chore: add remontoire workflow"').stdout, '');
 });
+
+function bypassSetup() {
+  const { wt, dir } = setup(LOCAL);
+  return { wt, dir };
+}
+
+test('git commit --no-verify and -n are denied on any branch', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['git commit --no-verify -m x', 'git commit -n -m x', 'git commit -nm x', 'git commit -m x -n', 'git -C . commit --no-verify -m x', 'git add . && git commit -am x -n']) {
+    const r = run(wt, c);
+    assert.ok(denied(r), c);
+    assert.match(r.stdout, /must not be bypassed/, c);
+  }
+});
+
+test('git push --no-verify is denied', () => {
+  const { wt } = bypassSetup();
+  assert.ok(denied(run(wt, 'git push --no-verify origin feat')));
+  assert.ok(denied(run(wt, 'git push origin feat --no-verify')));
+});
+
+test('hook path overrides are denied', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    'git -c core.hooksPath=/dev/null commit -m x',
+    'git -c "core.hooksPath=/dev/null" commit -m x',
+    'git config core.hooksPath /dev/null',
+    'git config --local core.hooksPath x',
+    'git config --global core.hooksPath x',
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit -m x',
+  ]) assert.ok(denied(run(wt, c)), c);
+});
+
+test('bypass look-alikes are allowed', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['git commit -m "use -n and --no-verify"', "git commit -m 'core.hooksPath'", 'git commit -m x', 'git push origin feat', 'git status -n', 'git config user.name x', 'git log -n 3', 'git commit -am x']) {
+    assert.strictEqual(run(wt, c).stdout, '', c);
+  }
+});
+
+test('bypass is allowed in a repo without config', () => {
+  const { wt } = setup(undefined);
+  assert.strictEqual(run(wt, 'git commit --no-verify -m x').stdout, '');
+  assert.strictEqual(run(wt, 'git config core.hooksPath x').stdout, '');
+});
+
+test('a commit message mentioning config core.hooksPath is allowed', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(run(wt, 'git commit -m "docs: config core.hooksPath"').stdout, '');
+});
+
+test('assignments, wrappers and git global options before the subcommand do not hide a bypass', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    'FOO=bar git commit --no-verify -m x',
+    'A=1 B="two words" git commit -n -m x',
+    'env FOO=bar git commit --no-verify -m x',
+    'env -i git commit -n -m x',
+    'command git commit --no-verify -m x',
+    'time git push --no-verify',
+    'git --git-dir=.git commit --no-verify -m x',
+    'git --work-tree . commit -n -m x',
+    'git -P commit -n -m x',
+    'git --config-env=user.name=NAME commit -n -m x',
+    'git --no-pager --no-optional-locks -c a.b=c -C . commit -n -m x',
+    '/usr/bin/git commit --no-verify -m x',
+    'git.exe commit --no-verify -m x',
+  ]) assert.ok(denied(run(wt, c)), c);
+});
+
+test('abbreviated --no-verify is denied for commit and push', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['git commit --no-veri -m x', 'git commit --no-verif -m x', 'git push --no-veri', 'git push --no-verif origin feat']) {
+    assert.ok(denied(run(wt, c)), c);
+  }
+  for (const c of ['git commit --no-verbose -m x', 'git commit --verify -m x', 'git push --no-v']) {
+    assert.strictEqual(run(wt, c).stdout, '', c);
+  }
+});
+
+test('quoted separators and line continuations do not end the git command', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    'git commit -m "a; b" --no-verify',
+    "git commit -m 'a && b' -n",
+    'git commit -m "a | b" --no-verify',
+    'git commit -m "line1\nline2" --no-verify',
+    'git commit -m x \\\n  --no-verify',
+    'git commit -m x \\\r\n  -n',
+    'git push origin feat \\\n --no-verify',
+  ]) assert.ok(denied(run(wt, c)), c);
+});
+
+test('short option clusters: n only counts before a value-taking option', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['git commit -uno -m x', 'git commit -mnote', 'git commit -m note -a', 'git commit -Fnote', 'git commit -m -n']) {
+    assert.strictEqual(run(wt, c).stdout, '', c);
+  }
+  for (const c of ['git commit -nm x', 'git commit -anm x', 'git commit -qn -m x']) {
+    assert.ok(denied(run(wt, c)), c);
+  }
+});
+
+test('other core.hooksPath overrides are denied', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    'git --config-env=core.hooksPath=HP commit -m x',
+    'git --config-env core.hooksPath=HP commit -m x',
+    'GIT_CONFIG_PARAMETERS="\'core.hooksPath=/dev/null\'" git commit -m x',
+    'export GIT_CONFIG_PARAMETERS="\'core.hookspath=/dev/null\'"',
+    '$env:GIT_CONFIG_KEY_0 = "core.hooksPath"',
+    '$env:GIT_CONFIG_KEY_0="core.hooksPath"; git commit -m x',
+    'GIT_CONFIG_KEY_0 = core.hooksPath git commit -m x',
+    'git config set core.hooksPath x',
+  ]) assert.ok(denied(run(wt, c)), c);
+});
+
+test('reading or restoring core.hooksPath is allowed', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    'git config --get core.hooksPath',
+    'git config --get-all core.hooksPath',
+    'git config --unset core.hooksPath',
+    'git config --unset-all core.hooksPath',
+    'git config --local --unset core.hooksPath',
+    'git config --list',
+    'git config -l',
+    'git config core.hooksPath',
+    'git config get core.hooksPath',
+    'git config unset core.hooksPath',
+  ]) assert.strictEqual(run(wt, c).stdout, '', c);
+});
+
+function runAs(tool, cwd, command) {
+  return runHook('guard-protected-commit', { tool_name: tool, cwd, tool_input: { command } });
+}
+
+test('PowerShell: a trailing backslash does not escape the closing quote', () => {
+  const { wt } = bypassSetup();
+  const r = runAs('PowerShell', wt, 'cd "C:\\x\\"; git commit -n -m x');
+  assert.ok(denied(r));
+  assert.match(r.stdout, /must not be bypassed/);
+});
+
+test('PowerShell: a trailing backslash does not hide -a on a protected branch', () => {
+  const { dir } = setup(LOCAL);
+  write(dir, 'tracked.kt', 'k2\n');
+  assert.ok(denied(runAs('PowerShell', dir, 'cd "C:\\x\\"; git commit -a -m x')));
+});
+
+test('PowerShell: a backtick-escaped quote stays inside the message', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('PowerShell', wt, 'git commit -m "it`"s -n"').stdout, '');
+});
+
+test('PowerShell: doubled single quote stays inside the message', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('PowerShell', wt, "git commit -m 'it''s -n'").stdout, '');
+});
+
+test('Bash keeps treating a backslash before a quote as an escape', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('Bash', wt, 'cd "C:\\x\\"; git commit -n -m x').stdout, '');
+});
