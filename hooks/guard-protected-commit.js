@@ -15,7 +15,7 @@ function deny(reason) {
 
 const BYPASS = 'Git hooks must not be bypassed. Do not skip or override them (--no-verify, -n, core.hooksPath); fix what the hook reports instead.';
 
-function tokenize(cmd) {
+function tokenize(cmd, ps) {
   const statements = [];
   let stmt = [];
   let tok = null;
@@ -34,14 +34,16 @@ function tokenize(cmd) {
   };
   for (let i = 0; i < cmd.length; i++) {
     const c = cmd[i];
-    if ((c === '\\' || c === '`') && /^\r?\n/.test(cmd.slice(i + 1, i + 3))) {
+    if ((ps ? c === '`' : c === '\\' || c === '`') && /^\r?\n/.test(cmd.slice(i + 1, i + 3))) {
       i += cmd[i + 1] === '\r' ? 2 : 1;
-    } else if (c === '\\' && /["';&| ]/.test(cmd[i + 1] || '')) {
+    } else if (ps ? c === '`' && i + 1 < cmd.length : c === '\\' && /["';&| ]/.test(cmd[i + 1] || '')) {
       add(cmd[++i], false);
     } else if (c === '"') {
       add('', true);
       for (i++; i < cmd.length && cmd[i] !== '"'; i++) {
-        if (cmd[i] === '\\' && /["\\$`]/.test(cmd[i + 1] || '')) i++;
+        if (ps) {
+          if (cmd[i] === '`' && i + 1 < cmd.length) i++;
+        } else if (cmd[i] === '\\' && /["\\$`]/.test(cmd[i + 1] || '')) i++;
         else if (cmd[i] === '\\' && /^\r?\n/.test(cmd.slice(i + 1, i + 3))) {
           i += cmd[i + 1] === '\r' ? 2 : 1;
           continue;
@@ -50,7 +52,10 @@ function tokenize(cmd) {
       }
     } else if (c === "'") {
       add('', true);
-      for (i++; i < cmd.length && cmd[i] !== "'"; i++) tok.t += cmd[i];
+      for (i++; i < cmd.length && (cmd[i] !== "'" || (ps && cmd[i + 1] === "'")); i++) {
+        if (ps && cmd[i] === "'") i++;
+        tok.t += cmd[i];
+      }
     } else if (/[;&|()\n]/.test(c)) end();
     else if (/\s/.test(c)) push();
     else add(c, false);
@@ -165,7 +170,7 @@ readStdin((raw) => {
     const input = JSON.parse(raw);
     const cmd = commandOf(input);
     const cwd = winPath(cwdOf(input));
-    const statements = tokenize(cmd);
+    const statements = tokenize(cmd, input.tool_name === 'PowerShell');
     if (bypassed(statements, cwd)) return deny(BYPASS);
     for (const stmt of statements) {
       const g = gitOf(stmt, cwd);

@@ -331,3 +331,35 @@ test('reading or restoring core.hooksPath is allowed', () => {
     'git config unset core.hooksPath',
   ]) assert.strictEqual(run(wt, c).stdout, '', c);
 });
+
+function runAs(tool, cwd, command) {
+  return runHook('guard-protected-commit', { tool_name: tool, cwd, tool_input: { command } });
+}
+
+test('PowerShell: a trailing backslash does not escape the closing quote', () => {
+  const { wt } = bypassSetup();
+  const r = runAs('PowerShell', wt, 'cd "C:\\x\\"; git commit -n -m x');
+  assert.ok(denied(r));
+  assert.match(r.stdout, /must not be bypassed/);
+});
+
+test('PowerShell: a trailing backslash does not hide -a on a protected branch', () => {
+  const { dir } = setup(LOCAL);
+  write(dir, 'tracked.kt', 'k2\n');
+  assert.ok(denied(runAs('PowerShell', dir, 'cd "C:\\x\\"; git commit -a -m x')));
+});
+
+test('PowerShell: a backtick-escaped quote stays inside the message', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('PowerShell', wt, 'git commit -m "it`"s -n"').stdout, '');
+});
+
+test('PowerShell: doubled single quote stays inside the message', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('PowerShell', wt, "git commit -m 'it''s -n'").stdout, '');
+});
+
+test('Bash keeps treating a backslash before a quote as an escape', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('Bash', wt, 'cd "C:\\x\\"; git commit -n -m x').stdout, '');
+});
