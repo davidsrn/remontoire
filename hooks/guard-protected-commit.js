@@ -36,6 +36,7 @@ function bypassed(cmd, cwd) {
 
 readStdin((raw) => {
   try {
+    if (io.disabled(raw, 'PreToolUse')) return;
     const input = JSON.parse(raw);
     const cmd = commandOf(input);
     if (bypassed(cmd, winPath(cwdOf(input)))) return deny(BYPASS);

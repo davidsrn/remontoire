@@ -10,6 +10,7 @@ const allow = () => {
 readStdin((raw) => {
   try {
     if (!isAgy) return;
+    if (io.disabled(raw)) return;
     const input = JSON.parse(raw);
     const cwd = winPath(cwdOf(input));
     const { config, found } = loadConfig(cwd);

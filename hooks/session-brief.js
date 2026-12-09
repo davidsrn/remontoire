@@ -32,6 +32,7 @@ const noop = () => {
 
 readStdin(async (raw) => {
   try {
+    if (io.disabled(raw)) return;
     const fs = require('fs');
     const path = require('path');
     const { loadConfig, forcedEffort, tierModels, resolveModel, hasModelTable } = require('../lib/config');
