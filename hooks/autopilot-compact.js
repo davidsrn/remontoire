@@ -31,8 +31,9 @@ process.stdin.on('end', () => {
     try {
       const lines = fs.readFileSync(path.join(path.dirname(commonDir(cwd)), config.state.status), 'utf8').split(/\r?\n/);
       out.push('STATUS line 1: ' + lines[0]);
-      const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF'))[0];
-      if (h) out.push('Latest handoff: ' + h);
+      const sf = require('../lib/statusfile');
+      const first = sf.handoffItems(sf.parse(lines.join('\n')))[0];
+      if (first) out.push('Latest handoff: ' + first.lines[0].replace(/^-\s+/, ''));
     } catch (e) {}
     process.stdout.write(out.join('\n') + '\n');
   } catch (e) {}

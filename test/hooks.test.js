@@ -666,6 +666,17 @@ test('session-brief', async (t) => {
   await t.test('session-brief: latest handoff', async () => {
     assert.match((await brief(repo)).out, /brief me/);
   });
+  await t.test('session-brief shows legacy - HANDOFF lines', async () => {
+    const r7 = repoWithConfig();
+    fs.writeFileSync(path.join(r7, 'STATUS.md'), 'IN_PROGRESS\n- HANDOFF 2026-12-09 (x): legacy form\n');
+    assert.match((await brief(r7)).out, /HANDOFF 2026-12-09 \(x\): legacy form/);
+  });
+  await t.test('session brief warns when STATUS needs tidying', async () => {
+    const r8 = repoWithConfig();
+    fs.writeFileSync(path.join(r8, 'STATUS.md'), 'IN_PROGRESS\n- HANDOFF 2026-12-09 (x): legacy form\n');
+    assert.match((await brief(r8)).out, /STATUS\.md needs tidying \(1 legacy handoff lines\): run rmt status tidy/);
+    assert.doesNotMatch((await brief(repo)).out, /needs tidying/);
+  });
   await t.test('session-brief: coord board', async () => {
     assert.match((await brief(repo)).out, /tester/);
   });

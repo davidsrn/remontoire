@@ -23,8 +23,8 @@ test('byebye text says rmt coord, not scripts/coord.sh', () => {
   const { T, env } = setup();
   const { message } = require('../lib/broadcast');
   const m = message({ id: 1, cmd: 'byebye', minutes: 10, text: '' }, false, T);
-  assert.match(m, /rmt coord wait status-md/);
-  assert.match(m, /rmt coord release status-md/);
+  assert.match(m, /rmt handoff "<summary>"/);
+  assert.match(m, /rmt handoff --done "<summary>"/);
   assert.match(m, /rmt coord bye/);
   assert.match(m, /rmt autopilot off/);
   assert.match(m, /rmt broadcast ack 1/);
@@ -38,9 +38,9 @@ test('byebye handoff names the configured base branch and path staging', () => {
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { base: 'develop' } }));
   const { message } = require('../lib/broadcast');
   const m = message({ id: 2, cmd: 'byebye', minutes: 10, text: '' }, false, repo);
-  assert.match(m, /commit it on develop, push develop/);
+  assert.match(m, /commits when allowed\), then push the branch it committed to/);
   assert.match(m, /never task work on develop/);
-  assert.match(m, /by path/);
+  assert.match(m, /instead of editing STATUS\.md/);
   assert.doesNotMatch(m, /undefined/);
 });
 
@@ -86,6 +86,16 @@ test('welcome: prompt per acked session, with handoff', () => {
   assert.match(out, /parked at step 3/);
   assert.match(out, /rmt coord status/);
   assert.doesNotMatch(out, /scripts\//);
+});
+
+test('broadcast welcome finds - HANDOFF lines', () => {
+  const { T, coord, rmt, lastId } = setup();
+  fs.writeFileSync(path.join(coord, 'sessions', 'tester'), 'tester | t\n');
+  rmt(['byebye', '1']);
+  rmt(['ack', lastId(), 'handoff written'], { COORD_WHO: 'tester' });
+  fs.writeFileSync(path.join(T, 'STATUS.md'), 'IN_PROGRESS\n- HANDOFF tester 2026-11-24: parked at step 4\n');
+  const out = rmt(['welcome']).stdout;
+  assert.match(out, /parked at step 4/);
 });
 
 test('say without text fails; unknown command prints usage', () => {
