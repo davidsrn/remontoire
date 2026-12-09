@@ -1,0 +1,150 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { tmpRepo, runRmt } = require('./helpers');
+const { historyFor } = require('../lib/history');
+const { render, renderContext, renderHash } = require('../lib/init');
+const { version } = require('../package.json');
+
+const ANSWERS = { project: 'Demo project', testCommand: 'npm test', mode: 'pr', base: 'main', merge: 'human', coordination: true, plannerModel: 'opus', workerModel: 'sonnet', ci: true, docsOnProtected: false };
+const BRANCH = 'chore/rmt-upgrade-' + version;
+const WT = 'worktrees/chore-rmt-upgrade-' + version;
+
+function g(dir, ...args) {
+  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+}
+
+function oldRepo(git = {}) {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, goal: { check: 'npm test' }, coord: { enabled: true }, git }));
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), render(historyFor('AGENTS.md')[0].content, renderContext(repo, ANSWERS)));
+  g(repo, 'add', '-A');
+  g(repo, 'commit', '-m', 'old render');
+  return repo;
+}
+
+function withOrigin(repo) {
+  const bare = path.join(path.dirname(repo), 'origin.git');
+  execFileSync('git', ['init', '--bare', '-b', 'main', bare], { stdio: 'ignore' });
+  g(repo, 'remote', 'add', 'origin', bare);
+  g(repo, 'push', '-u', 'origin', 'main');
+}
+
+test('refuses uninitialised repo', () => {
+  const r = runRmt(['upgrade'], { cwd: tmpRepo() });
+  assert.strictEqual(r.code, 3);
+  assert.match(r.stderr, /\/workflow-init/);
+});
+
+test('dry run writes nothing', () => {
+  const repo = oldRepo();
+  const r = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /AGENTS\.md/);
+  assert.strictEqual(g(repo, 'status', '--porcelain'), '');
+  assert.strictEqual(g(repo, 'branch', '--list', BRANCH), '');
+});
+
+test('ambiguous stops', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1 }));
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), '# AGENTS.md\n\nDemo\n\nThe gate for code changes is: `make test`\n\nrmt start --check "npm test"\n');
+  g(repo, 'add', '-A');
+  g(repo, 'commit', '-m', 'init');
+  for (const args of [['upgrade'], ['upgrade', '--apply']]) {
+    const r = runRmt(args, { cwd: repo });
+    assert.strictEqual(r.code, 2, r.stderr);
+    assert.match(r.stdout, /^Ambiguous: testCommand: /m);
+    assert.strictEqual(g(repo, 'branch', '--list', BRANCH), '');
+  }
+});
+
+test('apply clean', () => {
+  const repo = oldRepo();
+  const tip = g(repo, 'rev-parse', 'main');
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, new RegExp('Worktree: ' + WT + ' \\(branch ' + BRANCH + '\\)'));
+  assert.match(r.stdout, /Next: rmt land/);
+  const wt = path.join(repo, WT);
+  assert.ok(fs.existsSync(wt));
+  assert.strictEqual(g(repo, 'rev-parse', 'main'), tip);
+  assert.strictEqual(g(wt, 'log', '--format=%s', 'main..HEAD'), 'chore: upgrade remontoire templates to ' + version);
+  assert.strictEqual(g(wt, 'status', '--porcelain'), '');
+  const files = g(wt, 'show', '--name-only', '--format=', 'HEAD').split('\n');
+  assert.ok(files.includes('AGENTS.md') && files.includes('.remontoire.json'));
+  const cfg = JSON.parse(fs.readFileSync(path.join(wt, '.remontoire.json'), 'utf8'));
+  assert.strictEqual(cfg.state.templates.version, version);
+  assert.strictEqual(cfg.goal.check, 'npm test');
+  assert.strictEqual(cfg.coord.enabled, true);
+  const agents = fs.readFileSync(path.join(wt, 'AGENTS.md'), 'utf8');
+  assert.strictEqual(cfg.state.templateHashes['AGENTS.md'], renderHash(render(fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8'), renderContext(wt, cfg.state.templates.answers))));
+  assert.ok(agents.length > 0);
+});
+
+test('apply with conflict', () => {
+  const repo = oldRepo();
+  const old = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').split('\n');
+  const now = render(fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8'), renderContext(repo, ANSWERS)).split('\n');
+  const i = old.findIndex((l, k) => l !== now[k]);
+  old[i] = 'PROJECT EDIT';
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), old.join('\n'));
+  g(repo, 'commit', '-am', 'edit');
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(r.code, 1, r.stderr + r.stdout);
+  assert.match(r.stdout, /Conflicts:\n {2}AGENTS\.md/);
+  const wt = path.join(repo, WT);
+  assert.match(fs.readFileSync(path.join(wt, 'AGENTS.md'), 'utf8'), /<<<<<<</);
+  assert.match(g(wt, 'status', '--porcelain'), /M AGENTS\.md$/m);
+  const files = g(wt, 'show', '--name-only', '--format=', 'HEAD').split('\n');
+  assert.ok(files.includes('.remontoire.json') && !files.includes('AGENTS.md'));
+});
+
+test('branch exists', () => {
+  const repo = oldRepo();
+  assert.strictEqual(runRmt(['upgrade', '--apply'], { cwd: repo }).code, 0);
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(r.code, 3);
+  assert.match(r.stderr, /git worktree remove/);
+  assert.match(r.stderr, /git branch -D/);
+});
+
+test('second upgrade after landing', () => {
+  const repo = oldRepo();
+  assert.strictEqual(runRmt(['upgrade', '--apply'], { cwd: repo }).code, 0);
+  g(repo, 'merge', '--no-ff', '-m', 'land', BRANCH);
+  g(repo, 'worktree', 'remove', '--force', path.join(repo, WT));
+  g(repo, 'branch', '-D', BRANCH);
+  for (const args of [['upgrade'], ['upgrade', '--apply']]) {
+    const r = runRmt(args, { cwd: repo });
+    assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+    assert.match(r.stdout, /Nothing to upgrade\./);
+  }
+  assert.strictEqual(g(repo, 'branch', '--list', BRANCH), '');
+});
+
+test('cli help lists upgrade', () => {
+  assert.match(runRmt(['help']).stdout, /upgrade/);
+  assert.match(runRmt(['upgrade', '--help']).stdout, /Usage: rmt upgrade \[--apply\]/);
+});
+
+test('rmt land works from the upgrade worktree', () => {
+  const prRepo = oldRepo();
+  withOrigin(prRepo);
+  assert.strictEqual(runRmt(['upgrade', '--apply'], { cwd: prRepo }).code, 0);
+  const log = path.join(path.dirname(prRepo), 'gh.log');
+  const script = path.join(path.dirname(prRepo), 'fakegh.js');
+  fs.writeFileSync(script, "const fs=require('fs');const a=process.argv.slice(2);fs.appendFileSync(process.env.FAKE_GH_LOG,a.join(' ')+'\\n');if(a[0]==='pr'&&a[1]==='view')process.exit(1);\n");
+  const pr = runRmt(['land'], { cwd: path.join(prRepo, WT), env: { RMT_GH: script, FAKE_GH_LOG: log } });
+  assert.strictEqual(pr.code, 0, pr.stderr + pr.stdout);
+  assert.ok(fs.readFileSync(log, 'utf8').includes('pr create --base main --fill'));
+
+  const localRepo = oldRepo({ mode: 'local' });
+  withOrigin(localRepo);
+  assert.strictEqual(runRmt(['upgrade', '--apply'], { cwd: localRepo }).code, 0);
+  const local = runRmt(['land', '--run'], { cwd: path.join(localRepo, WT) });
+  assert.strictEqual(local.code, 0, local.stderr + local.stdout);
+  assert.ok(g(localRepo, 'log', 'main', '--format=%s').includes('chore: upgrade remontoire templates to ' + version));
+});
