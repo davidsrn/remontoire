@@ -363,3 +363,34 @@ test('Bash keeps treating a backslash before a quote as an escape', () => {
   const { wt } = bypassSetup();
   assert.strictEqual(runAs('Bash', wt, 'cd "C:\\x\\"; git commit -n -m x').stdout, '');
 });
+
+test('every commit statement is checked against the protected branch', () => {
+  const { dir, wt } = setup(LOCAL);
+  write(dir, 'tracked.kt', 'k2\n');
+  const r = run(dir, `git -C "${wt.replace(/\\/g, "/")}" commit -m x && git commit -a -m x`);
+  assert.ok(denied(r));
+  assert.match(r.stdout, /commit -a on main/);
+});
+
+test('timeout, exec, nice, nohup and sudo wrappers do not hide a bypass', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    'timeout 60 git commit -n -m x',
+    'timeout -k 5 -s KILL 1m git push --no-verify',
+    'timeout --signal=KILL --kill-after 5 --preserve-status 1m git commit -n -m x',
+    'exec git commit --no-verify -m x',
+    'exec -a name git commit -n -m x',
+    'nice -n 10 git commit -n -m x',
+    'nice -5 git commit -n -m x',
+    'nohup git commit -n -m x',
+    'sudo -u bob git commit -n -m x',
+    'sudo --user bob git commit -n -m x',
+    'sudo -E -- git commit -n -m x',
+    'sudo timeout 30 nice git commit -n -m x',
+  ]) assert.ok(denied(run(wt, c)), c);
+});
+
+test('timeout wrapper on a feature branch is allowed', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(run(wt, 'timeout 60 git commit -m x').stdout, '');
+});

@@ -5,12 +5,13 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
-- The commit guard now denies bypassing git hooks in any repo with a `.remontoire.json`, on every branch: `git commit --no-verify` or `-n`, `git push --no-verify`, and overriding `core.hooksPath` through `git -c`, `--config-env`, `git config`, `GIT_CONFIG_KEY_<n>` or `GIT_CONFIG_PARAMETERS`, also behind `VAR=val` and `env` prefixes, git global options, abbreviated options and quoted separators.
+- The commit guard now denies bypassing git hooks in any repo with a `.remontoire.json`, on every branch: `git commit --no-verify` or `-n`, `git push --no-verify`, and overriding `core.hooksPath` through `git -c`, `--config-env`, `git config`, `GIT_CONFIG_KEY_<n>` or `GIT_CONFIG_PARAMETERS`, also behind `VAR=val`, `env`, `timeout`, `exec`, `nice`, `nohup` and `sudo` prefixes, git global options, abbreviated options and quoted separators.
 - `hooks.disabled` config and `RMT_DISABLED_HOOKS` env var switch individual hooks off by script name.
 - `guard.protectConfigs` (off by default) makes a new `guard-config` hook deny edits to existing lint and format config files (eslint, prettier, biome, ruff, flake8, stylelint, editorconfig, or your own globs).
 
 ### Fixed
 - `rmt <command> --help` and `-h` print the command's usage instead of running it (`rmt land --help` used to push and open a PR).
+- The protected-branch commit check now covers every `git commit` in a command, not only the first.
 
 ## [1.3.0] - 2026-12-09
 
