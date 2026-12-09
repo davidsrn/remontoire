@@ -37,7 +37,7 @@ test('all ok in a configured pr repo', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
   assert.strictEqual(r.code, 0, r.stdout);
   const lines = r.stdout.trim().split('\n');
-  assert.strictEqual(lines.length, 12);
+  assert.strictEqual(lines.length, 13);
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
@@ -353,11 +353,38 @@ test('doctor flags old AGENTS.md wording', () => {
   fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'write a handoff of at most 5 lines at the top\n');
   let r = runRmt(['doctor'], { cwd: repo, env: env() });
   assert.strictEqual(r.code, 1);
-  assert.match(r.stdout, /^FAIL AGENTS\.md handoff text: old hand-edit STATUS rules; replace with the text printed by rmt doctor --agents-text$/m);
+  assert.match(r.stdout, /^FAIL AGENTS\.md handoff text: old hand-edit STATUS rules; replace with the text printed by rmt doctor --agents-text, or run \/rmt:upgrade$/m);
   fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'rmt handoff only\n');
   r = runRmt(['doctor'], { cwd: repo, env: env() });
   assert.strictEqual(r.code, 0, r.stdout);
   assert.match(r.stdout, /^OK   AGENTS\.md handoff text: current$/m);
+});
+
+function templatesRepo(templates) {
+  const repo = statusRepo(null);
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, git: { mode: 'local' }, state: templates ? { templates } : {} }));
+  return repo;
+}
+
+test('doctor templates current', () => {
+  const repo = templatesRepo({ version: require('../package.json').version });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   templates: current$/m);
+});
+
+test('doctor templates old', () => {
+  const repo = templatesRepo({ version: '1.0.0' });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   templates: from 1\.0\.0, run \/rmt:upgrade$/m);
+});
+
+test('doctor templates unknown', () => {
+  const repo = templatesRepo(null);
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   templates: unknown version, run \/rmt:upgrade$/m);
 });
 
 test('doctor --agents-text prints the replacement', () => {

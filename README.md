@@ -104,14 +104,16 @@ Run `rmt help` for the list. Details, flags and exit codes are in the [command r
 | [`rmt statusline`](docs/guide/09-reference.md#rmt-statusline) | Record session spend from the Claude Code status line |
 | [`rmt init`](docs/guide/09-reference.md#rmt-init) | Scaffold the workflow from an answers file (used by `/workflow-init`) |
 | [`rmt config`](docs/guide/09-reference.md#rmt-config) | Show and edit `.remontoire.json` |
+| [`rmt upgrade`](docs/guide/09-reference.md#rmt-upgrade) | Bring a repo's remontoire files up to the current templates, on a branch; `/rmt:upgrade` also opens the PR |
 | [`rmt doctor`](docs/guide/09-reference.md#rmt-doctor) | Check the setup |
 | [`rmt guard-commit`](docs/guide/09-reference.md#rmt-guard-commit) | The check the `commit-msg` git hook runs |
 
 ### Slash commands
 
-Most `rmt` commands have a skill of the same name (`/start`, `/goal`, `/land`, ...) that runs it and shows the result. On Claude Code every skill is namespaced: `/rmt:start`, `/rmt:workflow-init`, and so on. On Antigravity `/goal` is a built-in, so use `/rmt:goal` there. Four skills have no `rmt` command of the same name:
+Most `rmt` commands have a skill of the same name (`/start`, `/goal`, `/land`, ...) that runs it and shows the result. On Claude Code every skill is namespaced: `/rmt:start`, `/rmt:workflow-init`, and so on. On Antigravity `/goal` is a built-in, so use `/rmt:goal` there. Five skills have no `rmt` command of the same name:
 
 - [`/workflow-init`](docs/guide/02-setup.md#run-workflow-init): scaffold the workflow into the current repo
+- `/upgrade`: bring this repo's remontoire files up to the current templates, on a branch with a PR
 - `/catchup`: a short Last / Now / Next recap at session start
 - `/effort`: force one effort tier for delegated tasks
 - [`/welcome`](docs/guide/09-reference.md#rmt-broadcast): after a `byebye`, print one restart prompt per session

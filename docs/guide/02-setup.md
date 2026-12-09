@@ -26,6 +26,8 @@ Or from a local checkout. Clone the repository, then:
 
 Upgrading from the old `remontoire@remontoire` install: run `/plugin uninstall remontoire@remontoire` first, then `/plugin install rmt@remontoire`. With both installed every hook runs twice. Rename any `remontoire:` permission rules in your Claude Code settings to `rmt:`. Repos set up with `/workflow-init` need no changes.
 
+After updating the plugin, run `/rmt:upgrade` in a repo set up earlier to bring its `AGENTS.md`, agents and other scaffolded files up to the new templates; `rmt doctor` shows which version the repo was set up with.
+
 Optional, for finding code without grepping or reading whole files: the Greptile plugin, whose per-repo knowledge base the main session and workers can search before opening files (needs a Greptile account, and the repo is indexed on Greptile's service), or `ctags` for a local symbol index. remontoire bundles neither.
 
 Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash tool, so agents can call `rmt` right away. That is not true everywhere. See [Global rmt](#global-rmt-npm-install--g--npm-link-and-why) below.
