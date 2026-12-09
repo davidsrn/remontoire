@@ -199,3 +199,53 @@ test('first commit on an unborn protected branch is allowed', () => {
   execFileSync('git', ['-C', dir, 'add', '-A'], { stdio: 'ignore' });
   assert.strictEqual(run(dir, 'git commit -m "chore: add remontoire workflow"').stdout, '');
 });
+
+function bypassSetup() {
+  const { wt, dir } = setup(LOCAL);
+  return { wt, dir };
+}
+
+test('git commit --no-verify and -n are denied on any branch', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['git commit --no-verify -m x', 'git commit -n -m x', 'git commit -nm x', 'git commit -m x -n', 'git -C . commit --no-verify -m x', 'git add . && git commit -am x -n']) {
+    const r = run(wt, c);
+    assert.ok(denied(r), c);
+    assert.match(r.stdout, /must not be bypassed/, c);
+  }
+});
+
+test('git push --no-verify is denied', () => {
+  const { wt } = bypassSetup();
+  assert.ok(denied(run(wt, 'git push --no-verify origin feat')));
+  assert.ok(denied(run(wt, 'git push origin feat --no-verify')));
+});
+
+test('hook path overrides are denied', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    'git -c core.hooksPath=/dev/null commit -m x',
+    'git -c "core.hooksPath=/dev/null" commit -m x',
+    'git config core.hooksPath /dev/null',
+    'git config --local core.hooksPath x',
+    'git config --global core.hooksPath x',
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit -m x',
+  ]) assert.ok(denied(run(wt, c)), c);
+});
+
+test('bypass look-alikes are allowed', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['git commit -m "use -n and --no-verify"', "git commit -m 'core.hooksPath'", 'git commit -m x', 'git push origin feat', 'git status -n', 'git config user.name x', 'git log -n 3', 'git commit -am x']) {
+    assert.strictEqual(run(wt, c).stdout, '', c);
+  }
+});
+
+test('bypass is allowed in a repo without config', () => {
+  const { wt } = setup(undefined);
+  assert.strictEqual(run(wt, 'git commit --no-verify -m x').stdout, '');
+  assert.strictEqual(run(wt, 'git config core.hooksPath x').stdout, '');
+});
+
+test('a commit message mentioning config core.hooksPath is allowed', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(run(wt, 'git commit -m "docs: config core.hooksPath"').stdout, '');
+});
