@@ -53,6 +53,18 @@ rmt config unset usage.sessionUsd
 | `git.branchPrefix` | `""` | Prefix prepended by `rmt start` when naming task branches. When empty, `rmt start` uses `"feature/"` in `gitflow` mode and `"feat/"` in `pr` / `local` modes. | Your repo uses another branch convention (or none). |
 | `git.releaseFiles` | `[]` | Globs allowed in a `chore(release)` commit on a protected branch (for a version bump file and changelog). | You cut releases from the protected branch. |
 
+## guard
+
+| Key | Default | What it changes | When to change it |
+|---|---|---|---|
+| `guard.protectConfigs` | `false` | Denies agent edits to an existing lint or format config file (Claude Code only). `true` uses the default globs: `.eslintrc*`, `eslint.config.*`, `.prettierrc*`, `prettier.config.*`, `biome.json`, `biome.jsonc`, `ruff.toml`, `.ruff.toml`, `.flake8`, `.stylelintrc*`, `stylelint.config.*` and `.editorconfig`, at any depth. A list of globs, relative to the repo root, replaces the default list. Creating a new file is allowed. Set a list with JSON: `rmt config set guard.protectConfigs '["tsconfig.json"]'`. | Agents keep loosening lint rules to get a check to pass. |
+
+## hooks
+
+| Key | Default | What it changes | When to change it |
+|---|---|---|---|
+| `hooks.disabled` | `[]` | Hook scripts to switch off, by base name (`cache-keepalive`, `guard-protected-commit`, ...). A disabled hook exits at once with the host's neutral allow or no-op response. `RMT_DISABLED_HOOKS` (comma-separated) is merged with this list. | A hook gets in the way in one repo or one session. |
+
 ## usage
 
 Percentages are 5-hour window utilization. How they play together is in [05-usage-and-autopilot.md](05-usage-and-autopilot.md#usage-thresholds-and-what-each-does).
@@ -229,6 +241,7 @@ Environment variables override or supplement the file. The full list:
 
 | Variable | Overrides or does |
 |---|---|
+| `RMT_DISABLED_HOOKS` | Comma-separated hook script names to switch off, merged with `hooks.disabled`. |
 | `RMT_FORCE_EFFORT` | Overrides `models.forceEffort` (`low`, `medium`, `high`). |
 | `RMT_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID` | Session identifier for autopilot, the goal and the default broadcast name. |
 | `AUTOPILOT_5H`, `AUTOPILOT_7D`, `AUTOPILOT_PAD_SECONDS` | Override `autopilot.pause5h`, `stop7d` and `padSeconds`. |

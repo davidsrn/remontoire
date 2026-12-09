@@ -1,3 +1,4 @@
+const path = require('path');
 const { HOSTS } = require('../lib/config');
 
 function detectHost() {
@@ -20,6 +21,22 @@ function readStdin(cb) {
   process.stdin.on('data', (d) => (raw += d));
   process.stdin.on('error', () => {});
   process.stdin.on('end', () => cb(raw));
+}
+
+function disabled(raw, ev) {
+  try {
+    const input = JSON.parse(raw);
+    const name = path.basename(process.argv[1] || '', '.js');
+    const { loadConfig } = require('../lib/config');
+    const { winPath } = require('../lib/git');
+    const list = String(process.env.RMT_DISABLED_HOOKS || '').split(',').map((x) => x.trim()).filter(Boolean).concat(loadConfig(winPath(cwdOf(input))).config.hooks.disabled);
+    if (!list.includes(name)) return false;
+    const e = ev || eventName(input);
+    process.stdout.write(e === 'PreToolUse' ? allow(e) : noop(e, raw));
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 function eventName(input) {
@@ -85,4 +102,4 @@ function allow(ev) {
   return '';
 }
 
-module.exports = { host, isAgy, readStdin, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject, noop, inject, deny, allow };
+module.exports = { host, isAgy, readStdin, disabled, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject, noop, inject, deny, allow };

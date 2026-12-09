@@ -7,6 +7,7 @@ const noop = () => {
 
 readStdin((raw) => {
   try {
+    if (io.disabled(raw)) return;
     const input = JSON.parse(raw);
     if (input.agent_id) return noop();
     const { loadConfig } = require('../lib/config');
