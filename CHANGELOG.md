@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `rmt upgrade` and `/rmt:upgrade` update a repo's remontoire files to the current templates with a three-way merge, on a branch ready for `rmt land`. `rmt doctor` has a `templates` line showing the template version the repo was set up with.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added

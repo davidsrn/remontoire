@@ -10,7 +10,7 @@ const RUNNER = path.resolve(__dirname, '..', 'scripts', 'run-tests.js');
 test('rmt help exits 0 and lists every command, goal budget statusline included', () => {
   const r = runRmt(['help']);
   assert.strictEqual(r.code, 0);
-  for (const n of ['usage', 'coord', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal', 'config', 'guard-commit', 'start', 'status', 'handoff']) assert.ok(r.stdout.includes(n), n);
+  for (const n of ['usage', 'coord', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal', 'config', 'guard-commit', 'start', 'status', 'handoff', 'upgrade']) assert.ok(r.stdout.includes(n), n);
 });
 
 test('rmt bogus exits 3', () => {
@@ -31,7 +31,7 @@ test('scripts/run-tests.js fails on Node warnings and passes when clean', () => 
   assert.strictEqual(r2.status, 1, r2.stdout + r2.stderr);
 });
 
-const HELP_COMMANDS = ['usage', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal', 'config', 'guard-commit', 'start', 'status', 'handoff'];
+const HELP_COMMANDS = ['usage', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal', 'config', 'guard-commit', 'start', 'status', 'handoff', 'upgrade'];
 
 test('rmt <command> --help and -h print usage and exit 0 outside a repo', () => {
   const cwd = tmpRoot();
