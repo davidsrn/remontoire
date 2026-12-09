@@ -99,6 +99,8 @@ test('apply with conflict', () => {
   assert.match(g(wt, 'status', '--porcelain'), /M AGENTS\.md$/m);
   const files = g(wt, 'show', '--name-only', '--format=', 'HEAD').split('\n');
   assert.ok(files.includes('.remontoire.json') && !files.includes('AGENTS.md'));
+  const cfg = JSON.parse(fs.readFileSync(path.join(wt, '.remontoire.json'), 'utf8'));
+  assert.strictEqual(cfg.state.templateHashes['AGENTS.md'], renderHash(render(fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8'), renderContext(wt, cfg.state.templates.answers))));
 });
 
 test('branch exists', () => {
@@ -108,6 +110,71 @@ test('branch exists', () => {
   assert.strictEqual(r.code, 3);
   assert.match(r.stderr, /git worktree remove/);
   assert.match(r.stderr, /git branch -D/);
+  assert.match(r.stderr, new RegExp('resume in ' + WT));
+  assert.doesNotMatch(r.stderr, /&&/);
+});
+
+function ambiguousRepo() {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1 }));
+  const old = render(historyFor('AGENTS.md')[0].content, renderContext(repo, { ...ANSWERS, testCommand: 'make test', coordination: false, ci: false }));
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), old.split('\n').flatMap((l, i) => (i === 5 ? [l, 'rmt start x --check "npm test"'] : [l])).join('\n'));
+  g(repo, 'add', '-A');
+  g(repo, 'commit', '-m', 'init');
+  return repo;
+}
+
+test('ambiguity resolved with --test-command', () => {
+  const repo = ambiguousRepo();
+  const stopped = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(stopped.code, 2);
+  assert.match(stopped.stdout, /--test-command <cmd>/);
+  const dry = runRmt(['upgrade', '--test-command', 'make test'], { cwd: repo });
+  assert.strictEqual(dry.code, 0, dry.stderr + dry.stdout);
+  assert.doesNotMatch(dry.stdout, /^Ambiguous/m);
+  assert.strictEqual(g(repo, 'status', '--porcelain'), '');
+  const r = runRmt(['upgrade', '--apply', '--test-command', 'make test'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+  const cfg = JSON.parse(fs.readFileSync(path.join(repo, WT, '.remontoire.json'), 'utf8'));
+  assert.strictEqual(cfg.goal.check, 'make test');
+  assert.strictEqual(g(repo, 'status', '--porcelain', '--untracked-files=no'), '');
+});
+
+test('missing hook alone is installed, not an upgrade', () => {
+  const repo = oldRepo();
+  assert.strictEqual(runRmt(['upgrade', '--apply'], { cwd: repo }).code, 0);
+  g(repo, 'merge', '--no-ff', '-m', 'land', BRANCH);
+  g(repo, 'worktree', 'remove', '--force', path.join(repo, WT));
+  g(repo, 'branch', '-D', BRANCH);
+  const hook = path.join(repo, '.git', 'hooks', 'commit-msg');
+  fs.rmSync(hook, { force: true });
+  const dry = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(dry.code, 0, dry.stderr + dry.stdout);
+  assert.match(dry.stdout, /installs commit-msg guard/);
+  assert.match(dry.stdout, /Nothing to upgrade\./);
+  assert.ok(!fs.existsSync(hook));
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /Git hook: installed/);
+  assert.match(r.stdout, /Nothing to upgrade\./);
+  assert.ok(fs.existsSync(hook));
+  assert.strictEqual(g(repo, 'branch', '--list', 'chore/rmt-upgrade-*'), '');
+  assert.strictEqual(g(repo, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
+});
+
+test('refuses when templates are from a newer plugin', () => {
+  const repo = oldRepo();
+  const file = path.join(repo, '.remontoire.json');
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  cfg.state = { templates: { version: '99.0.0', answers: {} } };
+  fs.writeFileSync(file, JSON.stringify(cfg));
+  g(repo, 'commit', '-am', 'newer');
+  for (const args of [['upgrade'], ['upgrade', '--apply']]) {
+    const r = runRmt(args, { cwd: repo });
+    assert.strictEqual(r.code, 3);
+    assert.match(r.stderr, /newer than this plugin/);
+    assert.strictEqual(g(repo, 'branch', '--list', BRANCH), '');
+  }
 });
 
 test('second upgrade after landing', () => {

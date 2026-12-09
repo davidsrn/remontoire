@@ -380,6 +380,12 @@ test('doctor templates old', () => {
   assert.match(r.stdout, /^OK   templates: from 1\.0\.0, run \/rmt:upgrade$/m);
 });
 
+test('doctor templates newer', () => {
+  const repo = templatesRepo({ version: '99.0.0' });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.match(r.stdout, /^OK   templates: from 99\.0\.0, newer than this plugin; update the plugin$/m);
+});
+
 test('doctor templates unknown', () => {
   const repo = templatesRepo(null);
   const r = runRmt(['doctor'], { cwd: repo, env: env() });
