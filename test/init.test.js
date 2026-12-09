@@ -143,7 +143,9 @@ test('apply creates the status archive and the rotation rule', () => {
   const { repo, file } = setup();
   apply(repo, file);
   assert.ok(fs.readFileSync(path.join(repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8').startsWith('# Status archive'));
-  assert.match(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), /more than 30 dated lines.*docs\/STATUS_ARCHIVE\.md/);
+  const agents = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  assert.match(agents, /older lines in `docs\/STATUS_ARCHIVE\.md`/);
+  assert.match(agents, /rmt status add .*\n[\s\S]*rmt handoff --done/);
 });
 
 test('gitflow protects base and main', () => {

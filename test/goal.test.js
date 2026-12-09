@@ -171,6 +171,14 @@ test('done: wrap-up suggests a new session with a continuation prompt', () => {
   assert.doesNotMatch(r.stdout, /Next session: set the next goal/);
 });
 
+test('goal done wrap-up names rmt status add', () => {
+  const t = setup();
+  t.goal(['set', 'fix login']);
+  const r = t.goal(['done']);
+  assert.match(r.stdout, /2\. Record it with `rmt status add "<what finished, what is next>"`/);
+  assert.match(r.stdout, /3\. .*`rmt handoff "<summary>"`.*`rmt handoff --done "<summary>"`/);
+});
+
 test('wrapUp prompt line round-trips through bash', (ctx) => {
   const probe = spawnSync('bash', ['-c', 'true']);
   if (probe.error || probe.status !== 0) return ctx.skip('no bash');

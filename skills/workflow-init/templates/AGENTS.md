@@ -46,13 +46,11 @@ Whoever adds or moves a spec or plan updates this table.
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
    lint output; warnings count as FAIL.
 5. Land the branch: run `rmt land` and follow it. Record the task as done only once its merge is on `{{base}}`: tick the box in PLAN.md
-   and append a dated one-sentence line to STATUS.md. Where `.remontoire.json` allows docs on `{{base}}`, make that a docs commit there
-   after the merge (see Engineering rules); otherwise commit it on the task branch just before landing, so it merges with the code.
+   and add a dated one-sentence line with `rmt status add "<sentence>"`. `rmt land` retires the task's handoff.
    Never write done, merged or landed for work that is not on `{{base}}` yet.
-   When STATUS.md has more than 30 dated lines, move the oldest to the end of {{archive}} in the same commit; line 1 and the current handoff stay.
-6. When the picked tasks are done, report and wait. Before ending a session or switching topics, write a handoff of at most 5 lines
-   at the top of STATUS.md (below line 1), each starting with `HANDOFF <session-name>:` (or run `rmt handoff "<summary>"`, which writes the lines, rotates past 30 to `{{archive}}`, commits when allowed, and signs off; the session brief and
-   `rmt broadcast welcome` only pick up `HANDOFF` lines), and end.
+6. When the picked tasks are done, report and wait. Before ending a session or switching topics, run `rmt handoff "<summary>"` while work stays open,
+   or `rmt handoff --done "<summary>"` when it is finished (add `--takes-over <name>` when continuing another session's handoff), and end.
+   rmt writes STATUS.md, keeps it within its caps and moves older lines to the archive. Edit STATUS.md by hand only for line 1 and the `- Gotchas:` line.
 
 ## Decide vs escalate
 - Decide yourself and log in DECISIONS.md (one line: date, decision, why) for anything reversible:
@@ -88,8 +86,8 @@ Whoever adds or moves a spec or plan updates this table.
   when `.remontoire.json` allows it. Pull first, stage only your own files by path (`git add <path>`, never `-A`, `.` or
   `commit -a`), commit, then push. When docs are allowed on `{{base}}`, do not edit those files on task branches; their copy
   there goes stale as `{{base}}` moves.
-{{#if coordination}}- Several sessions share the main checkout: wrap every docs edit and commit on `{{base}}` in the `status-md` lock
-  (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the push).
+{{#if coordination}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
+  (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the push); `rmt status`, `handoff` and `land` lock themselves.
 {{/if}}- Keep commits small, one task per commit.
 - Effort routing (3 tiers): tasks in `PLAN.md` may tag `[low]`, `[medium]`, or `[high]`. When untagged, classify before delegating without spawning a separate classifier: `low` for single-file doc/config/mechanical edits or small fix re-reviews (<100 lines); `medium` for standard 1-4 file tasks with clear specs; `high` for cross-cutting architecture, subtle invariants, whole-branch reviews, or debugging after 2 failed gate rounds. Set `models.forceEffort` (`"low"`, `"medium"`, or `"high"`) in `.remontoire.json` to override all delegated tiers; hooks enforce it.
 {{#if plannerModel}}- Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.

@@ -16,7 +16,7 @@ The commands are skills, so every harness gets them (on Claude Code they stay na
 - `/rmt:land [--cleanup]`: never passes `--run`, merges or tags
 - `/rmt:doctor`: runs `rmt doctor` and offers to fix each FAIL
 - `/rmt:usage`: the 5h/7d line
-- `/rmt:handoff`: runs `rmt handoff "<summary>"` (takes the `status-md` lock, writes up to 5 `HANDOFF <who> <YYYY-MM-DD>:` lines under line 1, replaces prior handoffs for `<who>` and rotates lines past 30 to `state.archive`, commits when allowed, releases the lock, and runs `rmt coord bye`)
+- `/rmt:handoff`: runs `rmt handoff "<summary>"` (takes the `status-md` lock, writes up to 5 `HANDOFF <who> <YYYY-MM-DD>:` lines under line 1, replaces prior handoffs for `<who>` and moves handoffs and dated lines past `state.maxHandoffs` / `state.maxDated` to `state.archive`, commits when allowed, releases the lock, and runs `rmt coord bye`)
 - `/rmt:config [show | get <key> | set <key> <value> | unset <key>]`: with no arguments, walks through the settings by section
 - `/rmt:effort [low|medium|high|off]`: sets or unsets `models.forceEffort`; with no arguments shows it
 
@@ -42,11 +42,17 @@ The commands are skills, so every harness gets them (on Claude Code they stay na
 - Default: prints `STATUS.md` line 1, `usage`, `budget`, `goal`, `autopilot`, and `coord` (skips Claude-only `usage`, `budget`, and `autopilot` when `hosts` omits `claude`).
 - `--catchup`: prints `STATUS.md` line 1, newest 2 `HANDOFF` lines (collected across the main checkout and active worktrees so feature-branch handoffs appear immediately), current branch, dirty files, commits since the newest handoff date, unmerged branches vs `git.base`, `git worktree list`, `goal`, and `coord`. `--json` prints structured JSON in either mode.
 
+`rmt status add "<text>" [--no-commit]`: adds one dated line (`<YYYY-MM-DD>: <text>`, one line of text) to `STATUS.md` under the `status-md` lock, moves dated lines past `state.maxDated` to `state.archive`, and commits `docs(status): add dated line` (committing is skipped in the same cases as `rmt handoff`).
+
+`rmt status tidy [--dry-run] [--no-commit]`: rewrites `STATUS.md` in canonical shape and moves handoffs past `state.maxHandoffs` and dated lines past `state.maxDated` to `state.archive`; commits `docs(status): tidy`. `--dry-run` prints the lines it would move and writes nothing. Prints `nothing to tidy` when the file is already in shape.
+
 ### rmt handoff
 
 `rmt handoff "<text>" [--who <name>] [--keep-coord] [--no-commit]`: deterministically writes the session handoff (1–5 non-empty lines) and rotates `STATUS.md`.
+`rmt handoff --done "<summary>" [--takes-over <name>]... [--who <name>] [--keep-coord] [--no-commit]`: closes the session's handoff instead (one-line summary, not combined with text).
 
-- Normalizes each line to `HANDOFF <who> <YYYY-MM-DD>: <text>`, replaces any prior `HANDOFF <who>` lines (archiving them), and moves oldest lines past 30 below line 1 into `state.archive` in chronological order under the `status-md` lock.
+- Normalizes each line to `HANDOFF <who> <YYYY-MM-DD>: <text>`, adding ` [<branch>]` after the date on a task branch, replaces any prior `HANDOFF <who>` lines (archiving them), and moves handoffs past `state.maxHandoffs` and dated lines past `state.maxDated` into `state.archive` under the `status-md` lock.
+- `--done`: moves this session's handoff to `state.archive` and adds `<summary>` as a dated line. `--takes-over <name>` (repeatable) moves the handoff of `<name>` to `state.archive` too, for a session that continues it; it prints `no handoff for <name>` when there is none.
 - Commits `docs(status): handoff <who>` staging only the touched state files by path, or skips committing with a note when `--no-commit`, when `state.status` is git-ignored (e.g. `.git/info/exclude`), or when on a protected branch without `git.allowOnProtected`.
 - Signs off with `rmt coord bye` unless `--keep-coord` is passed. Exit codes: `0` success, `2` usage / >5 lines / missing identity on protected branch / lock timeout, `3` outside git repo.
 
@@ -120,6 +126,7 @@ Run from a task branch worktree (`--cleanup` works from any checkout).
 - `pr` and `gitflow` modes: pushes the branch and runs `gh pr create --base <base> --fill` (or reports the existing PR). With `git.merge` set to `auto` it prints the reviewer and merge steps; it does not merge.
 - `local` mode: prints the `git merge --no-ff`, push and worktree-remove steps; `--run` executes them.
 - `--cleanup`: remove worktrees and branches already merged into `git.base` — in `pr` and `gitflow` modes checking local strict git ancestry first and falling back to `gh pr view` for squash/remote merges (so offline cleanup still works), and in `local` mode via strict git ancestry (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). Also runs `git worktree prune` and removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories. For each merged branch it prints `PLAN TICK MISSING: ...` when the task's line in `state.plan` (read from `git.base` and `origin/<base>`, matched by the task id in the branch name such as `M21.62-T1` or `task-3`) is still unticked; the exit code stays 0. Local `--run` prints the same reminder after the merge.
+- When the task has landed (`--cleanup` removing a merged worktree, local `--run`), it retires the handoffs of the landed branch into `state.archive` and adds a dated `<branch> landed` line, committing `docs(status): retire landed handoffs` where committing is allowed; otherwise it prints how to close them with `rmt handoff --done`.
 - With `git.merge` `auto`, when `.claude/agents/reviewer.md` exists on the branch but not on the base (the init PR is not merged yet), the printed reviewer step says to delegate the review to a general-purpose agent whose prompt is the body of that file.
 
 ### rmt init
@@ -151,4 +158,4 @@ Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agen
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `claude` is not in the hosts), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped when `claude` is not in the hosts), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped when `claude` is not in the hosts), git hook (`FAIL` when the `commit-msg` hook is missing, or is another hook that does not call `rmt guard-commit`; run `rmt init`), and `onNotify` / `onStop` (appended only when configured, showing the source). Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `claude` is not in the hosts), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped when `claude` is not in the hosts), `status file` (`FAIL` with the findings when `STATUS.md` is over the caps or off its canonical shape; run `rmt status tidy`), `AGENTS.md handoff text` (`FAIL` when AGENTS.md still has the old hand-edit STATUS rules; `rmt doctor --agents-text` prints the replacement), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped when `claude` is not in the hosts), git hook (`FAIL` when the `commit-msg` hook is missing, or is another hook that does not call `rmt guard-commit`; run `rmt init`), and `onNotify` / `onStop` (appended only when configured, showing the source). Exits 1 if any check fails.

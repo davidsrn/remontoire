@@ -4,6 +4,20 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-09
+
+### Added
+- `rmt status add "<text>"` adds a dated line to `STATUS.md`; `rmt status tidy [--dry-run]` rewrites it in canonical shape and moves lines past the caps to the archive.
+- `rmt handoff --done "<summary>"` closes the session's handoff as a dated line, and `--takes-over <name>` retires another session's handoff.
+- Handoffs written on a task branch carry a `[<branch>]` tag.
+- `rmt land` (local `--run`, `--cleanup`) retires the handoffs of the landed branch and adds a dated line.
+- `rmt doctor` checks `status file` and `AGENTS.md handoff text`; `rmt doctor --agents-text` prints the replacement for the old hand-edit STATUS rules.
+- Config `state.maxHandoffs` (5) and `state.maxDated` (30).
+
+### Changed
+- The `workflow-init` AGENTS.md template steps 5-6 and the coordination paragraph use the rmt commands for STATUS.md instead of hand edits; `STATUS_ARCHIVE.md` describes what rmt moves there. Existing repos get the new text from `rmt doctor --agents-text`.
+- `rmt handoff` keeps at most `state.maxHandoffs` handoffs (was a 30-line total) and moves older ones to the archive; readers still accept the legacy handoff forms. In existing repos the first `rmt handoff`, `rmt status add` or `rmt land` after updating applies both caps, so older handoffs and dated lines move to the archive without running `rmt status tidy`.
+
 ## [1.2.2] - 2026-12-03
 
 ### Changed
@@ -154,7 +168,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/davidsrn/remontoire/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/davidsrn/remontoire/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/davidsrn/remontoire/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/davidsrn/remontoire/compare/v1.1.1...v1.2.0
