@@ -131,7 +131,9 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `state.status` | `"STATUS.md"` | The handoff file read by the session brief and compaction hook. |
 | `state.questions` | `"QUESTIONS.md"` | The escalation file. |
 | `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal, and `rmt land --cleanup`, local `rmt land --run`, and `rmt goal done` warn when a task's line is still unticked. |
-| `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where AGENTS.md moves the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
+| `state.maxHandoffs` | `5` | Most handoffs kept in `STATUS.md`; the oldest go to `state.archive`. |
+| `state.maxDated` | `30` | Most dated lines kept in `STATUS.md`; the oldest go to `state.archive`. |
+| `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where rmt moves retired handoffs and the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
 
 Change these only if your repo already uses other names. Note that the AGENTS.md you scaffolded still names the default files; edit it to match.
 
