@@ -4,8 +4,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
 ### Added
-- The commit guard now denies bypassing git hooks in any repo with a `.remontoire.json`, on every branch: `git commit --no-verify` or `-n`, `git push --no-verify`, and overriding `core.hooksPath` through `git -c`, `--config-env`, `git config`, `GIT_CONFIG_KEY_<n>` or `GIT_CONFIG_PARAMETERS`, also behind `VAR=val`, `env`, `timeout`, `exec`, `nice`, `nohup` and `sudo` prefixes, git global options, abbreviated options and quoted separators.
+- The commit guard now denies bypassing git hooks in any repo with a `.remontoire.json`, on every branch: `git commit --no-verify` or `-n`, `git push --no-verify`, and overriding `core.hooksPath` through `git -c`, `--config-env`, `git config`, `GIT_CONFIG_KEY_<n>` or `GIT_CONFIG_PARAMETERS`, also behind `VAR=val`, `env`, `timeout`, `exec`, `nice`, `nohup` and `sudo` prefixes, git global options, abbreviated options and quoted separators. Commands from the PowerShell tool are read with PowerShell quoting.
 - `hooks.disabled` config and `RMT_DISABLED_HOOKS` env var switch individual hooks off by script name.
 - `guard.protectConfigs` (off by default) makes a new `guard-config` hook deny edits to existing lint and format config files (eslint, prettier, biome, ruff, flake8, stylelint, editorconfig, or your own globs).
 
@@ -177,7 +179,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/davidsrn/remontoire/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/davidsrn/remontoire/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/davidsrn/remontoire/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/davidsrn/remontoire/compare/v1.2.0...v1.2.1
