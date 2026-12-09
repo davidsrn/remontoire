@@ -13,8 +13,6 @@ function explicit(l) {
   } catch (e) { return false; }
 }
 
-require('./_io').watchdog(3590);
-
 let raw = '';
 process.stdout.on('error', () => {});
 process.stderr.on('error', () => {});

@@ -28,7 +28,6 @@ The Claude Code hooks live in `hooks/hooks.json`; each script is named in `hooks
 
 - `guard-protected-commit` (PreToolUse on `Bash` and `PowerShell`): in a repo with a `.remontoire.json`, denies `git commit` on a protected branch that stages task work or uses `-a` (see `git.protected`). On every branch it also denies bypassing git hooks: `git commit --no-verify` or `-n` (including `-nm`), `git push --no-verify`, `git -c core.hooksPath=...`, `git config core.hooksPath ...` and `GIT_CONFIG_KEY_<n>=core.hooksPath`. The reason tells the agent to fix what the hook reports.
 - `guard-config` (PreToolUse on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`): off unless `guard.protectConfigs` is set. Denies edits to an existing lint or format config file so a failing check is fixed in the code instead of by weakening the config. Creating a new file is allowed. Claude Code only.
-- `cache-keepalive`, `autopilot-resume` and `broadcast-inbox` (Stop, long-running): each checks every 30 seconds that its parent process is still alive and exits if it is gone, and exits on its own just before the `hooks.json` timeout (3590, 19790 and 43190 seconds), so an orphaned hook does not linger after the session ends.
 - Off-switch: a script listed in `hooks.disabled` (or in the comma-separated `RMT_DISABLED_HOOKS` env var, merged with the config list) exits at once with no output, or the harmless no-op its event needs.
 
 ## rmt commands

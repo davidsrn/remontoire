@@ -6,7 +6,6 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ### Added
 - The commit guard now denies bypassing git hooks in any repo with a `.remontoire.json`, on every branch: `git commit --no-verify` or `-n`, `git push --no-verify`, and overriding `core.hooksPath` through `git -c`, `git config` or `GIT_CONFIG_KEY_<n>`.
-- The long-wait Stop hooks (`cache-keepalive`, `autopilot-resume`, `broadcast-inbox`) exit when their parent process is gone and just before their `hooks.json` timeout, so orphaned hooks no longer linger.
 - `hooks.disabled` config and `RMT_DISABLED_HOOKS` env var switch individual hooks off by script name.
 - `guard.protectConfigs` (off by default) makes a new `guard-config` hook deny edits to existing lint and format config files (eslint, prettier, biome, ruff, flake8, stylelint, editorconfig, or your own globs).
 
