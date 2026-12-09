@@ -9,6 +9,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `hooks.disabled` config and `RMT_DISABLED_HOOKS` env var switch individual hooks off by script name.
 - `guard.protectConfigs` (off by default) makes a new `guard-config` hook deny edits to existing lint and format config files (eslint, prettier, biome, ruff, flake8, stylelint, editorconfig, or your own globs).
 
+### Fixed
+- `rmt <command> --help` and `-h` print the command's usage instead of running it (`rmt land --help` used to push and open a PR).
+
 ## [1.3.0] - 2026-12-09
 
 ### Added
