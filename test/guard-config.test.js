@@ -103,3 +103,10 @@ test('rmt config validates guard.protectConfigs', () => {
   assert.strictEqual(set('"x"').code, 2);
   assert.strictEqual(set('[1]').code, 2);
 });
+
+test('a file in another repo is judged by its own repo config', () => {
+  const on = repoWith({ guard: { protectConfigs: true } });
+  const off = repoWith({});
+  assert.ok(denied(edit(off, 'Edit', path.join(on, '.eslintrc.json'))));
+  assert.strictEqual(edit(on, 'Edit', path.join(off, '.eslintrc.json')).stdout, '');
+});

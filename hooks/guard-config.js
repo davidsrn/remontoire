@@ -16,12 +16,11 @@ io.readStdin((raw) => {
     const ti = input.tool_input || {};
     const target = ti.file_path || ti.notebook_path;
     if (!target) return allow();
-    const cwd = winPath(io.cwdOf(input));
-    const { config, found, root } = loadConfig(cwd);
+    const abs = path.resolve(winPath(io.cwdOf(input)), winPath(target));
+    if (!fs.existsSync(abs)) return allow();
+    const { config, found, root } = loadConfig(path.dirname(abs));
     const setting = config.guard.protectConfigs;
     if (!found || !setting) return allow();
-    const abs = path.resolve(cwd, winPath(target));
-    if (!fs.existsSync(abs)) return allow();
     const rel = path.relative(fs.realpathSync.native(winPath(root)), fs.realpathSync.native(abs)).split(path.sep).join('/');
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return allow();
     const globs = Array.isArray(setting) ? setting : PROTECTED_CONFIGS;
