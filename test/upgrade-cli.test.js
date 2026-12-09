@@ -79,9 +79,8 @@ test('apply clean', () => {
   assert.strictEqual(cfg.state.templates.version, version);
   assert.strictEqual(cfg.goal.check, 'npm test');
   assert.strictEqual(cfg.coord.enabled, true);
-  const agents = fs.readFileSync(path.join(wt, 'AGENTS.md'), 'utf8');
   assert.strictEqual(cfg.state.templateHashes['AGENTS.md'], renderHash(render(fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8'), renderContext(wt, cfg.state.templates.answers))));
-  assert.ok(agents.length > 0);
+  assert.match(fs.readFileSync(path.join(wt, 'AGENTS.md'), 'utf8'), /Demo project/);
 });
 
 test('apply with conflict', () => {
@@ -147,4 +146,48 @@ test('rmt land works from the upgrade worktree', () => {
   const local = runRmt(['land', '--run'], { cwd: path.join(localRepo, WT) });
   assert.strictEqual(local.code, 0, local.stderr + local.stdout);
   assert.ok(g(localRepo, 'log', 'main', '--format=%s').includes('chore: upgrade remontoire templates to ' + version));
+});
+
+test('warns when origin is ahead of local base', () => {
+  const repo = oldRepo();
+  withOrigin(repo);
+  const other = path.join(path.dirname(repo), 'other');
+  execFileSync('git', ['clone', path.join(path.dirname(repo), 'origin.git'), other], { stdio: 'ignore' });
+  g(other, 'config', 'user.email', 't@example.com');
+  g(other, 'config', 'user.name', 'T');
+  g(other, 'commit', '--allow-empty', '-m', 'remote work');
+  g(other, 'push', 'origin', 'main');
+  g(repo, 'fetch', 'origin');
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stderr, /origin\/main is ahead of local main by 1 commit\(s\); run git fetch && git merge --ff-only origin\/main on main first/);
+});
+
+test('plans from the base tip, not the main checkout', () => {
+  const repo = oldRepo();
+  g(repo, 'checkout', '-b', 'other');
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'unrelated\n');
+  g(repo, 'commit', '-am', 'other work');
+  const r = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /AGENTS\.md/);
+  assert.doesNotMatch(r.stdout, /Nothing to upgrade/);
+  assert.strictEqual(g(repo, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
+});
+
+test('inferred goal.check and coord.enabled persist', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1 }));
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), render(historyFor('AGENTS.md')[0].content, renderContext(repo, { ...ANSWERS, coordination: false, ci: false })));
+  g(repo, 'add', '-A');
+  g(repo, 'commit', '-m', 'old render');
+  const first = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(first.code, 0, first.stderr + first.stdout);
+  assert.match(first.stdout, /Inferred: /);
+  g(repo, 'merge', '--no-ff', '-m', 'land', BRANCH);
+  g(repo, 'worktree', 'remove', '--force', path.join(repo, WT));
+  g(repo, 'branch', '-D', BRANCH);
+  const second = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(second.code, 0, second.stderr + second.stdout);
+  assert.match(second.stdout, /Nothing to upgrade\./);
 });
