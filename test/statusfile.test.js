@@ -225,3 +225,28 @@ test('conservation', () => {
 test('serialize is idempotent for a canonical file', () => {
   assert.deepStrictEqual(body('IN_PROGRESS\n## Handoff\nHANDOFF a 2026-12-01: x\n'), ['## Handoff', 'HANDOFF a 2026-12-01: x', '']);
 });
+
+test('findings flags shape problems tidy would fix and stays quiet for canonical files', () => {
+  const bare = 'IN_PROGRESS\n2026-11-01: dated\n';
+  assert.deepStrictEqual(sf.findings(sf.parse(bare), CAPS), ['not in canonical shape']);
+  const outside = 'IN_PROGRESS\n\n## Handoff\n- 2026-11-01: dated\n\nHANDOFF a 2026-12-01: one\n';
+  assert.deepStrictEqual(sf.findings(sf.parse(outside), CAPS), ['not in canonical shape']);
+  const split = 'IN_PROGRESS\n- 2026-11-01: a\n- Gotchas: g\n- 2026-10-01: b\n';
+  assert.deepStrictEqual(sf.findings(sf.parse(split), CAPS), ['not in canonical shape']);
+  const placeholder = 'IN_PROGRESS\n\n## Handoff\n(none yet)\n- 2026-11-01: a\n- Gotchas: g\n';
+  assert.deepStrictEqual(sf.findings(sf.parse(placeholder), CAPS), []);
+  assert.deepStrictEqual(sf.findings(sf.parse(sf.serialize(sf.parse(bare))), CAPS), []);
+  assert.deepStrictEqual(sf.findings(sf.parse('IN_PROGRESS\r\n- 2026-11-01: a\r\n'), CAPS), []);
+});
+
+test('datedDirection tolerates equal dates and one misordered line', () => {
+  const add = (text) => {
+    const model = sf.parse(text);
+    sf.addDated(model, '2026-12-09', 'new');
+    return sf.serialize(model).split('\n').filter((l) => l.startsWith('- 2026'));
+  };
+  assert.strictEqual(add('IN_PROGRESS\n- 2026-11-01: a\n- 2026-11-01: b\n- 2026-11-03: c\n').pop(), '- 2026-12-09: new');
+  assert.strictEqual(add('IN_PROGRESS\n- 2026-11-01: a\n- 2026-11-05: b\n- 2026-11-03: c\n- 2026-11-06: d\n- 2026-11-07: e\n').pop(), '- 2026-12-09: new');
+  assert.strictEqual(add('IN_PROGRESS\n- 2026-11-01: a\n- 2026-11-01: b\n')[0], '- 2026-12-09: new');
+  assert.strictEqual(add('IN_PROGRESS\n- 2026-11-03: a\n- 2026-11-01: b\n')[0], '- 2026-12-09: new');
+});

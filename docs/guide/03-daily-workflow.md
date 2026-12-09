@@ -161,7 +161,7 @@ removes worktrees and branches whose work is already on `git.base`: in `pr` and 
 After the gate passes, the review is `PASS` and the branch has landed:
 
 1. If docs are disallowed on `git.base`, commit the PLAN tick and dated STATUS line on the task branch right before landing.
-2. Otherwise, once the merge is on `git.base`, take `status-md` (`rmt coord wait status-md`), pull, tick the box in PLAN.md, add the dated one-sentence line with `rmt status add "<sentence>"`, stage by path, commit, push, and release `status-md`.
+2. Otherwise, once the merge is on `git.base`, take `status-md` (`rmt coord wait status-md`), pull, tick the box in PLAN.md, stage it by path, commit, push, and release `status-md`. Then run `rmt status add "<sentence>"` for the dated one-sentence line and push. It takes the lock and commits by itself, so never run it inside your own `status-md` hold.
 
 `rmt status add` keeps STATUS.md within `state.maxDated` dated lines, moving the oldest to `docs/STATUS_ARCHIVE.md` in the same write. Line 1 and the handoffs stay. `rmt land` retires the landed task's handoff and adds a dated line for it. `rmt status tidy` repairs a STATUS.md that drifted (see the [reference](09-reference.md#rmt-status)).
 

@@ -392,3 +392,35 @@ test('status tidy on a clean or missing file prints nothing to tidy', () => {
   }
   assert.ok(!fs.existsSync(path.join(missing.repo, 'STATUS.md')));
 });
+
+test('status tidy reads the root writeStatus will write to', () => {
+  const messy = fs.readFileSync(path.join(__dirname, 'fixtures', 'status-messy.md'), 'utf8');
+  const t = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: [] } }, 'IN_PROGRESS\n');
+  const env = baseEnv(t.dir, t.coordDir);
+  const wt = path.join(t.repo, 'worktrees', 'feat-x');
+  execFileSync('git', ['-C', t.repo, 'worktree', 'add', wt, '-b', 'feature/x', 'main'], { stdio: 'ignore' });
+  fs.writeFileSync(path.join(wt, 'STATUS.md'), messy);
+  const r = runRmt(['status', 'tidy', '--dry-run'], { cwd: wt, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /nothing to tidy/);
+  assert.match(r.stdout, /^moved: /m);
+});
+
+test('handoff accepts a copied line that carries the branch tag', () => {
+  const t = setup(ALLOW_CFG, 'IN_PROGRESS\n');
+  const r = runRmt(['handoff', 'HANDOFF w 2026-12-09 [feature/x]: text here', '--who', 'w'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.match(status, new RegExp(`^HANDOFF w ${todayStr()}: text here$`, 'm'));
+  assert.doesNotMatch(status, /HANDOFF w [^\n]*HANDOFF/);
+});
+
+test('handoff --takes-over matches a name with a slash against its sanitised key', () => {
+  const t = setup(ALLOW_CFG, 'IN_PROGRESS\n');
+  const env = baseEnv(t.dir, t.coordDir);
+  assert.strictEqual(runRmt(['handoff', 'old work', '--who', 'feature/old'], { cwd: t.repo, env }).code, 0);
+  const r = runRmt(['handoff', 'continuing', '--who', 'new', '--takes-over', 'feature/old'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /no handoff for/);
+  assert.doesNotMatch(fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8'), /HANDOFF feature-old/);
+});
