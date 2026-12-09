@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+const sf = require('../lib/statusfile');
 
 function baseEnv(dir, coordDir, extra = {}) {
   return {
@@ -319,4 +320,75 @@ test('handoff appends to an archive without a trailing newline on a new line and
   const r2 = runRmt(['handoff', 'x', '--who', 'w'], { cwd: u.repo, env: baseEnv(u.dir, u.coordDir) });
   assert.strictEqual(r2.code, 0, r2.stderr);
   assert.strictEqual(fs.readFileSync(path.join(u.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), '# Status archive\n\n- 2026-11-01: n1\n');
+});
+
+test('status add writes a dated line and caps at maxDated', () => {
+  const t = setup(ALLOW_CFG, 'IN_PROGRESS\n');
+  const env = baseEnv(t.dir, t.coordDir);
+  for (let i = 1; i <= 31; i++) {
+    const r = runRmt(['status', 'add', 'note ' + i], { cwd: t.repo, env });
+    assert.strictEqual(r.code, 0, r.stderr);
+  }
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.strictEqual((status.match(/^- \d{4}-\d{2}-\d{2}: /gm) || []).length, 30);
+  assert.doesNotMatch(status, /: note 1$/m);
+  const arch = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(arch, new RegExp(`^- ${todayStr()}: note 1$`, 'm'));
+});
+
+test('status add rejects multi-line text', () => {
+  const t = setup(ALLOW_CFG, 'IN_PROGRESS\n');
+  const env = baseEnv(t.dir, t.coordDir);
+  const r = runRmt(['status', 'add', 'one\ntwo'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 2);
+  const r2 = runRmt(['status', 'add'], { cwd: t.repo, env });
+  assert.strictEqual(r2.code, 2);
+});
+
+test('status tidy on the messy fixture keeps the shape and conserves every line', () => {
+  const original = fs.readFileSync(path.join(__dirname, 'fixtures', 'status-messy.md'), 'utf8');
+  const t = setup(ALLOW_CFG, original);
+  const r = runRmt(['status', 'tidy'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  const arch = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.strictEqual(status.split('\n')[0], 'IN_PROGRESS');
+  assert.ok(sf.handoffItems(sf.parse(status)).length <= 5);
+  assert.ok((status.match(/^- \d{4}-\d{2}-\d{2}/gm) || []).length <= 30);
+  assert.match(status, /^- Gotchas:/m);
+  assert.doesNotMatch(status, /^(RESOLVED|Note:)/m);
+  const movedOut = r.stdout.split('\n').filter((l) => l.startsWith('moved: ')).map((l) => l.slice(7));
+  assert.ok(movedOut.length > 0);
+  for (const l of movedOut) assert.ok(arch.split('\n').includes(l), l);
+  const norm = (l) => l.replace(/^-\s+(?=HANDOFF)/, '').replace(/^(?=\d{4}-\d{2}-\d{2})/, '- ');
+  const origLines = original.split('\n').slice(1).filter((l) => l.trim() !== '').map(norm);
+  const after = [...status.split('\n').slice(1), ...arch.split('\n').slice(1)].filter((l) => l.trim() !== '').map(norm);
+  for (const l of origLines) assert.ok(after.includes(l), 'lost: ' + l);
+  const again = runRmt(['status', 'tidy'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(again.code, 0, again.stderr);
+  assert.match(again.stdout, /nothing to tidy/);
+});
+
+test('status tidy --dry-run changes nothing', () => {
+  const original = fs.readFileSync(path.join(__dirname, 'fixtures', 'status-messy.md'), 'utf8');
+  const t = setup(ALLOW_CFG, original);
+  const r = runRmt(['status', 'tidy', '--dry-run'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^moved: /m);
+  assert.strictEqual(fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8'), original);
+  assert.ok(!fs.existsSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md')));
+});
+
+test('status tidy on a clean or missing file prints nothing to tidy', () => {
+  const clean = setup(ALLOW_CFG, 'IN_PROGRESS\n');
+  const missing = setup(ALLOW_CFG);
+  const headOnly = setup(ALLOW_CFG, 'IN_PROGRESS');
+  for (const t of [clean, missing, headOnly]) {
+    const before = execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD']).toString();
+    const r = runRmt(['status', 'tidy'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /nothing to tidy/);
+    assert.strictEqual(execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD']).toString(), before);
+  }
+  assert.ok(!fs.existsSync(path.join(missing.repo, 'STATUS.md')));
 });
