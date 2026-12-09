@@ -13,23 +13,148 @@ function deny(reason) {
   process.stdout.write(io.deny(reason, 'PreToolUse'));
 }
 
-const gitRe = (sub, flags) => new RegExp('(?:^|[;&|(\\n]\\s*)(?:\\S*[\\\\/])?git(?:\\.exe)?((?:\\s+(?:-C\\s+(?:"[^"]*"|\'[^\']*\'|\\S+)|-c\\s+\\S+|--no-pager|--no-optional-locks))*)\\s+' + sub + '\\b([^;&|\\n]*)', flags);
-
 const BYPASS = 'Git hooks must not be bypassed. Do not skip or override them (--no-verify, -n, core.hooksPath); fix what the hook reports instead.';
 
-function bypassed(cmd, cwd) {
-  const dirOf = (hit) => {
-    const c = /-C\s+("[^"]*"|'[^']*'|\S+)/.exec(hit[1] || '');
-    return c ? path.resolve(cwd, winPath(c[1].replace(/^["']|["']$/g, ''))) : cwd;
+function tokenize(cmd) {
+  const statements = [];
+  let stmt = [];
+  let tok = null;
+  const push = () => {
+    if (tok) stmt.push(tok);
+    tok = null;
   };
-  const unquoted = cmd.replace(/"([^"]*)"|'([^']*)'/g, (m, a, b) => (/^core\.hooksPath/i.test(a || b || '') ? 'core.hooksPath' : ' '));
-  if (/(?:-c\s+|\bconfig\b[^;&|\n]*\s|GIT_CONFIG_KEY_\d+=)core\.hooksPath/i.test(unquoted)) return loadConfig(cwd).found;
-  for (const hit of cmd.matchAll(gitRe('commit', 'g'))) {
-    const args = (hit[2] || '').replace(/"[^"]*"|'[^']*'/g, '');
-    if (/(?:^|\s)--no-verify\b/.test(args) || /(?:^|\s)-[a-zA-Z]*n[a-zA-Z]*(?=\s|$)/.test(args)) return loadConfig(dirOf(hit)).found;
+  const end = () => {
+    push();
+    if (stmt.length) statements.push(stmt);
+    stmt = [];
+  };
+  const add = (c, quoted) => {
+    if (!tok) tok = { t: '', q: quoted };
+    tok.t += c;
+  };
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i];
+    if ((c === '\\' || c === '`') && /^\r?\n/.test(cmd.slice(i + 1, i + 3))) {
+      i += cmd[i + 1] === '\r' ? 2 : 1;
+    } else if (c === '\\' && /["';&| ]/.test(cmd[i + 1] || '')) {
+      add(cmd[++i], false);
+    } else if (c === '"') {
+      add('', true);
+      for (i++; i < cmd.length && cmd[i] !== '"'; i++) {
+        if (cmd[i] === '\\' && /["\\$`]/.test(cmd[i + 1] || '')) i++;
+        else if (cmd[i] === '\\' && /^\r?\n/.test(cmd.slice(i + 1, i + 3))) {
+          i += cmd[i + 1] === '\r' ? 2 : 1;
+          continue;
+        }
+        tok.t += cmd[i];
+      }
+    } else if (c === "'") {
+      add('', true);
+      for (i++; i < cmd.length && cmd[i] !== "'"; i++) tok.t += cmd[i];
+    } else if (/[;&|()\n]/.test(c)) end();
+    else if (/\s/.test(c)) push();
+    else add(c, false);
   }
-  for (const hit of cmd.matchAll(gitRe('push', 'g'))) {
-    if (/(?:^|\s)--no-verify\b/.test((hit[2] || '').replace(/"[^"]*"|'[^']*'/g, ''))) return loadConfig(dirOf(hit)).found;
+  end();
+  return statements;
+}
+
+const GLOBAL_VALUE = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source'];
+const SHORT_VALUE = 'mFCctuS';
+const SHORT_NEXT = 'mFCct';
+const LONG_NEXT = ['--message', '--file', '--author', '--date', '--template', '--trailer', '--cleanup', '--reuse-message', '--reedit-message', '--fixup', '--squash'];
+const CONFIG_NEXT = ['-f', '--file', '--blob', '--default', '--type', '--comment'];
+const CONFIG_READ = ['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--unset', '--unset-all', '--list', '-l'];
+const NO_VERIFY = /^--no-veri(?:fy?)?$/;
+const HOOKS_PATH = /^core\.hookspath(?:=|$)/i;
+
+function gitOf(stmt, cwd) {
+  let i = 0;
+  const texts = stmt.map((x) => x.t);
+  for (;;) {
+    const t = texts[i];
+    if (t === undefined) return null;
+    if (/^[A-Za-z_]\w*=/.test(t)) i++;
+    else if (t === 'env' || t === 'command' || t === 'time') {
+      i++;
+      while (texts[i] !== undefined && (texts[i].startsWith('-') || /^[A-Za-z_]\w*=/.test(texts[i]))) i += texts[i] === '-u' || texts[i] === '-C' ? 2 : 1;
+    } else break;
+  }
+  if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(texts[i])) return null;
+  const g = { dir: cwd, hooks: false };
+  for (i++; i < texts.length && texts[i].startsWith('-'); i++) {
+    const [name, ...rest] = texts[i].split('=');
+    const value = () => (rest.length ? rest.join('=') : texts[++i] || '');
+    if (!GLOBAL_VALUE.includes(name)) continue;
+    const v = value();
+    if (name === '-C') g.dir = path.resolve(g.dir, winPath(v));
+    else if ((name === '-c' || name === '--config-env') && HOOKS_PATH.test(v)) g.hooks = true;
+  }
+  g.sub = texts[i];
+  g.args = texts.slice(i + 1);
+  return g;
+}
+
+function commitFlags(args) {
+  const f = { all: false, noVerify: false };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') break;
+    if (a === '--all') f.all = true;
+    else if (NO_VERIFY.test(a)) f.noVerify = true;
+    else if (LONG_NEXT.includes(a)) i++;
+    else if (/^-[^-]/.test(a)) {
+      for (let k = 1; k < a.length; k++) {
+        const c = a[k];
+        if (c === 'n') f.noVerify = true;
+        else if (c === 'a') f.all = true;
+        if (SHORT_VALUE.includes(c)) {
+          if (k === a.length - 1 && SHORT_NEXT.includes(c)) i++;
+          break;
+        }
+      }
+    }
+  }
+  return f;
+}
+
+function configSets(args) {
+  if (args.some((a) => CONFIG_READ.includes(a))) return false;
+  const pos = [];
+  for (let i = 0; i < args.length; i++) {
+    if (CONFIG_NEXT.includes(args[i])) i++;
+    else if (!args[i].startsWith('-')) pos.push(args[i]);
+  }
+  if (pos[0] === 'get' || pos[0] === 'list' || pos[0] === 'unset') return false;
+  if (pos[0] === 'set') pos.shift();
+  return pos.length >= 2 && /^core\.hookspath$/i.test(pos[0]);
+}
+
+function envOverride(stmt) {
+  for (let i = 0; i < stmt.length; i++) {
+    if (stmt[i].q) continue;
+    for (let n = 1; n <= 3; n++) {
+      const joined = stmt.slice(i, i + n).map((x) => x.t).join('');
+      if (/^(?:\$env:)?GIT_CONFIG_KEY_\d+=core\.hookspath$/i.test(joined)) return true;
+      if (n === 3 && /^(?:\$env:)?GIT_CONFIG_PARAMETERS=.*core\.hookspath/i.test(joined)) return true;
+    }
+  }
+  return false;
+}
+
+function bypassed(statements, cwd) {
+  for (const stmt of statements) {
+    let dir = cwd;
+    let hit = envOverride(stmt);
+    const g = gitOf(stmt, cwd);
+    if (g) {
+      dir = g.dir;
+      hit = hit || g.hooks;
+      if (g.sub === 'config') hit = hit || configSets(g.args);
+      else if (g.sub === 'commit') hit = hit || commitFlags(g.args).noVerify;
+      else if (g.sub === 'push') hit = hit || g.args.some((a) => NO_VERIFY.test(a));
+    }
+    if (hit && loadConfig(dir).found) return true;
   }
   return false;
 }
@@ -39,17 +164,17 @@ readStdin((raw) => {
     if (io.disabled(raw, 'PreToolUse')) return;
     const input = JSON.parse(raw);
     const cmd = commandOf(input);
-    if (bypassed(cmd, winPath(cwdOf(input)))) return deny(BYPASS);
-    const hit = gitRe('commit').exec(cmd);
-    if (!hit) return allow();
-    let dir = winPath(cwdOf(input));
-    const c = /-C\s+("[^"]*"|'[^']*'|\S+)/.exec(hit[1] || '');
-    if (c) dir = path.resolve(dir, winPath(c[1].replace(/^["']|["']$/g, '')));
-    const args = (hit[2] || '').replace(/"[^"]*"|'[^']*'/g, '');
-    const all = /(?:^|\s)--all\b/.test(args) || /(?:^|\s)-[a-zA-Z]*a[a-zA-Z]*(?=\s|$)/.test(args);
-    const r = checkCommit(dir, { all, release: cmd.includes('chore(release)') });
-    if (r.ok) return allow();
-    deny(r.reason);
+    const cwd = winPath(cwdOf(input));
+    const statements = tokenize(cmd);
+    if (bypassed(statements, cwd)) return deny(BYPASS);
+    for (const stmt of statements) {
+      const g = gitOf(stmt, cwd);
+      if (!g || g.sub !== 'commit') continue;
+      const r = checkCommit(g.dir, { all: commitFlags(g.args).all, release: cmd.includes('chore(release)') });
+      if (r.ok) return allow();
+      return deny(r.reason);
+    }
+    allow();
   } catch (e) {
     allow();
   }
