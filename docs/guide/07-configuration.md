@@ -63,7 +63,7 @@ rmt config unset usage.sessionUsd
 
 | Key | Default | What it changes | When to change it |
 |---|---|---|---|
-| `hooks.disabled` | `[]` | Hook scripts to switch off, by base name (`cache-keepalive`, `guard-protected-commit`, ...). A disabled hook exits with no output. `RMT_DISABLED_HOOKS` (comma-separated) is merged with this list. | A hook gets in the way in one repo or one session. |
+| `hooks.disabled` | `[]` | Hook scripts to switch off, by base name (`cache-keepalive`, `guard-protected-commit`, ...). A disabled hook exits at once with the host's neutral allow or no-op response. `RMT_DISABLED_HOOKS` (comma-separated) is merged with this list. | A hook gets in the way in one repo or one session. |
 
 ## usage
 
