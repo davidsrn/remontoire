@@ -4,6 +4,18 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `rmt status add "<text>"` adds a dated line to `STATUS.md`; `rmt status tidy [--dry-run]` rewrites it in canonical shape and moves lines past the caps to the archive.
+- `rmt handoff --done "<summary>"` closes the session's handoff as a dated line, and `--takes-over <name>` retires another session's handoff.
+- Handoffs written on a task branch carry a `[<branch>]` tag.
+- `rmt land` (local `--run`, `--cleanup`) retires the handoffs of the landed branch and adds a dated line.
+- `rmt doctor` checks `status file` and `AGENTS.md handoff text`; `rmt doctor --agents-text` prints the replacement for the old hand-edit STATUS rules.
+- Config `state.maxHandoffs` (5) and `state.maxDated` (30).
+
+### Changed
+- The `workflow-init` AGENTS.md template steps 5-6 and the coordination paragraph use the rmt commands for STATUS.md instead of hand edits; `STATUS_ARCHIVE.md` describes what rmt moves there. Existing repos get the new text from `rmt doctor --agents-text`.
+- `rmt handoff` keeps at most `state.maxHandoffs` handoffs (was a 30-line total) and moves older ones to the archive; readers still accept the legacy handoff forms.
+
 ## [1.2.2] - 2026-12-03
 
 ### Changed

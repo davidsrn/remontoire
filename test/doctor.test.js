@@ -326,3 +326,42 @@ test('doctor plugin version: same version and commit is ok', () => {
   const r = versionRun({ scope: 'user', version: PKG_VERSION, gitCommitSha: head });
   assert.ok(r.stdout.includes('OK   plugin version: ' + PKG_VERSION), r.stdout);
 });
+
+function statusRepo(text) {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  if (text !== null) fs.writeFileSync(path.join(repo, 'STATUS.md'), text);
+  return repo;
+}
+
+test('doctor flags a messy STATUS.md', () => {
+  const repo = statusRepo('IN_PROGRESS\n- HANDOFF a 2026-12-09: x\n- 2026-12-09: y\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL status file: 1 legacy handoff lines, run rmt status tidy$/m);
+});
+
+test('doctor ok for a clean STATUS.md', () => {
+  const repo = statusRepo('IN_PROGRESS\nHANDOFF a 2026-12-09: x\n- 2026-12-09: y\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   status file: clean$/m);
+});
+
+test('doctor flags old AGENTS.md wording', () => {
+  const repo = statusRepo(null);
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'write a handoff of at most 5 lines at the top\n');
+  let r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL AGENTS\.md handoff text: old hand-edit STATUS rules; replace with the text printed by rmt doctor --agents-text$/m);
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'rmt handoff only\n');
+  r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   AGENTS\.md handoff text: current$/m);
+});
+
+test('doctor --agents-text prints the replacement', () => {
+  const r = runRmt(['doctor', '--agents-text'], { cwd: tmpRepo(), env: env() });
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.stdout, require('../lib/statusfile').AGENTS_STATUS_TEXT + '\n');
+});

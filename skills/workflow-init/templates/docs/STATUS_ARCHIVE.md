@@ -1,3 +1,3 @@
 # Status archive
 
-Dated STATUS.md lines moved here when STATUS.md has more than 30 dated lines, oldest first.
+Lines moved here by rmt, oldest first: retired handoffs, dated STATUS.md lines past `state.maxDated`, and lines moved by `rmt status tidy`.

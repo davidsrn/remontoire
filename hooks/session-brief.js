@@ -51,9 +51,12 @@ readStdin(async (raw) => {
     }
     const root = path.dirname(commonDir(cwd));
     const out = ['Session brief (SessionStart hook, from the main checkout; still read what AGENTS.md "Every run" asks for the task you pick):'];
+    const sf = require('../lib/statusfile');
     let lines;
+    let model;
     try {
       lines = fs.readFileSync(path.join(root, config.state.status), 'utf8').split(/\r?\n/);
+      model = sf.parse(lines.join('\n'));
     } catch (e) {
       return noop();
     }
@@ -65,8 +68,10 @@ readStdin(async (raw) => {
     }
     const forced = hasModelTable(io.host) && forcedEffort(config);
     if (forced) out.push('OVERRIDE active: forceEffort=' + forced + ' (all delegated tasks use ' + resolveModel(config, null, hostKey) + ')');
-    const h = lines.slice(1, 30).filter((l) => l.startsWith('HANDOFF')).slice(0, 4);
+    const h = sf.handoffItems(model).slice(0, sf.caps(config).maxHandoffs).map((i) => i.lines[0].replace(/^-\s+/, ''));
     if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
+    const tidy = sf.findings(model, sf.caps(config));
+    if (tidy.length) out.push('STATUS.md needs tidying (' + tidy.join('; ') + '): run rmt status tidy');
     try {
       const pruned = require('../lib/coord').prune(cwd);
       if (pruned.length) out.push(cut('Pruned from coord board (stale for coord.staleHours): ' + pruned.join(', '), 300));
