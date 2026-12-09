@@ -1,6 +1,8 @@
 const io = require('./_io');
 const { isAgy, readStdin, eventName, sessionId, cwdOf } = io;
 
+io.watchdog(43190);
+
 readStdin((raw) => {
   let ev = '';
   const noop = () => {

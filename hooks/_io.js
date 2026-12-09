@@ -22,6 +22,20 @@ function readStdin(cb) {
   process.stdin.on('end', () => cb(raw));
 }
 
+function watchdog(deadlineSeconds, intervalMs = 30000) {
+  const parent = process.ppid;
+  const poll = setInterval(() => {
+    try {
+      process.kill(parent, 0);
+    } catch (e) {
+      if (e.code !== 'EPERM') process.exit(0);
+    }
+  }, intervalMs);
+  poll.unref();
+  const limit = setTimeout(() => process.exit(0), deadlineSeconds * 1000);
+  limit.unref();
+}
+
 function eventName(input) {
   return isAgy ? input.hookEventName : input.hook_event_name;
 }
@@ -85,4 +99,4 @@ function allow(ev) {
   return '';
 }
 
-module.exports = { host, isAgy, readStdin, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject, noop, inject, deny, allow };
+module.exports = { host, isAgy, readStdin, watchdog, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject, noop, inject, deny, allow };
