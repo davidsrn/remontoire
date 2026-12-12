@@ -44,7 +44,7 @@ rmt config unset usage.sessionUsd
 
 | Key | Default | What it changes | When to change it |
 |---|---|---|---|
-| `git.mode` | `"pr"` | How finished work lands. `pr`: `rmt land` pushes the branch and opens a pull request. `local`: `rmt land` prints the local `--no-ff` merge steps (`--run` executes them). `gitflow`: like `pr`, for a repo with a `dev` or `develop` branch. | Solo repo with no remote: `local`. Repo with `develop`: `gitflow`. |
+| `git.mode` | `"pr"` | How finished work lands. `pr`: `rmt land` pushes the branch and opens a pull request. `local`: `rmt land` prints the local `--no-ff` merge steps (`--run` executes them); it never pushes, and the rules `/workflow-init` renders never tell agents to pull or push. `gitflow`: like `pr`, for a repo with a `dev` or `develop` branch. | Solo repo with no remote: `local`. Repo with `develop`: `gitflow`. |
 | `git.base` | `"main"` | The branch pull requests target and worktrees branch from. `rmt doctor` checks it exists locally or on `origin`. | Your trunk is not `main`. |
 | `git.protected` | `["main"]` | Branches where `git commit` is guarded by the commit hook. | Add `main` alongside `develop` in gitflow. |
 | `git.allowOnProtected` | `[]` | Globs of files that may be committed directly on a protected branch. `/workflow-init` fills it with docs and config globs in `local` mode, or when you answer yes to docs-only commits. | You want to commit STATUS, PLAN and docs on `main` without a worktree. |
