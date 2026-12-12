@@ -4,6 +4,25 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-12
+
+### Changed
+- Behaviour change: `git.mode: "local"` now means no remote writes: `rmt land` no longer pushes the base branch, and the rendered AGENTS.md rules, the byebye broadcast and the usage hint no longer tell agents to pull or push. `pr` and `gitflow` are unchanged. If you relied on `rmt land` pushing the base branch in local mode, push it yourself or switch to `pr` mode; run `rmt upgrade` to refresh the rendered rules.
+- The rendered AGENTS.md and docs/AGENT_CONTEXT.md document chained `testCommand` gates, `rmt goal done` as the exit-code-correct gate runner (warnings fail via tool flags, never a `tail`/`grep` pipe), a note that workers flag docs prose needing a skill pass, and, for Python stacks, the editable-install worktree pitfall (`PYTHONPATH`).
+- The rendered AGENTS.md lets a third red round pass without a 4th review when the reviewer ends its report with `READY_AFTER_FIXES: <list>` (mechanical, fully specified fixes): the listed fixes are applied, the gate re-run and the fixes logged in DECISIONS.md. Any other red result still ends in `BLOCKED`.
+- The commit guard denies running python on stdin (`python -`, `python3 -`) (as in `python - <<EOF`) in any repo; the agent is told to write the script to a file and run that.
+
+### Fixed
+- The commit-msg git hook no longer blocks every commit when `rmt` is on PATH but does not run (a broken or half-finished install): it prints `rmt guard skipped` with the reinstall command and lets the commit through. `rmt init` and `rmt upgrade` rewrite an older remontoire hook to this version, and `rmt doctor` reports a stale hook and an `rmt` that does not run.
+- `rmt upgrade` keeps stack-specific template text (such as the Python worktree note) in repos without CI: `rmt init` now records the `stack` answer in `.remontoire.json`, and upgrade reads it before falling back to the CI workflow.
+- Autopilot no longer leaves a stale pause in the session after the 5h reset: typed prompts get the usage line while autopilot is on, the pause is stored with its expiry and lifted by the next hook turn after the reset, the pause text says when it expires, and the resume wake is logged. `rmt autopilot status` now shows the pause, the next wake and the last wake.
+- `rmt land` in local mode no longer reports failure when the merge succeeded but the worktree could not be removed (common on Windows when a process holds the folder); it warns, still prints the PLAN reminder and STATUS message, and exits 0.
+
+### Added
+- `state.private` keeps the workflow notes (STATUS, PLAN, QUESTIONS, archive, DECISIONS, NICE_TO_HAVE, `docs/specs/`, `docs/superpowers/`) out of git. `/workflow-init` asks `privateNotes` (default no); `rmt init` and `rmt upgrade` add the paths to `.git/info/exclude` under a `# remontoire private notes` marker (never `.gitignore`) and print the `git rm --cached` command for files that are already tracked. The rendered AGENTS.md and AGENT_CONTEXT.md then say to edit the notes in place in the main checkout, and `rmt doctor` has a `private notes` check.
+- `rmt goal done` takes a `gate` coord lock around the goal check, so gates started from several worktrees run one at a time instead of overloading the machine. `rmt status` lists the holder with the other locks. Set `gate.parallel` to `true` to opt out.
+- `rmt upgrade` and `/rmt:upgrade` update a repo's remontoire files to the current templates with a three-way merge, on a branch ready for `rmt land`. `rmt doctor` has a `templates` line showing the template version the repo was set up with.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added
@@ -179,7 +198,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/davidsrn/remontoire/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/davidsrn/remontoire/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/davidsrn/remontoire/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/davidsrn/remontoire/compare/v1.2.1...v1.2.2

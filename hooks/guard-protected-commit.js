@@ -15,6 +15,8 @@ function deny(reason) {
 
 const BYPASS = 'Git hooks must not be bypassed. Do not skip or override them (--no-verify, -n, core.hooksPath); fix what the hook reports instead.';
 
+const PYTHON_STDIN = 'Do not run python on stdin (python -); write the script to a file and run that.';
+
 function tokenize(cmd, ps) {
   const statements = [];
   let stmt = [];
@@ -83,9 +85,8 @@ const WRAPPERS = new Map([
 const NO_VERIFY = /^--no-veri(?:fy?)?$/;
 const HOOKS_PATH = /^core\.hookspath(?:=|$)/i;
 
-function gitOf(stmt, cwd) {
+function commandIndex(texts) {
   let i = 0;
-  const texts = stmt.map((x) => x.t);
   for (;;) {
     const t = texts[i];
     if (t === undefined) return null;
@@ -103,6 +104,12 @@ function gitOf(stmt, cwd) {
       if (t === 'timeout') i++;
     } else break;
   }
+  return i;
+}
+
+function gitOf(stmt, cwd) {
+  const texts = stmt.map((x) => x.t);
+  let i = commandIndex(texts);
   if (!/^(?:.*[\\/])?git(?:\.exe)?$/i.test(texts[i])) return null;
   const g = { dir: cwd, hooks: false };
   for (i++; i < texts.length && texts[i].startsWith('-'); i++) {
@@ -165,6 +172,14 @@ function envOverride(stmt) {
   return false;
 }
 
+function pythonStdin(statements) {
+  return statements.some((stmt) => {
+    const texts = stmt.map((x) => x.t);
+    const i = commandIndex(texts);
+    return /^(?:.*[\\/])?python3?(?:\.exe)?$/i.test(texts[i] || '') && texts[i + 1] === '-' && !stmt[i + 1].q;
+  });
+}
+
 function bypassed(statements, cwd) {
   for (const stmt of statements) {
     let dir = cwd;
@@ -190,6 +205,7 @@ readStdin((raw) => {
     const cwd = winPath(cwdOf(input));
     const statements = tokenize(cmd, input.tool_name === 'PowerShell');
     if (bypassed(statements, cwd)) return deny(BYPASS);
+    if (pythonStdin(statements)) return deny(PYTHON_STDIN);
     for (const stmt of statements) {
       const g = gitOf(stmt, cwd);
       if (!g || g.sub !== 'commit') continue;

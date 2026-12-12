@@ -2,9 +2,9 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync, execFileSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
-const { render, plan, configFor } = require('../lib/init');
+const { render, plan, configFor, renderHash } = require('../lib/init');
 
 const TEMPLATES = path.join(__dirname, '..', 'skills', 'workflow-init', 'templates');
 
@@ -107,6 +107,19 @@ test('coordination false drops the Coordination section', () => {
   const { repo, file } = setup({ coordination: false });
   apply(repo, file);
   assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('rmt coord'));
+});
+
+test('AGENTS.md rules for local mode never tell agents to push', () => {
+  const t = fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8');
+  const a = { project: 'X', base: 'main', merge: 'manual', coordination: true };
+  const local = render(t, { ...a, mode: 'local' });
+  assert.match(local, /Never push, pull from or publish to any remote/);
+  assert.doesNotMatch(local, /then push|after the push|Pull first|other than `origin`/);
+  const pr = render(t, { ...a, mode: 'pr' });
+  assert.match(pr, /Pull first, stage only your own files/);
+  assert.match(pr, /commit, then push/);
+  assert.match(pr, /after the push/);
+  assert.match(pr, /push to a remote other than `origin`/);
 });
 
 test('local mode writes docs allow list', () => {
@@ -311,6 +324,17 @@ test('re-reviewer.md takes its model from lowModel', () => {
   assert.match(agent, /^model: sonnet$/m);
 });
 
+test('rendered AGENTS.md and reviewer agents carry the READY_AFTER_FIXES rule', () => {
+  const { repo, file } = setup({ reReviewer: true });
+  apply(repo, file);
+  assert.ok(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('READY_AFTER_FIXES'));
+  for (const dir of ['.claude', '.agents']) {
+    for (const name of ['reviewer.md', 're-reviewer.md']) {
+      assert.ok(fs.readFileSync(path.join(repo, dir, 'agents', name), 'utf8').includes('READY_AFTER_FIXES'));
+    }
+  }
+});
+
 test('reReviewer false: no re-reviewer agent and no routing rule', () => {
   const { repo, file } = setup({ reReviewer: false });
   assert.ok(!plan(repo, { ...ANSWERS, reReviewer: false }).create.includes('.claude/agents/re-reviewer.md'));
@@ -368,6 +392,23 @@ test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rul
   }
 });
 
+test('rules document chained gates, exit codes, skill passes and the python worktree note', () => {
+  const read = (a) => {
+    const { repo, file } = setup(a);
+    apply(repo, file);
+    return [fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), fs.readFileSync(path.join(repo, 'docs', 'AGENT_CONTEXT.md'), 'utf8')];
+  };
+  const [agents, ctx] = read({ stack: 'python' });
+  assert.match(agents, /may chain commands \(`a && b && c`/);
+  assert.match(agents, /rmt goal done` runs it and keeps the exit code/);
+  assert.match(agents, /--max-warnings 0/);
+  assert.ok(!/rmt goal done/.test(ctx));
+  assert.match(ctx, /never pipe gate output through `tail`/);
+  assert.match(ctx, /say so in Concerns/);
+  assert.match(ctx, /PYTHONPATH=\$PWD\/src/);
+  assert.ok(!/PYTHONPATH/.test(read({ stack: 'node' })[1]));
+});
+
 test('AGENTS.md template step 3 sets a session goal with the test command', () => {
   const tpl = fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8');
   const out = render(tpl, { project: 'X', testCommand: 'npm test' });
@@ -423,7 +464,7 @@ test('initialised repo: missing files are created, existing ones are drift, neve
   assert.deepStrictEqual(p.conflicts, []);
   const r = runRmt(['init', file], { cwd: repo });
   assert.match(r.stdout, /Would create:\r?\n  QUESTIONS\.md/);
-  assert.match(r.stdout, /Drift from current templates:\r?\n  AGENTS\.md .*rmt init <file> --render <dir>/);
+  assert.match(r.stdout, /Drift from current templates:\r?\n  AGENTS\.md .*\(run \/rmt:upgrade\)/);
   apply(repo, file);
   assert.ok(fs.existsSync(path.join(repo, 'QUESTIONS.md')));
   assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), 'mine\n');
@@ -527,8 +568,8 @@ test('multiRepo answer writes coord.multiRepo only when given', () => {
 test('configFor always writes coord.locks from the defaults', () => {
   const { DEFAULTS } = require('../lib/config');
   const c = require('../lib/init').configFor(ANSWERS);
-  assert.deepStrictEqual(c.coord, { multiRepo: false, locks: DEFAULTS.coord.locks });
-  assert.deepStrictEqual(c.state, { archive: 'docs/STATUS_ARCHIVE.md' });
+  assert.deepStrictEqual(c.coord, { enabled: true, multiRepo: false, locks: DEFAULTS.coord.locks });
+  assert.deepStrictEqual(c.state, { archive: 'docs/STATUS_ARCHIVE.md', templates: {}, templateHashes: {} });
 });
 
 test('plan lists duplicate commands and plugin-named hooks in settings.json', () => {
@@ -636,4 +677,151 @@ test('apply installs the commit-msg git hook, reports present on rerun and forei
   const foreign = apply(repo, file);
   assert.match(foreign.stdout, /^Git hook: foreign .*commit-msg: add this line: rmt guard-commit --msg-file "\$1"; \[ \$\? -ne 2 \] \|\| exit 1$/m);
   assert.strictEqual(fs.readFileSync(hook, 'utf8'), '#!/bin/sh\necho hi\n');
+});
+
+test('configFor writes goal.check and coord.enabled', () => {
+  assert.strictEqual(configFor(ANSWERS).goal.check, 'npm test');
+  assert.strictEqual(configFor(ANSWERS).coord.enabled, true);
+  assert.strictEqual(configFor({ ...ANSWERS, coordination: false }).coord.enabled, false);
+});
+
+test('apply records template state', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const cfg = readJson(path.join(repo, '.remontoire.json'));
+  assert.strictEqual(cfg.state.templates.version, require('../package.json').version);
+  assert.strictEqual(cfg.state.templates.answers.testCommand, 'npm test');
+  assert.strictEqual(cfg.state.templateHashes['AGENTS.md'], renderHash(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8')));
+  assert.ok(Object.keys(cfg.state.templateHashes).length > 3);
+  assert.strictEqual('STATUS.md' in cfg.state.templateHashes, false);
+  assert.strictEqual('docs/STATUS_ARCHIVE.md' in cfg.state.templateHashes, false);
+});
+
+test('missing keys ignore template state', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const cfgPath = path.join(repo, '.remontoire.json');
+  const cfg = readJson(cfgPath);
+  delete cfg.state.templates;
+  delete cfg.state.templateHashes;
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg));
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.doesNotMatch(r.stdout, /state\.template/);
+});
+
+test('drift hint points to upgrade', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'mine\n');
+  const r = runRmt(['init', file], { cwd: repo });
+  assert.match(r.stdout, /AGENTS\.md {2}\(run \/rmt:upgrade\)/);
+});
+
+test('re-running init keeps an owner-edited AGENTS.md line and lists it as drift', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const agents = path.join(repo, 'AGENTS.md');
+  const nice = '- Never implement anything from NICE_TO_HAVE.md; if a task tempts you there, note it in that file instead.';
+  const owner = '- Implement NICE_TO_HAVE.md items only when the owner names them in the task.';
+  const text = fs.readFileSync(agents, 'utf8');
+  assert.ok(text.includes(nice));
+  const edited = text.replace(nice, owner);
+  fs.writeFileSync(agents, edited);
+  for (const args of [[], ['--apply']]) {
+    const r = runRmt(['init', file, ...args], { cwd: repo });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /Drift from current templates:\n {2}AGENTS\.md {2}\(run \/rmt:upgrade\)/);
+    assert.doesNotMatch(r.stdout, /Conflicts/);
+    assert.strictEqual(fs.readFileSync(agents, 'utf8'), edited);
+  }
+});
+
+test('configFor records the stack', () => {
+  assert.strictEqual(configFor({ ...ANSWERS, stack: 'python' }).stack, 'python');
+  assert.ok(!('stack' in configFor(ANSWERS)));
+});
+
+const gitOut = (repo, ...args) => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).stdout.trim();
+const excludeOf = (repo) => fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8');
+
+test('privateNotes writes state.private and the exclude lines once, never touching .gitignore', () => {
+  const { repo, file } = setup({ privateNotes: true });
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).state.private, true);
+  const lines = ['/STATUS.md', '/PLAN.md', '/QUESTIONS.md', '/docs/STATUS_ARCHIVE.md', '/DECISIONS.md', '/NICE_TO_HAVE.md', '/docs/specs/', '/docs/superpowers/'];
+  for (const l of lines) assert.strictEqual(excludeOf(repo).split('\n').filter((x) => x === l).length, 1, l);
+  assert.strictEqual(excludeOf(repo).split('\n').filter((x) => x === '# remontoire private notes').length, 1);
+  assert.doesNotMatch(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), /STATUS|PLAN|specs/);
+  assert.strictEqual(gitOut(repo, 'check-ignore', 'STATUS.md', 'docs/specs/x.md', 'docs/superpowers/y.md'), 'STATUS.md\ndocs/specs/x.md\ndocs/superpowers/y.md');
+  const before = excludeOf(repo);
+  const again = apply(repo, file);
+  assert.strictEqual(again.code, 0, again.stderr);
+  assert.strictEqual(excludeOf(repo), before);
+});
+
+test('privateNotes follows the archive path and works from a worktree', () => {
+  const { repo, file } = setup({ privateNotes: true, archive: 'notes/ARCH.md' });
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '-b', 'wt', path.join(repo, 'worktrees', 'wt')], { stdio: 'ignore' });
+  const r = runRmt(['init', file, '--apply'], { cwd: path.join(repo, 'worktrees', 'wt') });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(excludeOf(repo), /^\/notes\/ARCH\.md$/m);
+  assert.doesNotMatch(excludeOf(repo), /docs\/STATUS_ARCHIVE/);
+});
+
+test('privateNotes re-run follows renamed state files from the config', () => {
+  const { repo, file } = setup({ privateNotes: true });
+  assert.strictEqual(apply(repo, file).code, 0);
+  const cfgPath = path.join(repo, '.remontoire.json');
+  const cfg = readJson(cfgPath);
+  cfg.state.status = 'notes/STATE.md';
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(excludeOf(repo), /^\/notes\/STATE\.md$/m);
+});
+
+test('without privateNotes there is no exclude and no state.private', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  assert.doesNotMatch(excludeOf(repo), /remontoire private notes/);
+  assert.ok(!('private' in readJson(path.join(repo, '.remontoire.json')).state));
+});
+
+test('privateNotes with a tracked PLAN.md prints the git rm --cached hint and does not untrack', () => {
+  const { repo, file } = setup({ privateNotes: true });
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), '- [ ] a\n');
+  fs.mkdirSync(path.join(repo, 'docs', 'specs'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs', 'specs', 's.md'), 's\n');
+  execFileSync('git', ['-C', repo, 'add', 'PLAN.md', 'docs/specs/s.md'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'plan'], { stdio: 'ignore' });
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /git rm -r --cached -- PLAN\.md docs\/specs\//);
+  assert.strictEqual(gitOut(repo, 'ls-files', 'PLAN.md', 'docs/specs/s.md'), 'PLAN.md\ndocs/specs/s.md');
+});
+
+test('rendered rules with privateNotes edit notes in place and never commit them', () => {
+  for (const mode of ['pr', 'local']) {
+    const a = { ...ANSWERS, mode, privateNotes: true };
+    const agents = render(fs.readFileSync(path.join(TEMPLATES, 'AGENTS.md'), 'utf8'), a);
+    assert.match(agents, /not tracked \(`state\.private`\): edit them in place in the main checkout and never commit or `git add -f` them/);
+    assert.doesNotMatch(agents, /may be committed on `main`/);
+    assert.doesNotMatch(agents, /stage only your own files|Stage only your own files/);
+    assert.match(agents, /Worktrees do not contain these files\. Briefs give workers the absolute path of the spec or plan in the main checkout/);
+    assert.match(agents, /hand edit of the notes in the `status-md` lock/);
+    assert.doesNotMatch(agents, /other docs on `main`/);
+    const ctx = render(fs.readFileSync(path.join(TEMPLATES, 'docs', 'AGENT_CONTEXT.md'), 'utf8'), a);
+    assert.match(ctx, /Worktrees do not contain these files\. Your brief gives the absolute path/);
+  }
+});
+
+test('rendered rules without privateNotes keep the commit rule and no private text', () => {
+  for (const mode of ['pr', 'local']) {
+    const agents = render(fs.readFileSync(path.join(TEMPLATES, 'AGENTS.md'), 'utf8'), { ...ANSWERS, mode });
+    assert.match(agents, /may be committed on `main`/);
+    assert.match(agents, /other docs on `main` in the `status-md` lock/);
+    assert.doesNotMatch(agents, /state\.private|Worktrees do not contain/);
+    assert.match(agents, mode === 'pr' ? /commit, then push\./ : /then commit\./);
+  }
 });

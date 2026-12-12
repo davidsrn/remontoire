@@ -27,8 +27,19 @@ process.stdin.on('end', async () => {
     const L = ap.limits(cwd);
     const f = path.join(ap.DIR, sid + '.seq');
     fs.mkdirSync(ap.DIR, { recursive: true });
+    const wakeFile = path.join(ap.DIR, sid + '.wake');
+    const pauseFile = path.join(ap.DIR, sid + '.pause');
+    const readWake = () => {
+      try { return JSON.parse(fs.readFileSync(wakeFile, 'utf8')); } catch (e) { return {}; }
+    };
+    const logWake = (patch) => {
+      try { fs.writeFileSync(wakeFile, JSON.stringify({ ...readWake(), ...patch })); } catch (e) {}
+    };
+    const cancelled = (reason) => logWake({ cancelledAt: new Date().toISOString(), reason });
     const seq = loadSeq(f) + 1;
     fs.writeFileSync(f, String(seq));
+    const pending = readWake();
+    if (pending.fireAt && !pending.firedAt && !pending.cancelledAt) cancelled('superseded by ' + input.hook_event_name + ' hook');
     const marker = path.join(ap.DIR, sid + '.usage-paused');
     if (input.hook_event_name === 'UserPromptSubmit' && !/<task-notification>|Subagent hand-back/.test(input.prompt || '') && !String(input.prompt || '').includes(MARK)) {
       try { fs.unlinkSync(marker); } catch (e) {}
@@ -40,23 +51,32 @@ process.stdin.on('end', async () => {
     if (done()) return;
     const { usageState } = require('../lib/usage');
     const waitReset = (u) => {
+      const ms = ap.msUntilReset(u.five_hour, L.padMs);
+      const mine = new Date().toISOString();
+      logWake({ scheduledAt: mine, fireAt: new Date(Date.now() + ms).toISOString(), firedAt: undefined, cancelledAt: undefined, reason: undefined });
+      const late = (reason) => {
+        if (readWake().scheduledAt === mine && !readWake().cancelledAt) cancelled(reason);
+      };
       setTimeout(async () => {
         try {
-          if (loadSeq(f) !== seq || !ap.isOn(sid)) return;
+          if (loadSeq(f) !== seq) return late('superseded by a later hook run');
+          if (!ap.isOn(sid)) return late('autopilot off');
           const s = await usageState();
-          if (s.kind === 'unavailable') return;
+          if (s.kind === 'unavailable') return late('usage unavailable');
           if (s.kind !== 'ok') {
             fs.writeFileSync(marker, 'x');
             return await resumeLoop();
           }
           const now = s.data;
-          if (ap.pct(now.seven_day) >= L.limit7d || (await spent(now)) || done()) return;
-          if (loadSeq(f) !== seq) return;
+          if (ap.pct(now.seven_day) >= L.limit7d || (await spent(now)) || done()) return late('weekly limit, budget spent or goal done');
+          if (loadSeq(f) !== seq) return late('superseded by a later hook run');
           fs.writeFileSync(f, String(seq + 1));
+          logWake({ firedAt: new Date().toISOString() });
+          try { fs.unlinkSync(pauseFile); } catch (e) {}
           process.stderr.write(MSG);
           process.exitCode = 2;
         } catch (e) {}
-      }, ap.msUntilReset(u.five_hour, L.padMs));
+      }, ms);
     };
     const resumeLoop = async () => {
       const deadline = Date.now() + 5.5 * 3600000;
@@ -81,6 +101,12 @@ process.stdin.on('end', async () => {
     };
     if (fs.existsSync(marker)) return await resumeLoop();
     const u = await ap.usage();
+    let pause = null;
+    try { pause = JSON.parse(fs.readFileSync(pauseFile, 'utf8')); } catch (e) {}
+    if (pause && pause.kind === '5h' && new Date(pause.until).getTime() > Date.now() && ap.pct(u.seven_day) < L.limit7d) {
+      if ((await spent(u)) || done()) return;
+      return waitReset({ ...u, five_hour: { ...u.five_hour, resets_at: pause.until } });
+    }
     if (ap.pct(u.seven_day) >= L.limit7d || ap.pct(u.five_hour) < L.limit5h || !u.five_hour.resets_at) return;
     if ((await spent(u)) || done()) return;
     waitReset(u);

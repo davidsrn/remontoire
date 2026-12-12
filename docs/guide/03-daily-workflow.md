@@ -98,6 +98,7 @@ If you enabled the optional `re-reviewer`, a small fix round (a diff under about
 Limits that keep this from looping:
 
 - At most 3 fix rounds per gate. If the gate or review is still red after 3 rounds in a row, the session stops instead of trying another round or a new approach. It writes a blocking entry in QUESTIONS.md with the gate, the last findings, what each round tried and the approach it would try next, sets STATUS.md to `BLOCKED`, and ends the run.
+- Exception: a reviewer may end a FAIL report with `READY_AFTER_FIXES: <list>`, but only when every blocking finding is mechanical and its exact fix is fully specified. If round 3 is red with that line, the session applies exactly the listed fixes, re-runs the gate and, if it passes, treats the review as passed without a 4th review round, logging one line in DECISIONS.md. If the gate fails or any finding is not on the list, the rule above applies.
 - If the same build or test error repeats twice, stop delegating and debug it in the main session.
 
 To save context, workers send build and test output to a file and bring back only the tail or the error lines.
@@ -142,11 +143,10 @@ For repos with no pull request flow. `rmt land` prints the steps:
 
 ```
 git -C <main checkout> merge --no-ff <branch>
-git -C <main checkout> push origin <base>     (only if there is an origin)
 git -C <main checkout> worktree remove <worktree>
 ```
 
-Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`). The main checkout must be on the base branch first, or it refuses.
+`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`). The main checkout must be on the base branch first, or it refuses.
 
 ### Cleaning up
 

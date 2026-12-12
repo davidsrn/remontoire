@@ -38,13 +38,14 @@ rmt config unset usage.sessionUsd
 |---|---|---|
 | `version` | `1` | Schema version. Leave it. |
 | `hosts` | `["claude", "antigravity"]` | Which harnesses the repo is set up for: any of `claude`, `antigravity`, `codex`, `cursor`, `copilot`. Chosen at `/workflow-init`, where it decides which files are scaffolded. At run time it only affects `rmt doctor`, which skips the usage, budget and plugin id checks when `claude` is not listed. Change it with `rmt config set hosts claude,codex` if you stop using a harness. |
+| `stack` | `""` | The stack chosen at `/workflow-init` (`node`, `python`, `java` or `none`). `rmt upgrade` reads it to render the stack-specific text (such as the Python worktree note) even when the repo has no CI workflow; configs without it fall back to the stack found in `ci.yml`. |
 | `host` | none | The older key: `"both"`, `"claude"` or `"antigravity"`. Still read and never rewritten; `hosts` wins when both are present. |
 
 ## git
 
 | Key | Default | What it changes | When to change it |
 |---|---|---|---|
-| `git.mode` | `"pr"` | How finished work lands. `pr`: `rmt land` pushes the branch and opens a pull request. `local`: `rmt land` prints the local `--no-ff` merge steps (`--run` executes them). `gitflow`: like `pr`, for a repo with a `dev` or `develop` branch. | Solo repo with no remote: `local`. Repo with `develop`: `gitflow`. |
+| `git.mode` | `"pr"` | How finished work lands. `pr`: `rmt land` pushes the branch and opens a pull request. `local`: `rmt land` prints the local `--no-ff` merge steps (`--run` executes them); it never pushes, and the rules `/workflow-init` renders never tell agents to pull or push. `gitflow`: like `pr`, for a repo with a `dev` or `develop` branch. | Solo repo with no remote: `local`. Repo with `develop`: `gitflow`. |
 | `git.base` | `"main"` | The branch pull requests target and worktrees branch from. `rmt doctor` checks it exists locally or on `origin`. | Your trunk is not `main`. |
 | `git.protected` | `["main"]` | Branches where `git commit` is guarded by the commit hook. | Add `main` alongside `develop` in gitflow. |
 | `git.allowOnProtected` | `[]` | Globs of files that may be committed directly on a protected branch. `/workflow-init` fills it with docs and config globs in `local` mode, or when you answer yes to docs-only commits. | You want to commit STATUS, PLAN and docs on `main` without a worktree. |
@@ -123,6 +124,7 @@ Example: a database migration lock that should never expire on its own, and shor
 |---|---|---|
 | `goal.check` | `""` | Default check command recorded by `rmt start` when setting the session goal (override per call with `--check <cmd>` or skip with `--no-check`). |
 | `goal.checkTimeoutSeconds` | `600` | How long `rmt goal done` lets the check command run before killing it and its child processes. Raise it for a slow test suite. |
+| `gate.parallel` | `false` | When `false`, `rmt goal done` takes the `gate` coord lock around the check, so gate runs from several worktrees queue instead of overloading the machine (it prints `waiting for gate lock held by <who> (<why>)` while it waits). Set `true` to run gates in parallel. The lock is only used when a coord directory exists. |
 
 ## models
 
@@ -146,6 +148,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `state.maxHandoffs` | `5` | Most handoffs kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.maxDated` | `30` | Most dated lines kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where rmt moves retired handoffs and the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
+| `state.private` | `false` | Keep the workflow notes (`state.status`, `state.plan`, `state.questions`, `state.archive`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/specs/`, `docs/superpowers/`) out of git. `rmt init` and `rmt upgrade` then add them to `.git/info/exclude` (never `.gitignore`) under a `# remontoire private notes` marker, and the rendered AGENTS.md tells agents to edit the notes in place in the main checkout and never commit them. `rmt handoff`, `rmt status tidy` and `rmt land` skip the commit for ignored files. Files that are already tracked stay tracked: `rmt init` prints the `git rm --cached` command to run, and `rmt doctor` fails while any remain. Set it with `rmt config set state.private true`, then run `rmt init` to write the exclude lines. |
 
 Change these only if your repo already uses other names. Note that the AGENTS.md you scaffolded still names the default files; edit it to match.
 

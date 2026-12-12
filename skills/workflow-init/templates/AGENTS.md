@@ -16,6 +16,8 @@ specs, reviews and debugging stuck problems.
 | Config | `.remontoire.json` | Git mode, effort routing, thresholds |
 
 Whoever adds or moves a spec or plan updates this table.
+{{#if privateNotes}}Worktrees do not contain these files. Briefs give workers the absolute path of the spec or plan in the main checkout; workers read it there and never copy it into the worktree.
+{{/if}}
 
 ## Design before code
 - Start non-trivial work with interrogation: ask clarifying questions and challenge assumptions with no code.
@@ -44,7 +46,9 @@ Whoever adds or moves a spec or plan updates this table.
    cannot spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
-   lint output; warnings count as FAIL.
+   lint output; warnings count as FAIL. `testCommand` may chain commands (`a && b && c`, run through bash), so put the
+   whole gate (tests, type check, lint, format check) in it. When the session goal has a `--check`, `rmt goal done` runs it and keeps the exit code. Make warnings fail
+   through tool flags (`-W error`, `--strict`, `--max-warnings 0`); never pipe gate output through `tail` or `grep`, a pipe hides the exit code.
 5. Land the branch: run `rmt land` and follow it. Record the task as done only once its merge is on `{{base}}`: tick the box in PLAN.md
    and add a dated one-sentence line with `rmt status add "<sentence>"`. `rmt land` retires the task's handoff.
    Never write done, merged or landed for work that is not on `{{base}}` yet.
@@ -60,12 +64,14 @@ Whoever adds or moves a spec or plan updates this table.
   - Non-blocking question: write it, keep working on other tasks.
   - Blocking: write it, set STATUS.md line 1 to `BLOCKED`, end the run.
 - Never implement anything from NICE_TO_HAVE.md; if a task tempts you there, note it in that file instead.
-- Never publish anything or push to a remote other than `origin`.
+{{#if remoteMode}}- Never publish anything or push to a remote other than `origin`.
+{{/if}}{{#if localMode}}- Never push, pull from or publish to any remote; this repo works in local mode (commits only).
+{{/if}}
 
 ## Context hygiene
 - Worker briefs start with "Read docs/AGENT_CONTEXT.md first" and give exact files, commands and the gate;
   ask for a report in the schema there.
-- Send build, test and log output to a file; bring back only `tail -30`, the error lines, or a grep.
+- Send build, test and log output to a file (`cmd > out.log 2>&1`), check the exit code, then read only `tail -30`, the error lines, or a grep of the file.
   Never paste full build or log output into context.
 - One topic per session. When switching topics or after a break of more than an hour, write the handoff and
   start a new session instead of continuing a large one.
@@ -76,18 +82,28 @@ Whoever adds or moves a spec or plan updates this table.
   3 rounds in a row, stop: do not start a 4th round or switch approach. Write a blocking entry in QUESTIONS.md
   (gate, the last findings or error lines, what each round tried, the approach you would try next), set
   STATUS.md line 1 to `BLOCKED`, and end the run.
+- Exception: if round 3 is red but the report ends with `READY_AFTER_FIXES: <list>`, apply exactly the listed fixes
+  (no other changes) and re-run the gate. If it passes, treat the review as passed without a 4th review round and log
+  one line in DECISIONS.md (date, task, fixes applied). If the gate fails or any finding is not on the list, the
+  BLOCKED rule above applies.
 - If the same build/test error repeats twice, stop delegating and debug it yourself.
 
 ## Engineering rules
 - Git mode: `{{mode}}`. Base branch: `{{base}}`. Merge policy: `{{merge}}`.
 - Never commit task work directly on `{{base}}`. Each task gets its own branch in a git worktree under
   `worktrees/<branch>`. Verify the gate there, then land it with `rmt land` and follow what it prints.
-- Exception: small edits to the repo rules and docs (PLAN, STATUS, DECISIONS, QUESTIONS) may be committed on `{{base}}`
-  when `.remontoire.json` allows it. Pull first, stage only your own files by path (`git add <path>`, never `-A`, `.` or
-  `commit -a`), commit, then push. When docs are allowed on `{{base}}`, do not edit those files on task branches; their copy
+{{#if privateNotes}}- Exception: PLAN, STATUS, DECISIONS, QUESTIONS and specs are not tracked (`state.private`): edit them in place in the main checkout and never commit or `git add -f` them.
+{{/if}}{{#if publicNotes}}- Exception: small edits to the repo rules and docs (PLAN, STATUS, DECISIONS, QUESTIONS) may be committed on `{{base}}`
+  when `.remontoire.json` allows it. {{/if}}{{#if publicRemote}}Pull first, stage only your own files by path (`git add <path>`, never `-A`, `.` or
+  `commit -a`), commit, then push.{{/if}}{{#if publicLocal}}Stage only your own files by path (`git add <path>`, never `-A`, `.` or
+  `commit -a`), then commit.{{/if}}{{#if publicNotes}} When docs are allowed on `{{base}}`, do not edit those files on task branches; their copy
   there goes stale as `{{base}}` moves.
-{{#if coordination}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
+{{/if}}{{#if coordRemote}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
   (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the push); `rmt status`, `handoff` and `land` lock themselves.
+{{/if}}{{#if coordLocal}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
+  (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the commit); `rmt status`, `handoff` and `land` lock themselves.
+{{/if}}{{#if coordPrivate}}- Several sessions share the main checkout: wrap every hand edit of the notes in the `status-md` lock
+  (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after); `rmt status`, `handoff` and `land` lock themselves.
 {{/if}}- Keep commits small, one task per commit.
 - Effort routing (3 tiers): tasks in `PLAN.md` may tag `[low]`, `[medium]`, or `[high]`. When untagged, classify before delegating without spawning a separate classifier: `low` for single-file doc/config/mechanical edits or small fix re-reviews (<100 lines); `medium` for standard 1-4 file tasks with clear specs; `high` for cross-cutting architecture, subtle invariants, whole-branch reviews, or debugging after 2 failed gate rounds. Set `models.forceEffort` (`"low"`, `"medium"`, or `"high"`) in `.remontoire.json` to override all delegated tiers; hooks enforce it.
 {{#if plannerModel}}- Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.

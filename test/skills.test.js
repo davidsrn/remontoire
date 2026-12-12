@@ -7,7 +7,7 @@ const ROOT = path.resolve(__dirname, '..');
 const dir = path.join(ROOT, 'skills');
 const cliSrc = fs.readFileSync(path.join(ROOT, 'lib', 'cli.js'), 'utf8');
 const known = new Set([...cliSrc.match(/const COMMANDS = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
-const SIDE_EFFECT = ['handoff', 'land', 'broadcast', 'autopilot', 'effort', 'goal', 'coord', 'config', 'welcome', 'start'];
+const SIDE_EFFECT = ['handoff', 'land', 'broadcast', 'autopilot', 'effort', 'goal', 'coord', 'config', 'welcome', 'start', 'upgrade'];
 const NO_ARGS = "If no arguments were passed, take them from the user's request.";
 
 test('commands/ no longer exists', () => {

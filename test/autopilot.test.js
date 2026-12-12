@@ -170,3 +170,25 @@ test('gate prints the seconds until blockedUntil while limited', () => {
 test('gate stops on API billing even with a lockout cached', () => {
   assert.strictEqual(gate('', { ...lockedHome(120000), ANTHROPIC_API_KEY: 'sk-test' }), 'stop');
 });
+
+test('status shows the pause and the wake log', () => {
+  const dir = path.join(tmpRepo(), 'flags');
+  const env = { AUTOPILOT_DIR: dir, CLAUDE_CODE_SESSION_ID: 's-2', RMT_USAGE_JSON: use(10, 10) };
+  runRmt(['autopilot', 'on'], { env });
+  let out = runRmt(['autopilot', 'status'], { env }).stdout;
+  assert.match(out, /^pause: none$/m);
+  assert.match(out, /^next wake: none$/m);
+  assert.match(out, /^last wake: none$/m);
+  const until = new Date(Date.now() + 3600000).toISOString();
+  fs.writeFileSync(path.join(dir, 's-2.pause'), JSON.stringify({ kind: '5h', until, at: new Date().toISOString(), pct: 97 }));
+  fs.writeFileSync(path.join(dir, 's-2.wake'), JSON.stringify({ scheduledAt: new Date().toISOString(), fireAt: until }));
+  out = runRmt(['autopilot', 'status'], { env }).stdout;
+  assert.match(out, /^pause: 5h until \d\d:\d\d/m);
+  assert.match(out, /^next wake: \d\d:\d\d/m);
+  fs.writeFileSync(path.join(dir, 's-2.wake'), JSON.stringify({ scheduledAt: new Date().toISOString(), fireAt: until, firedAt: new Date().toISOString() }));
+  out = runRmt(['autopilot', 'status'], { env }).stdout;
+  assert.match(out, /^next wake: none$/m);
+  assert.match(out, /^last wake: \d\d:\d\d/m);
+  runRmt(['autopilot', 'off'], { env });
+  assert.ok(!fs.existsSync(path.join(dir, 's-2.pause')));
+});

@@ -37,7 +37,7 @@ test('all ok in a configured pr repo', () => {
   const r = runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0) }) });
   assert.strictEqual(r.code, 0, r.stdout);
   const lines = r.stdout.trim().split('\n');
-  assert.strictEqual(lines.length, 12);
+  assert.strictEqual(lines.length, 13);
   for (const l of lines) assert.match(l, /^OK   /);
   assert.match(lines[0], /^OK   node: /);
   assert.match(r.stdout, /^OK   base branch: main$/m);
@@ -283,6 +283,26 @@ test('git hook line: ours without rmt on PATH fails', () => {
   assert.match(r.stdout, /^FAIL git hook: rmt not on PATH/m);
 });
 
+test('git hook line: stale hook of ours fails', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  fs.writeFileSync(gitHookState(repo).path, '#!/bin/sh\n# rmt guard-commit\ncommand -v rmt >/dev/null 2>&1 || exit 0\nrmt guard-commit --msg-file "$1"\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL git hook: commit-msg hook is outdated, run rmt init$/m);
+});
+
+test('git hook line: rmt on PATH that does not run fails', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fakermt-'));
+  fs.writeFileSync(path.join(bin, 'rmt'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'rmt.cmd'), '@exit /b 1\r\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ PATH: bin + path.delimiter + process.env.PATH }) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL git hook: rmt on PATH does not run \(dangling shim\?\), reinstall: npm install -g remontoire$/m);
+});
+
 test('git hook line: foreign hook fails unless it calls rmt guard-commit', () => {
   const repo = tmpRepo();
   configure(repo, 'local');
@@ -353,15 +373,93 @@ test('doctor flags old AGENTS.md wording', () => {
   fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'write a handoff of at most 5 lines at the top\n');
   let r = runRmt(['doctor'], { cwd: repo, env: env() });
   assert.strictEqual(r.code, 1);
-  assert.match(r.stdout, /^FAIL AGENTS\.md handoff text: old hand-edit STATUS rules; replace with the text printed by rmt doctor --agents-text$/m);
+  assert.match(r.stdout, /^FAIL AGENTS\.md handoff text: old hand-edit STATUS rules; replace with the text printed by rmt doctor --agents-text, or run \/rmt:upgrade$/m);
   fs.writeFileSync(path.join(repo, 'AGENTS.md'), 'rmt handoff only\n');
   r = runRmt(['doctor'], { cwd: repo, env: env() });
   assert.strictEqual(r.code, 0, r.stdout);
   assert.match(r.stdout, /^OK   AGENTS\.md handoff text: current$/m);
 });
 
+function templatesRepo(templates) {
+  const repo = statusRepo(null);
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, git: { mode: 'local' }, state: templates ? { templates } : {} }));
+  return repo;
+}
+
+test('doctor templates current', () => {
+  const repo = templatesRepo({ version: require('../package.json').version });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   templates: current$/m);
+});
+
+test('doctor templates old', () => {
+  const repo = templatesRepo({ version: '1.0.0' });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   templates: from 1\.0\.0, run \/rmt:upgrade$/m);
+});
+
+test('doctor templates newer', () => {
+  const repo = templatesRepo({ version: '99.0.0' });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.match(r.stdout, /^OK   templates: from 99\.0\.0, newer than this plugin; update the plugin$/m);
+});
+
+test('doctor templates unknown', () => {
+  const repo = templatesRepo(null);
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   templates: unknown version, run \/rmt:upgrade$/m);
+});
+
 test('doctor --agents-text prints the replacement', () => {
   const r = runRmt(['doctor', '--agents-text'], { cwd: tmpRepo(), env: env() });
   assert.strictEqual(r.code, 0);
   assert.strictEqual(r.stdout, require('../lib/statusfile').AGENTS_STATUS_TEXT + '\n');
+});
+
+function privateRepo(extra = {}) {
+  const repo = hooked(tmpRepo());
+  fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ version: 1, git: { mode: 'local' }, state: { private: true, ...extra } }));
+  return repo;
+}
+
+const EXCLUDE = '# remontoire private notes\n/STATUS.md\n/PLAN.md\n/QUESTIONS.md\n/docs/STATUS_ARCHIVE.md\n/DECISIONS.md\n/NICE_TO_HAVE.md\n/docs/specs/\n/docs/superpowers/\n';
+
+test('doctor private notes: absent when state.private is off', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.doesNotMatch(r.stdout, /private notes/);
+});
+
+test('doctor private notes: clean passes', () => {
+  const repo = privateRepo();
+  fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), EXCLUDE);
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   private notes: .+$/m);
+});
+
+test('doctor private notes: a tracked private file fails with the git rm hint', () => {
+  const repo = privateRepo();
+  fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), EXCLUDE);
+  fs.mkdirSync(path.join(repo, 'docs', 'specs'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), 'p\n');
+  fs.writeFileSync(path.join(repo, 'docs', 'specs', 's.md'), 's\n');
+  require('child_process').execFileSync('git', ['-C', repo, 'add', '-f', 'PLAN.md', 'docs/specs/s.md'], { stdio: 'ignore' });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL private notes: .*tracked.*git rm -r --cached -- PLAN\.md docs\/specs\/$/m);
+});
+
+test('doctor private notes: an unignored private path fails with the init hint', () => {
+  const repo = privateRepo();
+  fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), '/STATUS.md\n/PLAN.md\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL private notes: QUESTIONS\.md.*docs\/specs\/.* not ignored, run rmt init$/m);
+  assert.doesNotMatch(r.stdout.match(/^FAIL private notes: .*$/m)[0], /STATUS\.md,|\/PLAN/);
 });

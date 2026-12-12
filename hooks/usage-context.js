@@ -23,7 +23,8 @@ process.stdin.on('end', async () => {
     const { winPath } = require('../lib/git');
     const ev = input.hook_event_name;
     if (ev === 'UserPromptSubmit') {
-      if (!/<task-notification>|Subagent hand-back/.test(input.prompt || '')) return;
+      const sidp = input.session_id ? String(input.session_id).replace(/[^\w-]/g, '') : '';
+      if (!/<task-notification>|Subagent hand-back/.test(input.prompt || '') && !ap.isOn(input.session_id) && !(sidp && fs.existsSync(path.join(ap.DIR, sidp + '.pause')))) return;
     } else if (ev === 'PreToolUse') {
       if ((input.tool_input && input.tool_input.subagent_type) === 'web-fetch') return;
     } else return;
@@ -53,6 +54,35 @@ process.stdin.on('end', async () => {
     if (found && s.kind === 'ok' && marker) {
       try { fs.unlinkSync(marker); } catch (e) {}
     }
+    const pauseFile = sid ? path.join(ap.DIR, sid + '.pause') : '';
+    const writePause = (kind, w) => {
+      if (!pauseFile || !w || !w.resets_at) return;
+      try {
+        fs.mkdirSync(ap.DIR, { recursive: true });
+        fs.writeFileSync(pauseFile, JSON.stringify({ kind, until: new Date(w.resets_at).toISOString(), at: new Date().toISOString(), pct: Math.round(ap.pct(w)) }));
+      } catch (e) {}
+    };
+    const pauseNote = () => {
+      if (!pauseFile) return '';
+      let p;
+      try { p = JSON.parse(fs.readFileSync(pauseFile, 'utf8')); } catch (e) { return ''; }
+      const until = new Date(p.until).getTime();
+      if (!(Date.now() >= until)) return '';
+      const drop = () => { try { fs.unlinkSync(pauseFile); } catch (e) {} };
+      if (!u || s.kind !== 'ok') {
+        drop();
+        return 'The ' + p.kind + ' pause expired at ' + hhmm(until) + ' and usage cannot be read now: run `rmt usage` before obeying it.';
+      }
+      if (p.kind === '5h') {
+        const L = ap.limits(cwd);
+        const now = Math.round(ap.pct(u.five_hour));
+        if (now >= L.limit5h) return '5h reset passed but usage is still ' + now + '%: the pause stands until it drops below ' + L.limit5h + '%.';
+        drop();
+        return '5h reset passed (now ' + now + '%). Autopilot resumed: the earlier pause no longer applies; continue from the STATUS handoff.';
+      }
+      drop();
+      return 'The ' + p.kind + ' pause expired at ' + hhmm(until) + ': run `rmt usage` before obeying it.';
+    };
     let ladder = '';
     let ladderDeny = false;
     if (found && (s.kind === 'stale' || s.kind === 'limited')) {
@@ -103,6 +133,8 @@ process.stdin.on('end', async () => {
     }
     const cp = checkpoint();
     if (cp) extra.push(cp);
+    const pn = pauseNote();
+    if (pn) extra.push(pn);
     if (!u) {
       if (ladder) {
         const text = [ladder, ...extra].join(' ');
@@ -130,13 +162,19 @@ process.stdin.on('end', async () => {
       const c = config.usage.contextAt;
       const L = ap.limits(cwd);
       msg += ' Rules: >' + (c[1] ?? 80) + '% hand off only ~5 min tasks, >=' + (c[2] ?? 90) + '% launch nothing new, >=' + config.usage.wrapUpAt + '% wrap up (commit, STATUS handoff, continuation prompt).';
-      if (!ap.isOn(input.session_id) && pct > (c[1] ?? 80) && pct < config.usage.wrapUpAt) msg += ' Past the hand-off threshold with work left: suggest a new session now (commit and push in-flight branches, write the STATUS handoff, give the user a self-contained continuation prompt) rather than waiting for the reset.';
+      if (!ap.isOn(input.session_id) && pct > (c[1] ?? 80) && pct < config.usage.wrapUpAt) msg += ' Past the hand-off threshold with work left: suggest a new session now (commit in-flight branches' + (config.git.mode === 'local' ? '' : ' and push') + ', write the STATUS handoff, give the user a self-contained continuation prompt) rather than waiting for the reset.';
       limit = config.usage.denyAgentAt;
       if (ap.isOn(input.session_id)) {
         limit = L.limit5h;
         msg += ' Autopilot is on (' + line('7d', u.seven_day) + ').';
-        if (ap.pct(u.seven_day) >= L.limit7d) msg += ' Weekly usage >= ' + L.limit7d + '%: there will be no resume. Let running workers finish, commit, write the STATUS handoff, run `rmt autopilot off`, send the user a one-line push notification (PushNotification tool) that autopilot stopped at the weekly limit, and end.';
-        else if (pct >= L.limit5h) msg += ' 5h >= ' + L.limit5h + '%: pause. Launch nothing new, let running workers finish, commit, write the STATUS handoff, send the user a one-line push notification (PushNotification tool) that you paused until ' + line('5h', u.five_hour).replace(/^.*resets /, '').replace(')', '') + ', and end the turn; a hook wakes you after the 5h reset to continue.';
+        if (ap.pct(u.seven_day) >= L.limit7d) {
+          msg += ' Weekly usage >= ' + L.limit7d + '%: there will be no resume. Let running workers finish, commit, write the STATUS handoff, run `rmt autopilot off`, send the user a one-line push notification (PushNotification tool) that autopilot stopped at the weekly limit, and end.';
+          writePause('7d', u.seven_day);
+        } else if (pct >= L.limit5h) {
+          msg += ' 5h >= ' + L.limit5h + '%: pause. Launch nothing new, let running workers finish, commit, write the STATUS handoff, send the user a one-line push notification (PushNotification tool) that you paused until ' + line('5h', u.five_hour).replace(/^.*resets /, '').replace(')', '') + ', and end the turn; a hook wakes you after the 5h reset to continue.';
+          if (u.five_hour.resets_at) msg += ' You are paused until ' + hhmm(new Date(u.five_hour.resets_at).getTime()) + '; after that time this pause no longer applies: run `rmt usage` before obeying it.';
+          writePause('5h', u.five_hour);
+        }
       }
     }
     if (ladder) msg += ' ' + ladder;

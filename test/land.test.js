@@ -46,7 +46,7 @@ test('rmt land', async (t) => {
     const r = runRmt(['land'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 0, r.stderr);
     assert.match(r.stdout, /merge --no-ff feat/);
-    assert.match(r.stdout, /push origin main/);
+    assert.doesNotMatch(r.stdout, /push/);
     assert.match(r.stdout, /worktree remove/);
     assert.doesNotMatch(r.stdout, /Task landed/);
     assert.strictEqual(g(s.repo, 'branch', '--merged', 'main').includes('feat'), false);
@@ -63,9 +63,43 @@ test('rmt land', async (t) => {
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 0, r.stderr);
     assert.ok(g(s.repo, 'log', 'main', '--format=%s').includes('feat work'));
-    assert.ok(g(s.repo, 'log', 'origin/main', '--format=%s').includes('feat work'));
     assert.ok(!fs.existsSync(s.wt));
     assert.match(r.stdout, /Task landed \(no STATUS\.md, nothing retired\)/);
+  });
+
+  await t.test('local --run warns but succeeds when worktree remove fails after merge', () => {
+    const s = setup({ git: { mode: 'local' }, branch: 'feature/M21.62-T1-x', plan: '- [ ] M21.62 Build\n  - [ ] T1 [medium] going train\n' });
+    fs.writeFileSync(path.join(s.wt, 'scratch.txt'), 'uncommitted\n');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stderr, /rmt land: merged, but could not remove worktree .*feat.* \(in use\?\); remove it later with rmt land --cleanup or by hand/);
+    assert.match(r.stdout, /PLAN TICK MISSING/);
+    assert.match(r.stdout, /Task landed/);
+    assert.ok(g(s.repo, 'log', 'main', '--format=%s').includes('feat work'));
+    assert.ok(fs.existsSync(path.join(s.wt, 'scratch.txt')));
+  });
+
+  await t.test('local --run still fails when the merge fails', () => {
+    const s = setup({ git: { mode: 'local' } });
+    fs.writeFileSync(path.join(s.repo, 'f.txt'), 'conflict\n');
+    g(s.repo, 'add', '-A');
+    g(s.repo, 'commit', '-m', 'conflicting');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stderr, /rmt land: failed: git merge/);
+    assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('local --run never pushes to origin', () => {
+    const s = setup({ git: { mode: 'local' } });
+    g(s.repo, 'push', 'origin', 'main');
+    const before = g(s.repo, 'rev-parse', 'origin/main');
+    const bare = g(s.repo, 'remote', 'get-url', 'origin');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /push/);
+    assert.strictEqual(g(bare, 'rev-parse', 'main'), before);
+    assert.notStrictEqual(g(s.repo, 'rev-parse', 'main'), before);
   });
 
   await t.test('local --run refuses when main checkout is not on base', () => {
@@ -519,16 +553,16 @@ test('rmt land', async (t) => {
 
   const allow = { mode: 'local', allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] };
 
-  await t.test('land --run pushes the STATUS commit to origin', () => {
+  await t.test('land --run commits the STATUS retirement locally without pushing', () => {
     const s = setup({ git: allow });
     statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF w 2026-12-01 [feat]: doing it\n', false);
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 0, r.stderr);
-    assert.strictEqual(g(s.repo, 'rev-parse', 'main'), g(s.repo, 'rev-parse', 'origin/main'));
-    assert.match(g(s.repo, 'log', 'origin/main', '--format=%s'), /retire landed handoffs/);
+    assert.match(g(s.repo, 'log', 'main', '--format=%s'), /retire landed handoffs/);
+    assert.strictEqual(g(s.repo, 'ls-remote', 'origin'), '');
   });
 
-  await t.test('land --cleanup commits STATUS, does not push, and prints the push hint', () => {
+  await t.test('land --cleanup commits STATUS, does not push, and prints no push hint in local mode', () => {
     const s = setup({ git: allow });
     statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF w 2026-12-01 [feat]: doing it\n', false);
     g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feat');
@@ -537,7 +571,7 @@ test('rmt land', async (t) => {
     assert.strictEqual(r.code, 0, r.stderr);
     assert.match(g(s.repo, 'log', 'main', '--format=%s'), /retire landed handoffs/);
     assert.notStrictEqual(g(s.repo, 'rev-parse', 'main'), g(s.repo, 'rev-parse', 'origin/main'));
-    assert.match(r.stdout, /STATUS change committed on main; push it with git push origin main/);
+    assert.doesNotMatch(r.stdout, /push/);
   });
 
   await t.test('land --run survives a failing STATUS commit', () => {
@@ -547,7 +581,7 @@ test('rmt land', async (t) => {
     fs.writeFileSync(hook, '#!/bin/sh\necho nope >&2\nexit 1\n', { mode: 0o755 });
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 0, r.stderr);
-    assert.ok(g(s.repo, 'log', 'origin/main', '--format=%s').includes('feat work'));
+    assert.ok(g(s.repo, 'log', 'main', '--format=%s').includes('feat work'));
     assert.match(r.stdout, /Task landed, but STATUS\.md was not updated \(the STATUS commit failed: /);
   });
 
@@ -579,6 +613,35 @@ test('rmt land', async (t) => {
     assert.strictEqual(r.code, 0, r.stderr);
     assert.match(r.stdout, /Task landed \(no STATUS\.md, nothing retired\)/);
     assert.doesNotMatch(r.stdout, /was retired and a dated line added/);
+  });
+
+  const privateRepo = (s) => {
+    const answers = path.join(path.dirname(s.repo), 'answers.json');
+    fs.writeFileSync(answers, JSON.stringify({ project: 'p', testCommand: 'npm test', mode: 'local', base: 'main', merge: 'human', privateNotes: true }));
+    const r = runRmt(['init', answers, '--apply'], { cwd: s.repo });
+    assert.strictEqual(r.code, 0, r.stderr);
+  };
+
+  await t.test('land --run on a privateNotes repo retires into STATUS and the archive without committing', () => {
+    const s = setup({ git: { mode: 'local', protected: ['main'] }, branch: 'feat' });
+    privateRepo(s);
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF w 2026-12-01 [feat]: doing it\n');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /Task landed: its STATUS handoff was retired and a dated line added/);
+    assert.doesNotMatch(g(s.repo, 'log', 'main', '--format=%s'), /retire landed handoffs/);
+    assert.match(fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8'), /: feat landed$/m);
+    assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF w 2026-12-01 \[feat\]: doing it/);
+    assert.strictEqual(g(s.repo, 'ls-files', 'STATUS.md', 'docs/STATUS_ARCHIVE.md'), '');
+  });
+
+  await t.test('land --run on a privateNotes repo reads PLAN from the main checkout', () => {
+    const s = setup({ git: { mode: 'local' }, branch: 'feature/M21.62-T1-x' });
+    privateRepo(s);
+    fs.writeFileSync(path.join(s.repo, 'PLAN.md'), '- [ ] M21.62 Build\n  - [ ] T1 [medium] going train\n');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /PLAN TICK MISSING: PLAN\.md \(not tracked\) still has "M21\.62 T1 \[medium\] going train".*in place in the main checkout/);
   });
 
   await t.test('outside git exits 3', () => {

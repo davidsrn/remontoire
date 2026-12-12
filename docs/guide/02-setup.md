@@ -26,6 +26,8 @@ Or from a local checkout. Clone the repository, then:
 
 Upgrading from the old `remontoire@remontoire` install: run `/plugin uninstall remontoire@remontoire` first, then `/plugin install rmt@remontoire`. With both installed every hook runs twice. Rename any `remontoire:` permission rules in your Claude Code settings to `rmt:`. Repos set up with `/workflow-init` need no changes.
 
+After updating the plugin, run `/rmt:upgrade` in a repo set up earlier to bring its `AGENTS.md`, agents and other scaffolded files up to the new templates; `rmt doctor` shows which version the repo was set up with.
+
 Optional, for finding code without grepping or reading whole files: the Greptile plugin, whose per-repo knowledge base the main session and workers can search before opening files (needs a Greptile account, and the repo is indexed on Greptile's service), or `ctags` for a local symbol index. remontoire bundles neither.
 
 Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash tool, so agents can call `rmt` right away. That is not true everywhere. See [Global rmt](#global-rmt-npm-install--g--npm-link-and-why) below.
@@ -120,8 +122,8 @@ What each answer changes:
 |---|---|
 | `project` | One-line description written into AGENTS.md and other templates. |
 | `hosts` | Any of `claude`, `antigravity`, `codex`, `cursor`, `copilot`; the discovered list is the default (Claude Code and Antigravity, plus each of the others whose folder or instructions file the repo already has). Decides which host files are scaffolded. The older `host` key (`both`, `claude`, `antigravity`) is still read. |
-| `testCommand` | The gate in AGENTS.md and the command in the CI workflow. |
-| `stack`, `preTest` | Asked only when `ci` is on. `stack` is `node`, `python`, `java` or `none` (discovered, you confirm it) and picks the toolchain setup in the CI workflow. `preTest` is an optional command CI runs before the tests, such as code generation; leave it empty for none. |
+| `testCommand` | The gate in AGENTS.md and the command in the CI workflow. It runs through bash, so it may chain commands (`pytest -q && mypy --strict && ruff check`); put the full gate in it. Make warnings fail with tool flags, not by piping into `tail` or `grep`, which hides the exit code. |
+| `stack`, `preTest` | `stack` is `node`, `python`, `java` or `none` (discovered, you confirm it); it picks the toolchain setup in the CI workflow and, for `python`, adds the editable-install worktree note to AGENT_CONTEXT.md. `preTest` is asked only when `ci` is on; it is an optional command CI runs before the tests, such as code generation; leave it empty for none. |
 | `mode` | `pr` (default), `local` or `gitflow`. How work is landed. See [Daily workflow](03-daily-workflow.md#landing-work). |
 | `base` | The base branch, default `main`. It becomes the protected branch. In `gitflow` mode `main` is protected as well. |
 | `merge` | `human` (default) or `auto`. With `auto`, a delegated reviewer posts PASS or FAIL on the PR and the main session merges on PASS and green checks. |
@@ -132,6 +134,7 @@ What each answer changes:
 | `reReviewer` | Also scaffold the cheaper `re-reviewer` agent. |
 | `ci` | Write `.github/workflows/ci.yml`, which runs the test command on pull requests. It sets up the toolchain for `stack` first: Node from `.nvmrc` (else the latest LTS), Python 3, or Java 17 (plus Gradle setup when the test command mentions gradle or the repo has `gradlew`). |
 | `docsOnProtected` | Allow docs-only commits directly on the protected branch. Always on in `local` mode. |
+| `privateNotes` | Keep PLAN, STATUS, QUESTIONS, DECISIONS, NICE_TO_HAVE, the archive and `docs/specs/` plus `docs/superpowers/` out of git (default no; always no in auto mode). Written as `state.private` in the config. `rmt init` adds them to `.git/info/exclude`, so they stay on this machine only, and prints `git rm --cached` for any that are already tracked. AGENTS.md, CLAUDE.md, `docs/AGENT_CONTEXT.md`, `.claude/` and `.remontoire.json` stay tracked. Worktrees do not contain the notes, so briefs give workers the absolute path in the main checkout. |
 | `sessionUsd`, `sessionPct` | The per-session budget. See [Usage limits](05-usage-and-autopilot.md). |
 | `statusLine` | Set or wrap the Claude Code status line so spend is recorded. |
 

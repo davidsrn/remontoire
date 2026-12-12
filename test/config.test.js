@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { tmpRepo } = require('./helpers');
-const { loadConfig, CONFIG_VERSION, EFFORT_TIERS, forcedEffort, resolveEffort, resolveModel, HOSTS, hostList, hasModelTable } =require('../lib/config');
+const { loadConfig, CONFIG_VERSION, EFFORT_TIERS, forcedEffort, resolveEffort, resolveModel, HOSTS, hostList, hasModelTable, DEFAULTS } =require('../lib/config');
 
 function writeCfg(dir, text) {
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
@@ -266,4 +266,9 @@ test('rmt config', async (t) => {
     assert.strictEqual(rmt(repo, 'get').code, 2);
     assert.strictEqual(runRmt(['config', 'show'], { cwd: path.dirname(repo) }).code, 3);
   });
+});
+
+test('defaults include template state', () => {
+  assert.deepStrictEqual(DEFAULTS.state.templates, {});
+  assert.deepStrictEqual(DEFAULTS.state.templateHashes, {});
 });

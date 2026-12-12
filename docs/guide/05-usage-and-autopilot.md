@@ -138,7 +138,7 @@ rmt autopilot gate
 
 - `on` sets a flag for this session only, keyed by its session id. It refuses if usage cannot be read (below), and prints a note and proceeds if the endpoint is only temporarily failing.
 - `off` removes the flag.
-- `status` prints the flag and the active limits, for example `autopilot on (pause at 5h >= 80%, no resume at 7d >= 90%)`.
+- `status` prints the flag and the active limits, for example `autopilot on (pause at 5h >= 80%, no resume at 7d >= 90%)`, then three lines: `pause:` (kind and end time, or `none`), `next wake:` (the scheduled wake time, or `none`) and `last wake:` (when the last wake fired, or `none`).
 - `gate` prints what the pacing logic would do right now: `0` (go ahead), a number of seconds to wait, or `stop`. It prints `stop` when the weekly limit is hit, the session budget is spent, the session goal is done, or usage is unreadable. During a lockout it prints the seconds until the lockout ends.
 
 Setting `AUTOPILOT=1` in the environment forces autopilot on for every session that sees it.
@@ -154,6 +154,8 @@ While autopilot is on, with 5-hour usage at or above `autopilot.pause5h`:
 3. At that point it reads usage again. If the weekly limit is not hit, the budget is not spent and the goal is not done, it wakes the session with a message telling it to check `git status` and running workers, re-read STATUS.md and PLAN.md, and continue from the handoff.
 
 Two details worth knowing. The Stop hook only waits when usage is already at or above the threshold at the moment the turn ends. If you are at 60% and the session simply finishes, nothing is scheduled; autopilot does not keep an idle session running. And if you type a prompt while a wake is pending, the pending wake is cancelled, since you are driving again. A new one is scheduled at the next Stop.
+
+The pause is also stored per session. While autopilot is on, every prompt you type gets the `Session usage 5h` line, and once the stored reset time has passed the next hook run tells the session whether the pause is over (usage back under the threshold), still holds, or has expired with usage unreadable, in which case it must run `rmt usage` before obeying the old pause text. This covers a wake that never arrived. The wake is logged in `<session>.wake` next to the flag, and `rmt autopilot status` shows it.
 
 The Stop hook has a 5.5 hour timeout, which covers the longest possible wait for a 5-hour window.
 
