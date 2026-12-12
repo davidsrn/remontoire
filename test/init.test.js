@@ -688,3 +688,22 @@ test('drift hint points to upgrade', () => {
   const r = runRmt(['init', file], { cwd: repo });
   assert.match(r.stdout, /AGENTS\.md {2}\(run \/rmt:upgrade\)/);
 });
+
+test('re-running init keeps an owner-edited AGENTS.md line and lists it as drift', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  const agents = path.join(repo, 'AGENTS.md');
+  const nice = '- Never implement anything from NICE_TO_HAVE.md; if a task tempts you there, note it in that file instead.';
+  const owner = '- Implement NICE_TO_HAVE.md items only when the owner names them in the task.';
+  const text = fs.readFileSync(agents, 'utf8');
+  assert.ok(text.includes(nice));
+  const edited = text.replace(nice, owner);
+  fs.writeFileSync(agents, edited);
+  for (const args of [[], ['--apply']]) {
+    const r = runRmt(['init', file, ...args], { cwd: repo });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /Drift from current templates:\n {2}AGENTS\.md {2}\(run \/rmt:upgrade\)/);
+    assert.doesNotMatch(r.stdout, /Conflicts/);
+    assert.strictEqual(fs.readFileSync(agents, 'utf8'), edited);
+  }
+});
