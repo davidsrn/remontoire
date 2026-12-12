@@ -235,9 +235,9 @@ test('done: gate lock is released after a failing check', () => {
 
 test('done: waits for a held gate lock and says who holds it', () => {
   const t = gateSetup();
-  fs.mkdirSync(t.lock);
-  fs.writeFileSync(path.join(t.lock, 'owner'), 'other\nfull suite\n/x\n' + Math.floor(Date.now() / 1000) + '\n3\n');
   t.goal(['set', 'x', '--check', 'node -e 0']);
+  fs.mkdirSync(t.lock);
+  fs.writeFileSync(path.join(t.lock, 'owner'), 'other\nfull suite\n/x\n' + Math.floor(Date.now() / 1000) + '\n6\n');
   const r = t.goal(['done']);
   assert.strictEqual(r.code, 0, r.stdout + r.stderr);
   assert.match(r.stderr, /waiting for gate lock held by other \(full suite\)/);
