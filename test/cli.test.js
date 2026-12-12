@@ -13,6 +13,13 @@ test('rmt help exits 0 and lists every command, goal budget statusline included'
   for (const n of ['usage', 'coord', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal', 'config', 'guard-commit', 'start', 'status', 'handoff', 'upgrade']) assert.ok(r.stdout.includes(n), n);
 });
 
+test('rmt --version prints the package version', () => {
+  const r = runRmt(['--version']);
+  assert.strictEqual(r.code, 0);
+  assert.strictEqual(r.stdout.trim(), require('../package.json').version);
+  assert.strictEqual(runRmt(['-v']).stdout.trim(), require('../package.json').version);
+});
+
 test('rmt bogus exits 3', () => {
   assert.strictEqual(runRmt(['bogus']).code, 3);
 });

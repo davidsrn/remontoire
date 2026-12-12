@@ -283,6 +283,26 @@ test('git hook line: ours without rmt on PATH fails', () => {
   assert.match(r.stdout, /^FAIL git hook: rmt not on PATH/m);
 });
 
+test('git hook line: stale hook of ours fails', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  fs.writeFileSync(gitHookState(repo).path, '#!/bin/sh\n# rmt guard-commit\ncommand -v rmt >/dev/null 2>&1 || exit 0\nrmt guard-commit --msg-file "$1"\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL git hook: commit-msg hook is outdated, run rmt init$/m);
+});
+
+test('git hook line: rmt on PATH that does not run fails', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fakermt-'));
+  fs.writeFileSync(path.join(bin, 'rmt'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'rmt.cmd'), '@exit /b 1\r\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env({ PATH: bin + path.delimiter + process.env.PATH }) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL git hook: rmt on PATH does not run \(dangling shim\?\), reinstall: npm install -g remontoire$/m);
+});
+
 test('git hook line: foreign hook fails unless it calls rmt guard-commit', () => {
   const repo = tmpRepo();
   configure(repo, 'local');
