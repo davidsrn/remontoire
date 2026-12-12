@@ -45,7 +45,7 @@ Whoever adds or moves a spec or plan updates this table.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
    lint output; warnings count as FAIL. `testCommand` may chain commands (`a && b && c`, run through bash), so put the
-   whole gate (tests, type check, lint, format check) in it. Run the gate with `rmt goal done`: it keeps the exit code. Make warnings fail
+   whole gate (tests, type check, lint, format check) in it. When the session goal has a `--check`, `rmt goal done` runs it and keeps the exit code. Make warnings fail
    through tool flags (`-W error`, `--strict`, `--max-warnings 0`); never pipe gate output through `tail` or `grep`, a pipe hides the exit code.
 5. Land the branch: run `rmt land` and follow it. Record the task as done only once its merge is on `{{base}}`: tick the box in PLAN.md
    and add a dated one-sentence line with `rmt status add "<sentence>"`. `rmt land` retires the task's handoff.

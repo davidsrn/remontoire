@@ -11,7 +11,7 @@ Read this first. Then read only the files named in your brief.
 
 ## Rules
 - Do the one task in your brief. Do not spawn subagents.
-- Test command: `{{testCommand}}` (gate passes only with 0 failures and 0 warnings; warnings count as FAIL). It may chain several commands with `&&`; run all of it. `rmt goal done` runs the goal check with the exit code intact.
+- Test command: `{{testCommand}}` (gate passes only with 0 failures and 0 warnings; warnings count as FAIL). It may chain several commands with `&&`; run all of it.
 - Make warnings fail through tool flags (`-W error`, `--strict`, `--max-warnings 0`); never pipe gate output through `tail` or `grep`, a pipe hides the exit code.
 - Send long output to a file (`cmd > out.log 2>&1`), check the exit code, then report only the tail or the error lines.
 - You may not be able to run skills (such as humanizer). If docs prose needs a skill pass, say so in Concerns for the orchestrator.

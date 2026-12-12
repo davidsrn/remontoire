@@ -400,9 +400,9 @@ test('rules document chained gates, exit codes, skill passes and the python work
   };
   const [agents, ctx] = read({ stack: 'python' });
   assert.match(agents, /may chain commands \(`a && b && c`/);
-  assert.match(agents, /rmt goal done`: it keeps the exit code/);
+  assert.match(agents, /rmt goal done` runs it and keeps the exit code/);
   assert.match(agents, /--max-warnings 0/);
-  assert.match(ctx, /rmt goal done/);
+  assert.ok(!/rmt goal done/.test(ctx));
   assert.match(ctx, /never pipe gate output through `tail`/);
   assert.match(ctx, /say so in Concerns/);
   assert.match(ctx, /PYTHONPATH=\$PWD\/src/);
