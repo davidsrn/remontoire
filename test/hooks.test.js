@@ -941,3 +941,82 @@ test('autopilot-compact', async (t) => {
     assert.strictEqual((await start('c2', 'compact')).out, '');
   });
 });
+
+test('autopilot pause record', async (t) => {
+  const repo = repoWithConfig();
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'k1'), '');
+  const env = (u) => ({ ...BLANK, AUTOPILOT_DIR: dir, AUTOPILOT_PAD_SECONDS: '0', RMT_USAGE_JSON: u, AUTOPILOT: '' });
+  const prompt = (sid, u, p = 'hi') => hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: repo, prompt: p }, env(u));
+  const pauseFile = (sid) => path.join(dir, sid + '.pause');
+  const writeExpired = (sid) => fs.writeFileSync(pauseFile(sid), JSON.stringify({ kind: '5h', until: new Date(Date.now() - 1000).toISOString(), at: new Date().toISOString(), pct: 97 }));
+
+  await t.test('user prompt with autopilot on gets the usage line', async () => {
+    assert.match((await prompt('k1', use(30, 10, 3600))).out, /^Session usage 5h: 30%/);
+  });
+  await t.test('user prompt without autopilot and no pause stays silent', async () => {
+    assert.strictEqual((await prompt('k0', use(30, 10, 3600))).out, '');
+  });
+  await t.test('pause is stored with its expiry in the message', async () => {
+    const r = await prompt('k1', use(97, 10, 3600));
+    assert.match(r.out, /paused until \d\d:\d\d; after that time this pause no longer applies: run `rmt usage` before obeying it/);
+    const p = JSON.parse(fs.readFileSync(pauseFile('k1'), 'utf8'));
+    assert.strictEqual(p.kind, '5h');
+    assert.strictEqual(p.pct, 97);
+    assert.ok(p.until && p.at);
+  });
+  await t.test('after the reset with low usage the resume is announced once', async () => {
+    writeExpired('k1');
+    const r = await prompt('k1', use(10, 10, -60));
+    assert.match(r.out, /5h reset passed \(now 10%\)\. Autopilot resumed: the earlier pause no longer applies; continue from the STATUS handoff\./);
+    assert.ok(!fs.existsSync(pauseFile('k1')));
+    assert.doesNotMatch((await prompt('k1', use(10, 10, 3600))).out, /reset passed/);
+  });
+  await t.test('after the reset with high usage the pause is not lifted', async () => {
+    writeExpired('k1');
+    const r = await prompt('k1', use(96, 10, -60));
+    assert.match(r.out, /reset passed but usage is still 96%/);
+    assert.doesNotMatch(r.out, /Autopilot resumed/);
+  });
+  await t.test('after the reset with stale usage the pause is called expired', async () => {
+    const home = tmpRoot();
+    writeExpired('k8');
+    const r = await hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: 'k8', cwd: repo, prompt: 'hi' }, { ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
+    assert.match(r.out, /pause expired at \d\d:\d\d.*run `rmt usage` before obeying it/);
+  });
+  await t.test('PreToolUse also announces the resume', async () => {
+    writeExpired('k1');
+    const r = await hook('usage-context', { hook_event_name: 'PreToolUse', session_id: 'k1', cwd: repo, tool_name: 'Agent', tool_input: { subagent_type: 'qa-runner' } }, env(use(10, 10, 3600)));
+    assert.match(r.out, /Autopilot resumed/);
+    assert.ok(!fs.existsSync(pauseFile('k1')));
+  });
+  await t.test('weekly stop is stored as its own kind', async () => {
+    await prompt('k1', use(20, 95, 3600));
+    assert.strictEqual(JSON.parse(fs.readFileSync(pauseFile('k1'), 'utf8')).kind, '7d');
+  });
+  await t.test('a pause record makes user prompts speak even with autopilot off', async () => {
+    fs.writeFileSync(pauseFile('k9'), JSON.stringify({ kind: '5h', until: new Date(Date.now() + 3600000).toISOString(), at: new Date().toISOString(), pct: 97 }));
+    assert.match((await prompt('k9', use(30, 10, 3600))).out, /^Session usage 5h: 30%/);
+  });
+  await t.test('wake fire is logged and clears the pause', async () => {
+    fs.writeFileSync(path.join(dir, 'k2'), '');
+    fs.writeFileSync(pauseFile('k2'), JSON.stringify({ kind: '5h', until: new Date().toISOString(), at: new Date().toISOString(), pct: 97 }));
+    const r = await hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'k2', cwd: repo }, env(use(85, 10, 3)));
+    assert.strictEqual(r.code, 2);
+    const w = JSON.parse(fs.readFileSync(path.join(dir, 'k2.wake'), 'utf8'));
+    assert.ok(w.scheduledAt && w.fireAt && w.firedAt);
+    assert.ok(!fs.existsSync(pauseFile('k2')));
+  });
+  await t.test('a cancelled wake is logged', async () => {
+    fs.writeFileSync(path.join(dir, 'k3'), '');
+    const bg = hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'k3', cwd: repo }, env(use(85, 10, 8)));
+    for (let i = 0; i < 40 && !fs.existsSync(path.join(dir, 'k3.wake')); i++) await sleep(100);
+    const w0 = JSON.parse(fs.readFileSync(path.join(dir, 'k3.wake'), 'utf8'));
+    assert.ok(w0.scheduledAt && w0.fireAt && !w0.firedAt);
+    await hook('autopilot-resume', { hook_event_name: 'UserPromptSubmit', session_id: 'k3', cwd: repo, prompt: 'user' }, env(use(85, 10, 8)));
+    assert.strictEqual((await bg).code, 0);
+    const w = JSON.parse(fs.readFileSync(path.join(dir, 'k3.wake'), 'utf8'));
+    assert.ok(w.cancelledAt && w.reason && !w.firedAt);
+  });
+});

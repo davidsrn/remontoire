@@ -9,6 +9,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `git.mode: "local"` now means no remote writes: `rmt land` no longer pushes the base branch, and the rendered AGENTS.md rules, the byebye broadcast and the usage hint no longer tell agents to pull or push. `pr` and `gitflow` are unchanged.
 
 ### Fixed
+- Autopilot no longer leaves a stale pause in the session after the 5h reset: typed prompts get the usage line while autopilot is on, the pause is stored with its expiry and lifted by the next hook turn after the reset, the pause text says when it expires, and the resume wake is logged. `rmt autopilot status` now shows the pause, the next wake and the last wake.
 - `rmt land` in local mode no longer reports failure when the merge succeeded but the worktree could not be removed (common on Windows when a process holds the folder); it warns, still prints the PLAN reminder and STATUS message, and exits 0.
 
 ### Added
