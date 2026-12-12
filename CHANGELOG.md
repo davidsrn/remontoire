@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Changed
+- The rendered AGENTS.md lets a third red round pass without a 4th review when the reviewer ends its report with `READY_AFTER_FIXES: <list>` (mechanical, fully specified fixes): the listed fixes are applied, the gate re-run and the fixes logged in DECISIONS.md. Any other red result still ends in `BLOCKED`.
 - `git.mode: "local"` now means no remote writes: `rmt land` no longer pushes the base branch, and the rendered AGENTS.md rules, the byebye broadcast and the usage hint no longer tell agents to pull or push. `pr` and `gitflow` are unchanged.
 
 ### Added
