@@ -7,6 +7,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ### Changed
 - `git.mode: "local"` now means no remote writes: `rmt land` no longer pushes the base branch, and the rendered AGENTS.md rules, the byebye broadcast and the usage hint no longer tell agents to pull or push. `pr` and `gitflow` are unchanged.
 
+### Fixed
+- `rmt land` in local mode no longer reports failure when the merge succeeded but the worktree could not be removed (common on Windows when a process holds the folder); it warns, still prints the PLAN reminder and STATUS message, and exits 0.
+
 ### Added
 - `rmt upgrade` and `/rmt:upgrade` update a repo's remontoire files to the current templates with a three-way merge, on a branch ready for `rmt land`. `rmt doctor` has a `templates` line showing the template version the repo was set up with.
 
