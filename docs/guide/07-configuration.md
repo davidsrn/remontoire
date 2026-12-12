@@ -123,6 +123,7 @@ Example: a database migration lock that should never expire on its own, and shor
 |---|---|---|
 | `goal.check` | `""` | Default check command recorded by `rmt start` when setting the session goal (override per call with `--check <cmd>` or skip with `--no-check`). |
 | `goal.checkTimeoutSeconds` | `600` | How long `rmt goal done` lets the check command run before killing it and its child processes. Raise it for a slow test suite. |
+| `gate.parallel` | `false` | When `false`, `rmt goal done` takes the `gate` coord lock around the check, so gate runs from several worktrees queue instead of overloading the machine (it prints `waiting for gate lock held by <who> (<why>)` while it waits). Set `true` to run gates in parallel. The lock is only used when a coord directory exists. |
 
 ## models
 

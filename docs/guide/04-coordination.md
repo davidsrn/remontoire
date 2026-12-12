@@ -185,7 +185,7 @@ or answer the `multiRepo` question in `/workflow-init`, or set `coord.multiRepo`
 With the mode on:
 
 - Lock names matching `coord.locks.shared` (default `phone`, `watch`, `emu-*`) live in a shared directory, `~/.remontoire/coord` (override with `RMT_SHARED_DIR`). A claim in one opted-in repo blocks the others, and `wait` queues across them.
-- All other locks stay per repo. `task-*` and `status-md` are never shared. `coord.locks.local` lists repo-only names for agents to use.
+- All other locks stay per repo. `task-*` and `status-md` are never shared. `rmt goal done` also takes a per-repo `gate` lock around the goal check so parallel workers run their test suites one at a time (`gate.parallel: true` turns this off). `coord.locks.local` lists repo-only names for agents to use.
 - `rmt coord status` and the session brief also list shared locks and the sessions of other repos as `<repo>/<who>`.
 - `rmt broadcast <cmd> --all` reaches every opted-in repo. For example `/broadcast --all byebye`. From a repo with the mode off, `--all` is refused. `status`, `--wait` and `/welcome` then cover all those repos, and welcome prints each block with its repo path.
 
