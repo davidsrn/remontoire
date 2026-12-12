@@ -44,7 +44,9 @@ Whoever adds or moves a spec or plan updates this table.
    cannot spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
-   lint output; warnings count as FAIL.
+   lint output; warnings count as FAIL. `testCommand` may chain commands (`a && b && c`, run through bash), so put the
+   whole gate (tests, type check, lint, format check) in it. Run the gate with `rmt goal done`: it keeps the exit code. Make warnings fail
+   through tool flags (`-W error`, `--strict`, `--max-warnings 0`); never pipe gate output through `tail` or `grep`, a pipe hides the exit code.
 5. Land the branch: run `rmt land` and follow it. Record the task as done only once its merge is on `{{base}}`: tick the box in PLAN.md
    and add a dated one-sentence line with `rmt status add "<sentence>"`. `rmt land` retires the task's handoff.
    Never write done, merged or landed for work that is not on `{{base}}` yet.
@@ -67,7 +69,7 @@ Whoever adds or moves a spec or plan updates this table.
 ## Context hygiene
 - Worker briefs start with "Read docs/AGENT_CONTEXT.md first" and give exact files, commands and the gate;
   ask for a report in the schema there.
-- Send build, test and log output to a file; bring back only `tail -30`, the error lines, or a grep.
+- Send build, test and log output to a file (`cmd > out.log 2>&1`), check the exit code, then read only `tail -30`, the error lines, or a grep of the file.
   Never paste full build or log output into context.
 - One topic per session. When switching topics or after a break of more than an hour, write the handoff and
   start a new session instead of continuing a large one.
