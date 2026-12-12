@@ -258,3 +258,42 @@ test('inferred goal.check and coord.enabled persist', () => {
   assert.strictEqual(second.code, 0, second.stderr + second.stdout);
   assert.match(second.stdout, /Nothing to upgrade\./);
 });
+
+const NICE_LINE = '- Never implement anything from NICE_TO_HAVE.md; if a task tempts you there, note it in that file instead.';
+const OWNER_LINE = '- Implement NICE_TO_HAVE.md items only when the owner names them in the task.';
+
+function ownerEditedRepo() {
+  const repo = oldRepo();
+  const file = path.join(repo, 'AGENTS.md');
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.includes(NICE_LINE));
+  fs.writeFileSync(file, text.replace(NICE_LINE, OWNER_LINE));
+  g(repo, 'commit', '-am', 'owner policy');
+  return repo;
+}
+
+test('dry run keeps an owner-edited AGENTS.md line and reports it as merged or conflict', () => {
+  const repo = ownerEditedRepo();
+  const before = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  const r = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^(merged|conflict) {2}AGENTS\.md/m);
+  assert.doesNotMatch(r.stdout, /^update {2}AGENTS\.md/m);
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), before);
+  assert.strictEqual(g(repo, 'status', '--porcelain'), '');
+});
+
+test('apply keeps an owner-edited AGENTS.md line instead of overwriting it', () => {
+  const repo = ownerEditedRepo();
+  const tip = g(repo, 'rev-parse', 'main');
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.ok(r.code === 0 || r.code === 1, r.stderr + r.stdout);
+  assert.match(r.stdout, /^(merged|conflict) {2}AGENTS\.md/m);
+  assert.strictEqual(g(repo, 'rev-parse', 'main'), tip);
+  assert.ok(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes(OWNER_LINE));
+  const upgraded = fs.readFileSync(path.join(repo, WT, 'AGENTS.md'), 'utf8');
+  assert.ok(upgraded.includes(OWNER_LINE));
+  const tpl = render(fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8'), renderContext(repo, ANSWERS));
+  assert.notStrictEqual(upgraded, tpl);
+  if (r.code === 1) assert.match(r.stdout, /Conflicts:\n {2}AGENTS\.md/);
+});
