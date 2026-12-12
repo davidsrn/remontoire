@@ -15,6 +15,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt land` in local mode no longer reports failure when the merge succeeded but the worktree could not be removed (common on Windows when a process holds the folder); it warns, still prints the PLAN reminder and STATUS message, and exits 0.
 
 ### Added
+- `state.private` keeps the workflow notes (STATUS, PLAN, QUESTIONS, archive, DECISIONS, NICE_TO_HAVE, `docs/specs/`, `docs/superpowers/`) out of git. `/workflow-init` asks `privateNotes` (default no); `rmt init` and `rmt upgrade` add the paths to `.git/info/exclude` under a `# remontoire private notes` marker (never `.gitignore`) and print the `git rm --cached` command for files that are already tracked. The rendered AGENTS.md and AGENT_CONTEXT.md then say to edit the notes in place in the main checkout, and `rmt doctor` has a `private notes` check.
 - `rmt goal done` takes a `gate` coord lock around the goal check, so gates started from several worktrees run one at a time instead of overloading the machine. `rmt status` lists the holder with the other locks. Set `gate.parallel` to `true` to opt out.
 - `rmt upgrade` and `/rmt:upgrade` update a repo's remontoire files to the current templates with a three-way merge, on a branch ready for `rmt land`. `rmt doctor` has a `templates` line showing the template version the repo was set up with.
 

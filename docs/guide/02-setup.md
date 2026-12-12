@@ -134,6 +134,7 @@ What each answer changes:
 | `reReviewer` | Also scaffold the cheaper `re-reviewer` agent. |
 | `ci` | Write `.github/workflows/ci.yml`, which runs the test command on pull requests. It sets up the toolchain for `stack` first: Node from `.nvmrc` (else the latest LTS), Python 3, or Java 17 (plus Gradle setup when the test command mentions gradle or the repo has `gradlew`). |
 | `docsOnProtected` | Allow docs-only commits directly on the protected branch. Always on in `local` mode. |
+| `privateNotes` | Keep PLAN, STATUS, QUESTIONS, DECISIONS, NICE_TO_HAVE, the archive and `docs/specs/` plus `docs/superpowers/` out of git (default no; always no in auto mode). Written as `state.private` in the config. `rmt init` adds them to `.git/info/exclude`, so they stay on this machine only, and prints `git rm --cached` for any that are already tracked. AGENTS.md, CLAUDE.md, `docs/AGENT_CONTEXT.md`, `.claude/` and `.remontoire.json` stay tracked. Worktrees do not contain the notes, so briefs give workers the absolute path in the main checkout. |
 | `sessionUsd`, `sessionPct` | The per-session budget. See [Usage limits](05-usage-and-autopilot.md). |
 | `statusLine` | Set or wrap the Claude Code status line so spend is recorded. |
 

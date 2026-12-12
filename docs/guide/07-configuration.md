@@ -148,6 +148,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `state.maxHandoffs` | `5` | Most handoffs kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.maxDated` | `30` | Most dated lines kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where rmt moves retired handoffs and the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
+| `state.private` | `false` | Keep the workflow notes (`state.status`, `state.plan`, `state.questions`, `state.archive`, `DECISIONS.md`, `NICE_TO_HAVE.md`, `docs/specs/`, `docs/superpowers/`) out of git. `rmt init` and `rmt upgrade` then add them to `.git/info/exclude` (never `.gitignore`) under a `# remontoire private notes` marker, and the rendered AGENTS.md tells agents to edit the notes in place in the main checkout and never commit them. `rmt handoff`, `rmt status tidy` and `rmt land` skip the commit for ignored files. Files that are already tracked stay tracked: `rmt init` prints the `git rm --cached` command to run, and `rmt doctor` fails while any remain. Set it with `rmt config set state.private true`, then run `rmt init` to write the exclude lines. |
 
 Change these only if your repo already uses other names. Note that the AGENTS.md you scaffolded still names the default files; edit it to match.
 
