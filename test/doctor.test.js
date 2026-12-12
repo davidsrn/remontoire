@@ -418,3 +418,48 @@ test('doctor --agents-text prints the replacement', () => {
   assert.strictEqual(r.code, 0);
   assert.strictEqual(r.stdout, require('../lib/statusfile').AGENTS_STATUS_TEXT + '\n');
 });
+
+function privateRepo(extra = {}) {
+  const repo = hooked(tmpRepo());
+  fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'remontoire.json'), JSON.stringify({ version: 1, git: { mode: 'local' }, state: { private: true, ...extra } }));
+  return repo;
+}
+
+const EXCLUDE = '# remontoire private notes\n/STATUS.md\n/PLAN.md\n/QUESTIONS.md\n/docs/STATUS_ARCHIVE.md\n/DECISIONS.md\n/NICE_TO_HAVE.md\n/docs/specs/\n/docs/superpowers/\n';
+
+test('doctor private notes: absent when state.private is off', () => {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'local');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.doesNotMatch(r.stdout, /private notes/);
+});
+
+test('doctor private notes: clean passes', () => {
+  const repo = privateRepo();
+  fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), EXCLUDE);
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^OK   private notes: .+$/m);
+});
+
+test('doctor private notes: a tracked private file fails with the git rm hint', () => {
+  const repo = privateRepo();
+  fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), EXCLUDE);
+  fs.mkdirSync(path.join(repo, 'docs', 'specs'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), 'p\n');
+  fs.writeFileSync(path.join(repo, 'docs', 'specs', 's.md'), 's\n');
+  require('child_process').execFileSync('git', ['-C', repo, 'add', '-f', 'PLAN.md', 'docs/specs/s.md'], { stdio: 'ignore' });
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL private notes: .*tracked.*git rm -r --cached -- PLAN\.md docs\/specs\/$/m);
+});
+
+test('doctor private notes: an unignored private path fails with the init hint', () => {
+  const repo = privateRepo();
+  fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), '/STATUS.md\n/PLAN.md\n');
+  const r = runRmt(['doctor'], { cwd: repo, env: env() });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout, /^FAIL private notes: QUESTIONS\.md.*docs\/specs\/.* not ignored, run rmt init$/m);
+  assert.doesNotMatch(r.stdout.match(/^FAIL private notes: .*$/m)[0], /STATUS\.md,|\/PLAN/);
+});
