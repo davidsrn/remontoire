@@ -67,6 +67,29 @@ test('rmt land', async (t) => {
     assert.match(r.stdout, /Task landed \(no STATUS\.md, nothing retired\)/);
   });
 
+  await t.test('local --run warns but succeeds when worktree remove fails after merge', () => {
+    const s = setup({ git: { mode: 'local' }, branch: 'feature/M21.62-T1-x', plan: '- [ ] M21.62 Build\n  - [ ] T1 [medium] going train\n' });
+    fs.writeFileSync(path.join(s.wt, 'scratch.txt'), 'uncommitted\n');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stderr, /rmt land: merged, but could not remove worktree .*feat.* \(in use\?\); remove it later with rmt land --cleanup or by hand/);
+    assert.match(r.stdout, /PLAN TICK MISSING/);
+    assert.match(r.stdout, /Task landed/);
+    assert.ok(g(s.repo, 'log', 'main', '--format=%s').includes('feat work'));
+    assert.ok(fs.existsSync(path.join(s.wt, 'scratch.txt')));
+  });
+
+  await t.test('local --run still fails when the merge fails', () => {
+    const s = setup({ git: { mode: 'local' } });
+    fs.writeFileSync(path.join(s.repo, 'f.txt'), 'conflict\n');
+    g(s.repo, 'add', '-A');
+    g(s.repo, 'commit', '-m', 'conflicting');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stderr, /rmt land: failed: git merge/);
+    assert.ok(fs.existsSync(s.wt));
+  });
+
   await t.test('local --run never pushes to origin', () => {
     const s = setup({ git: { mode: 'local' } });
     g(s.repo, 'push', 'origin', 'main');
