@@ -394,3 +394,19 @@ test('timeout wrapper on a feature branch is allowed', () => {
   const { wt } = bypassSetup();
   assert.strictEqual(run(wt, 'timeout 60 git commit -m x').stdout, '');
 });
+
+test('python reading the script from stdin is denied', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['python -', "python3 - <<'EOF'\nprint(1)\nEOF", 'cd x && python.exe -', 'ls; python3 -', 'cat f | python -', 'FOO=1 python3 -']) {
+    const r = run(wt, c);
+    assert.ok(denied(r), c);
+    assert.match(r.stdout, /Do not run python on stdin/, c);
+  }
+});
+
+test('python with a script, -m or -c is allowed', () => {
+  const { wt } = bypassSetup();
+  for (const c of ['python -m pytest', 'python -c "print(1)"', 'python script.py', 'python3 script.py -', 'echo "python -"', "echo 'python3 - x'", 'git commit -m "python -"']) {
+    assert.strictEqual(run(wt, c).stdout, '', c);
+  }
+});
