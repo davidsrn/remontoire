@@ -101,6 +101,12 @@ process.stdin.on('end', async () => {
     };
     if (fs.existsSync(marker)) return await resumeLoop();
     const u = await ap.usage();
+    let pause = null;
+    try { pause = JSON.parse(fs.readFileSync(pauseFile, 'utf8')); } catch (e) {}
+    if (pause && pause.kind === '5h' && new Date(pause.until).getTime() > Date.now() && ap.pct(u.seven_day) < L.limit7d) {
+      if ((await spent(u)) || done()) return;
+      return waitReset({ ...u, five_hour: { ...u.five_hour, resets_at: pause.until } });
+    }
     if (ap.pct(u.seven_day) >= L.limit7d || ap.pct(u.five_hour) < L.limit5h || !u.five_hour.resets_at) return;
     if ((await spent(u)) || done()) return;
     waitReset(u);

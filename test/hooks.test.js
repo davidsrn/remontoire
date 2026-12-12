@@ -1008,6 +1008,15 @@ test('autopilot pause record', async (t) => {
     assert.ok(w.scheduledAt && w.fireAt && w.firedAt);
     assert.ok(!fs.existsSync(pauseFile('k2')));
   });
+  await t.test('a Stop while the pause is pending reschedules the wake from the pause', async () => {
+    fs.writeFileSync(path.join(dir, 'k4'), '');
+    fs.writeFileSync(pauseFile('k4'), JSON.stringify({ kind: '5h', until: new Date(Date.now() + 2000).toISOString(), at: new Date().toISOString(), pct: 97 }));
+    const r = await hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'k4', cwd: repo }, env(use(20, 10, 3600)));
+    assert.strictEqual(r.code, 2);
+    const w = JSON.parse(fs.readFileSync(path.join(dir, 'k4.wake'), 'utf8'));
+    assert.ok(w.scheduledAt && w.firedAt);
+    assert.ok(!fs.existsSync(pauseFile('k4')));
+  });
   await t.test('a cancelled wake is logged', async () => {
     fs.writeFileSync(path.join(dir, 'k3'), '');
     const bg = hook('autopilot-resume', { hook_event_name: 'Stop', session_id: 'k3', cwd: repo }, env(use(85, 10, 8)));
