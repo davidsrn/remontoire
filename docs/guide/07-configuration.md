@@ -38,6 +38,7 @@ rmt config unset usage.sessionUsd
 |---|---|---|
 | `version` | `1` | Schema version. Leave it. |
 | `hosts` | `["claude", "antigravity"]` | Which harnesses the repo is set up for: any of `claude`, `antigravity`, `codex`, `cursor`, `copilot`. Chosen at `/workflow-init`, where it decides which files are scaffolded. At run time it only affects `rmt doctor`, which skips the usage, budget and plugin id checks when `claude` is not listed. Change it with `rmt config set hosts claude,codex` if you stop using a harness. |
+| `stack` | `""` | The stack chosen at `/workflow-init` (`node`, `python`, `java` or `none`). `rmt upgrade` reads it to render the stack-specific text (such as the Python worktree note) even when the repo has no CI workflow; configs without it fall back to the stack found in `ci.yml`. |
 | `host` | none | The older key: `"both"`, `"claude"` or `"antigravity"`. Still read and never rewritten; `hosts` wins when both are present. |
 
 ## git
