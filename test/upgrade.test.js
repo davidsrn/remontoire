@@ -117,3 +117,15 @@ test('planUpgrade keeps the python note without CI', () => {
   assert.strictEqual(f.state, 'unchanged');
   assert.strictEqual(p.answers.next.stack, 'python');
 });
+
+test('planUpgrade follows state.private: exclude lines planned and applied, rules rendered private', () => {
+  const repo = initRepo({ state: { private: true } });
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), oldAgents(repo));
+  const p = planUpgrade(repo);
+  assert.ok(p.initPlan.privateMissing.includes('/PLAN.md'));
+  assert.match(p.files.find((x) => x.path === 'AGENTS.md').text, /not tracked \(`state\.private`\)/);
+  require('../lib/init').applyExtras(repo, p.initPlan, p.answers.next);
+  assert.match(fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8'), /^\/docs\/specs\/$/m);
+  const off = planUpgrade(initRepo());
+  assert.deepStrictEqual(off.initPlan.privateMissing, []);
+});

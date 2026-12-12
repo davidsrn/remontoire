@@ -8,6 +8,8 @@ Read this first. Then read only the files named in your brief.
 - Specs: `docs/specs/` (template: `docs/specs/_TEMPLATE.md`)
 - Plan and state: `PLAN.md`, `STATUS.md`, `QUESTIONS.md`, `DECISIONS.md`
 - Config: `.remontoire.json`
+{{#if privateNotes}}- Worktrees do not contain these files. Your brief gives the absolute path of the spec or plan in the main checkout; read it there and never copy it into the worktree.
+{{/if}}
 
 ## Rules
 - Do the one task in your brief. Do not spawn subagents.

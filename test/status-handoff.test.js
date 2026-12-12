@@ -424,3 +424,32 @@ test('handoff --takes-over matches a name with a slash against its sanitised key
   assert.doesNotMatch(r.stdout, /no handoff for/);
   assert.doesNotMatch(fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8'), /HANDOFF feature-old/);
 });
+
+test('rmt handoff on a privateNotes repo writes STATUS and commits nothing', () => {
+  const t = setup({ git: { mode: 'local' }, state: { private: true } });
+  const answers = path.join(t.dir, 'answers.json');
+  fs.writeFileSync(answers, JSON.stringify({ project: 'p', testCommand: 'npm test', mode: 'local', base: 'main', merge: 'human', privateNotes: true }));
+  const init = runRmt(['init', answers, '--apply'], { cwd: t.repo });
+  assert.strictEqual(init.code, 0, init.stderr);
+  const head = execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  fs.writeFileSync(path.join(t.repo, 'STATUS.md'), 'IN_PROGRESS\n');
+  const r = runRmt(['handoff', 'private handoff', '--who', 'alpha'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /status file is git-ignored; commit skipped/);
+  assert.match(fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8'), /HANDOFF alpha .*private handoff/);
+  assert.strictEqual(execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }), head);
+});
+
+test('rmt status tidy on a privateNotes repo moves archived lines and commits nothing', () => {
+  const t = setup({ git: { mode: 'local' }, state: { private: true, maxDated: 2 } });
+  const answers = path.join(t.dir, 'answers.json');
+  fs.writeFileSync(answers, JSON.stringify({ project: 'p', testCommand: 'npm test', mode: 'local', base: 'main', merge: 'human', privateNotes: true }));
+  assert.strictEqual(runRmt(['init', answers, '--apply'], { cwd: t.repo }).code, 0);
+  const head = execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  fs.writeFileSync(path.join(t.repo, 'STATUS.md'), 'IN_PROGRESS\n\n- 2026-12-01: a\n- 2026-12-02: b\n- 2026-12-03: c\n- 2026-12-04: d\n');
+  const r = runRmt(['status', 'tidy'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /2026-12-01: a/);
+  assert.strictEqual(execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }), head);
+  assert.strictEqual(execFileSync('git', ['-C', t.repo, 'status', '--porcelain', '--', 'STATUS.md', 'docs/STATUS_ARCHIVE.md'], { encoding: 'utf8' }), '');
+});

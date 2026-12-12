@@ -615,6 +615,35 @@ test('rmt land', async (t) => {
     assert.doesNotMatch(r.stdout, /was retired and a dated line added/);
   });
 
+  const privateRepo = (s) => {
+    const answers = path.join(path.dirname(s.repo), 'answers.json');
+    fs.writeFileSync(answers, JSON.stringify({ project: 'p', testCommand: 'npm test', mode: 'local', base: 'main', merge: 'human', privateNotes: true }));
+    const r = runRmt(['init', answers, '--apply'], { cwd: s.repo });
+    assert.strictEqual(r.code, 0, r.stderr);
+  };
+
+  await t.test('land --run on a privateNotes repo retires into STATUS and the archive without committing', () => {
+    const s = setup({ git: { mode: 'local', protected: ['main'] }, branch: 'feat' });
+    privateRepo(s);
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF w 2026-12-01 [feat]: doing it\n');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /Task landed: its STATUS handoff was retired and a dated line added/);
+    assert.doesNotMatch(g(s.repo, 'log', 'main', '--format=%s'), /retire landed handoffs/);
+    assert.match(fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8'), /: feat landed$/m);
+    assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF w 2026-12-01 \[feat\]: doing it/);
+    assert.strictEqual(g(s.repo, 'ls-files', 'STATUS.md', 'docs/STATUS_ARCHIVE.md'), '');
+  });
+
+  await t.test('land --run on a privateNotes repo reads PLAN from the main checkout', () => {
+    const s = setup({ git: { mode: 'local' }, branch: 'feature/M21.62-T1-x' });
+    privateRepo(s);
+    fs.writeFileSync(path.join(s.repo, 'PLAN.md'), '- [ ] M21.62 Build\n  - [ ] T1 [medium] going train\n');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /PLAN TICK MISSING: PLAN\.md \(not tracked\) still has "M21\.62 T1 \[medium\] going train".*in place in the main checkout/);
+  });
+
   await t.test('outside git exits 3', () => {
     const r = runRmt(['land'], { cwd: path.dirname(tmpRepo()) });
     assert.strictEqual(r.code, 3);

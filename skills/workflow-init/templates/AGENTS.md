@@ -16,6 +16,8 @@ specs, reviews and debugging stuck problems.
 | Config | `.remontoire.json` | Git mode, effort routing, thresholds |
 
 Whoever adds or moves a spec or plan updates this table.
+{{#if privateNotes}}Worktrees do not contain these files. Briefs give workers the absolute path of the spec or plan in the main checkout; workers read it there and never copy it into the worktree.
+{{/if}}
 
 ## Design before code
 - Start non-trivial work with interrogation: ask clarifying questions and challenge assumptions with no code.
@@ -90,15 +92,18 @@ Whoever adds or moves a spec or plan updates this table.
 - Git mode: `{{mode}}`. Base branch: `{{base}}`. Merge policy: `{{merge}}`.
 - Never commit task work directly on `{{base}}`. Each task gets its own branch in a git worktree under
   `worktrees/<branch>`. Verify the gate there, then land it with `rmt land` and follow what it prints.
-- Exception: small edits to the repo rules and docs (PLAN, STATUS, DECISIONS, QUESTIONS) may be committed on `{{base}}`
-  when `.remontoire.json` allows it. {{#if remoteMode}}Pull first, stage only your own files by path (`git add <path>`, never `-A`, `.` or
-  `commit -a`), commit, then push.{{/if}}{{#if localMode}}Stage only your own files by path (`git add <path>`, never `-A`, `.` or
-  `commit -a`), then commit.{{/if}} When docs are allowed on `{{base}}`, do not edit those files on task branches; their copy
+{{#if privateNotes}}- Exception: PLAN, STATUS, DECISIONS, QUESTIONS and specs are not tracked (`state.private`): edit them in place in the main checkout and never commit or `git add -f` them.
+{{/if}}{{#if publicNotes}}- Exception: small edits to the repo rules and docs (PLAN, STATUS, DECISIONS, QUESTIONS) may be committed on `{{base}}`
+  when `.remontoire.json` allows it. {{/if}}{{#if publicRemote}}Pull first, stage only your own files by path (`git add <path>`, never `-A`, `.` or
+  `commit -a`), commit, then push.{{/if}}{{#if publicLocal}}Stage only your own files by path (`git add <path>`, never `-A`, `.` or
+  `commit -a`), then commit.{{/if}}{{#if publicNotes}} When docs are allowed on `{{base}}`, do not edit those files on task branches; their copy
   there goes stale as `{{base}}` moves.
-{{#if coordRemote}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
+{{/if}}{{#if coordRemote}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
   (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the push); `rmt status`, `handoff` and `land` lock themselves.
 {{/if}}{{#if coordLocal}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
   (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the commit); `rmt status`, `handoff` and `land` lock themselves.
+{{/if}}{{#if coordPrivate}}- Several sessions share the main checkout: wrap every hand edit of the notes in the `status-md` lock
+  (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after); `rmt status`, `handoff` and `land` lock themselves.
 {{/if}}- Keep commits small, one task per commit.
 - Effort routing (3 tiers): tasks in `PLAN.md` may tag `[low]`, `[medium]`, or `[high]`. When untagged, classify before delegating without spawning a separate classifier: `low` for single-file doc/config/mechanical edits or small fix re-reviews (<100 lines); `medium` for standard 1-4 file tasks with clear specs; `high` for cross-cutting architecture, subtle invariants, whole-branch reviews, or debugging after 2 failed gate rounds. Set `models.forceEffort` (`"low"`, `"medium"`, or `"high"`) in `.remontoire.json` to override all delegated tiers; hooks enforce it.
 {{#if plannerModel}}- Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.

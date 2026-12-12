@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync, execFileSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
 const { render, plan, configFor, renderHash } = require('../lib/init');
 
@@ -739,4 +739,89 @@ test('re-running init keeps an owner-edited AGENTS.md line and lists it as drift
 test('configFor records the stack', () => {
   assert.strictEqual(configFor({ ...ANSWERS, stack: 'python' }).stack, 'python');
   assert.ok(!('stack' in configFor(ANSWERS)));
+});
+
+const gitOut = (repo, ...args) => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).stdout.trim();
+const excludeOf = (repo) => fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8');
+
+test('privateNotes writes state.private and the exclude lines once, never touching .gitignore', () => {
+  const { repo, file } = setup({ privateNotes: true });
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.strictEqual(readJson(path.join(repo, '.remontoire.json')).state.private, true);
+  const lines = ['/STATUS.md', '/PLAN.md', '/QUESTIONS.md', '/docs/STATUS_ARCHIVE.md', '/DECISIONS.md', '/NICE_TO_HAVE.md', '/docs/specs/', '/docs/superpowers/'];
+  for (const l of lines) assert.strictEqual(excludeOf(repo).split('\n').filter((x) => x === l).length, 1, l);
+  assert.strictEqual(excludeOf(repo).split('\n').filter((x) => x === '# remontoire private notes').length, 1);
+  assert.doesNotMatch(fs.readFileSync(path.join(repo, '.gitignore'), 'utf8'), /STATUS|PLAN|specs/);
+  assert.strictEqual(gitOut(repo, 'check-ignore', 'STATUS.md', 'docs/specs/x.md', 'docs/superpowers/y.md'), 'STATUS.md\ndocs/specs/x.md\ndocs/superpowers/y.md');
+  const before = excludeOf(repo);
+  const again = apply(repo, file);
+  assert.strictEqual(again.code, 0, again.stderr);
+  assert.strictEqual(excludeOf(repo), before);
+});
+
+test('privateNotes follows the archive path and works from a worktree', () => {
+  const { repo, file } = setup({ privateNotes: true, archive: 'notes/ARCH.md' });
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '-b', 'wt', path.join(repo, 'worktrees', 'wt')], { stdio: 'ignore' });
+  const r = runRmt(['init', file, '--apply'], { cwd: path.join(repo, 'worktrees', 'wt') });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(excludeOf(repo), /^\/notes\/ARCH\.md$/m);
+  assert.doesNotMatch(excludeOf(repo), /docs\/STATUS_ARCHIVE/);
+});
+
+test('privateNotes re-run follows renamed state files from the config', () => {
+  const { repo, file } = setup({ privateNotes: true });
+  assert.strictEqual(apply(repo, file).code, 0);
+  const cfgPath = path.join(repo, '.remontoire.json');
+  const cfg = readJson(cfgPath);
+  cfg.state.status = 'notes/STATE.md';
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(excludeOf(repo), /^\/notes\/STATE\.md$/m);
+});
+
+test('without privateNotes there is no exclude and no state.private', () => {
+  const { repo, file } = setup();
+  apply(repo, file);
+  assert.doesNotMatch(excludeOf(repo), /remontoire private notes/);
+  assert.ok(!('private' in readJson(path.join(repo, '.remontoire.json')).state));
+});
+
+test('privateNotes with a tracked PLAN.md prints the git rm --cached hint and does not untrack', () => {
+  const { repo, file } = setup({ privateNotes: true });
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), '- [ ] a\n');
+  fs.mkdirSync(path.join(repo, 'docs', 'specs'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs', 'specs', 's.md'), 's\n');
+  execFileSync('git', ['-C', repo, 'add', 'PLAN.md', 'docs/specs/s.md'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'plan'], { stdio: 'ignore' });
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /git rm -r --cached -- PLAN\.md docs\/specs\//);
+  assert.strictEqual(gitOut(repo, 'ls-files', 'PLAN.md', 'docs/specs/s.md'), 'PLAN.md\ndocs/specs/s.md');
+});
+
+test('rendered rules with privateNotes edit notes in place and never commit them', () => {
+  for (const mode of ['pr', 'local']) {
+    const a = { ...ANSWERS, mode, privateNotes: true };
+    const agents = render(fs.readFileSync(path.join(TEMPLATES, 'AGENTS.md'), 'utf8'), a);
+    assert.match(agents, /not tracked \(`state\.private`\): edit them in place in the main checkout and never commit or `git add -f` them/);
+    assert.doesNotMatch(agents, /may be committed on `main`/);
+    assert.doesNotMatch(agents, /stage only your own files|Stage only your own files/);
+    assert.match(agents, /Worktrees do not contain these files\. Briefs give workers the absolute path of the spec or plan in the main checkout/);
+    assert.match(agents, /hand edit of the notes in the `status-md` lock/);
+    assert.doesNotMatch(agents, /other docs on `main`/);
+    const ctx = render(fs.readFileSync(path.join(TEMPLATES, 'docs', 'AGENT_CONTEXT.md'), 'utf8'), a);
+    assert.match(ctx, /Worktrees do not contain these files\. Your brief gives the absolute path/);
+  }
+});
+
+test('rendered rules without privateNotes keep the commit rule and no private text', () => {
+  for (const mode of ['pr', 'local']) {
+    const agents = render(fs.readFileSync(path.join(TEMPLATES, 'AGENTS.md'), 'utf8'), { ...ANSWERS, mode });
+    assert.match(agents, /may be committed on `main`/);
+    assert.match(agents, /other docs on `main` in the `status-md` lock/);
+    assert.doesNotMatch(agents, /state\.private|Worktrees do not contain/);
+    assert.match(agents, mode === 'pr' ? /commit, then push\./ : /then commit\./);
+  }
 });
