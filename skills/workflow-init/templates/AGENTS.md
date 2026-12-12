@@ -60,7 +60,9 @@ Whoever adds or moves a spec or plan updates this table.
   - Non-blocking question: write it, keep working on other tasks.
   - Blocking: write it, set STATUS.md line 1 to `BLOCKED`, end the run.
 - Never implement anything from NICE_TO_HAVE.md; if a task tempts you there, note it in that file instead.
-- Never publish anything or push to a remote other than `origin`.
+{{#if remoteMode}}- Never publish anything or push to a remote other than `origin`.
+{{/if}}{{#if localMode}}- Never push, pull from or publish to any remote; this repo works in local mode (commits only).
+{{/if}}
 
 ## Context hygiene
 - Worker briefs start with "Read docs/AGENT_CONTEXT.md first" and give exact files, commands and the gate;
@@ -83,11 +85,14 @@ Whoever adds or moves a spec or plan updates this table.
 - Never commit task work directly on `{{base}}`. Each task gets its own branch in a git worktree under
   `worktrees/<branch>`. Verify the gate there, then land it with `rmt land` and follow what it prints.
 - Exception: small edits to the repo rules and docs (PLAN, STATUS, DECISIONS, QUESTIONS) may be committed on `{{base}}`
-  when `.remontoire.json` allows it. Pull first, stage only your own files by path (`git add <path>`, never `-A`, `.` or
-  `commit -a`), commit, then push. When docs are allowed on `{{base}}`, do not edit those files on task branches; their copy
+  when `.remontoire.json` allows it. {{#if remoteMode}}Pull first, stage only your own files by path (`git add <path>`, never `-A`, `.` or
+  `commit -a`), commit, then push.{{/if}}{{#if localMode}}Stage only your own files by path (`git add <path>`, never `-A`, `.` or
+  `commit -a`), then commit.{{/if}} When docs are allowed on `{{base}}`, do not edit those files on task branches; their copy
   there goes stale as `{{base}}` moves.
-{{#if coordination}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
+{{#if coordRemote}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
   (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the push); `rmt status`, `handoff` and `land` lock themselves.
+{{/if}}{{#if coordLocal}}- Several sessions share the main checkout: wrap every hand edit and commit of other docs on `{{base}}` in the `status-md` lock
+  (`rmt coord wait status-md "<why>"` before editing, `rmt coord release status-md` after the commit); `rmt status`, `handoff` and `land` lock themselves.
 {{/if}}- Keep commits small, one task per commit.
 - Effort routing (3 tiers): tasks in `PLAN.md` may tag `[low]`, `[medium]`, or `[high]`. When untagged, classify before delegating without spawning a separate classifier: `low` for single-file doc/config/mechanical edits or small fix re-reviews (<100 lines); `medium` for standard 1-4 file tasks with clear specs; `high` for cross-cutting architecture, subtle invariants, whole-branch reviews, or debugging after 2 failed gate rounds. Set `models.forceEffort` (`"low"`, `"medium"`, or `"high"`) in `.remontoire.json` to override all delegated tiers; hooks enforce it.
 {{#if plannerModel}}- Worker models: planning and review on `{{plannerModel}}`, implementation on `{{workerModel}}`.

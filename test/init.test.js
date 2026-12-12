@@ -109,6 +109,19 @@ test('coordination false drops the Coordination section', () => {
   assert.ok(!fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('rmt coord'));
 });
 
+test('AGENTS.md rules for local mode never tell agents to push', () => {
+  const t = fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8');
+  const a = { project: 'X', base: 'main', merge: 'manual', coordination: true };
+  const local = render(t, { ...a, mode: 'local' });
+  assert.match(local, /Never push, pull from or publish to any remote/);
+  assert.doesNotMatch(local, /then push|after the push|Pull first|other than `origin`/);
+  const pr = render(t, { ...a, mode: 'pr' });
+  assert.match(pr, /Pull first, stage only your own files/);
+  assert.match(pr, /commit, then push/);
+  assert.match(pr, /after the push/);
+  assert.match(pr, /push to a remote other than `origin`/);
+});
+
 test('local mode writes docs allow list', () => {
   const { repo, file } = setup({ mode: 'local' });
   apply(repo, file);

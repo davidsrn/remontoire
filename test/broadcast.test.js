@@ -44,6 +44,18 @@ test('byebye handoff names the configured base branch and path staging', () => {
   assert.doesNotMatch(m, /undefined/);
 });
 
+test('byebye in local mode never mentions push', () => {
+  const repo = require('./helpers').tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { mode: 'local' } }));
+  const { message } = require('../lib/broadcast');
+  const m = message({ id: 3, cmd: 'byebye', minutes: 10, text: '' }, false, repo);
+  assert.doesNotMatch(m, /push/);
+  assert.match(m, /rmt handoff/);
+  const pr = message({ id: 4, cmd: 'byebye', minutes: 10, text: '' }, false, require('./helpers').tmpRepo());
+  assert.match(pr, /push the branch to origin/);
+  assert.match(pr, /branch pushed/);
+});
+
 test('status shows ack', () => {
   const { rmt, lastId } = setup();
   rmt(['byebye', '10']);
