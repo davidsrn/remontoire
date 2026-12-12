@@ -71,3 +71,17 @@ test('config without state', () => {
   assert.strictEqual(r.next.base, 'trunk');
   assert.strictEqual(r.base.merge, 'human');
 });
+
+test('stack comes from config without CI', () => {
+  const repo = tmpRepo();
+  const r = rebuildAnswers(repo, { version: 1, stack: 'python' });
+  assert.strictEqual(r.base.stack, 'python');
+  assert.strictEqual(r.next.stack, 'python');
+});
+
+test('stack falls back to CI inference for older configs', () => {
+  const repo = tmpRepo();
+  put(repo, '.github/workflows/ci.yml', 'jobs:\n  t:\n    steps:\n      - uses: actions/setup-python@v5\n      - run: pytest\n');
+  const r = rebuildAnswers(repo, { version: 1, git: {} });
+  assert.strictEqual(r.next.stack, 'python');
+});

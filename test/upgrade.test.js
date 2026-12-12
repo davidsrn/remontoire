@@ -101,3 +101,19 @@ test('planUpgrade current repo', () => {
 test('planUpgrade requires init', () => {
   assert.throws(() => planUpgrade(tmpRepo()), /workflow-init/);
 });
+
+test('planUpgrade keeps the python note without CI', () => {
+  const repo = tmpRepo();
+  const file = path.join(path.dirname(repo), 'answers.json');
+  fs.writeFileSync(file, JSON.stringify({ ...ANSWERS, stack: 'python', ci: false }));
+  runRmt(['init', file, '--apply'], { cwd: repo });
+  const cfgFile = path.join(repo, '.remontoire.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  assert.strictEqual(cfg.stack, 'python');
+  delete cfg.state.templates.answers;
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
+  const p = planUpgrade(repo);
+  const f = p.files.find((x) => x.path === 'docs/AGENT_CONTEXT.md');
+  assert.strictEqual(f.state, 'unchanged');
+  assert.strictEqual(p.answers.next.stack, 'python');
+});

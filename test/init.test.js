@@ -735,3 +735,8 @@ test('re-running init keeps an owner-edited AGENTS.md line and lists it as drift
     assert.strictEqual(fs.readFileSync(agents, 'utf8'), edited);
   }
 });
+
+test('configFor records the stack', () => {
+  assert.strictEqual(configFor({ ...ANSWERS, stack: 'python' }).stack, 'python');
+  assert.ok(!('stack' in configFor(ANSWERS)));
+});
