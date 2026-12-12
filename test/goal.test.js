@@ -205,3 +205,69 @@ test('no session id, bad json', () => {
   fs.writeFileSync(t.file, '{');
   assert.match(t.goal(['status']).stdout, /no goal/);
 });
+
+function gateSetup(cfg = {}) {
+  const t = setup(cfg);
+  t.coord = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-coord-'));
+  for (const d of ['sessions', 'locks', 'queue', 'stale']) fs.mkdirSync(path.join(t.coord, d));
+  t.env = { ...t.env, COORD_DIR: t.coord, COORD_WHO: 'worker', COORD_POLL: '1' };
+  t.goal = (args, opts = {}) => runRmt(['goal', ...args], { cwd: opts.cwd || t.repo, env: { ...t.env, ...(opts.env || {}) } });
+  t.lock = path.join(t.coord, 'locks', 'gate');
+  return t;
+}
+
+const SEES_LOCK = "node -e \"process.exit(require('fs').existsSync(process.env.COORD_DIR+'/locks/gate/owner')?0:1)\"";
+
+test('done: gate lock is held during the check and released after', () => {
+  const t = gateSetup();
+  t.goal(['set', 'x', '--check', SEES_LOCK]);
+  const r = t.goal(['done']);
+  assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+  assert.ok(!fs.existsSync(t.lock));
+});
+
+test('done: gate lock is released after a failing check', () => {
+  const t = gateSetup();
+  t.goal(['set', 'x', '--check', 'node -e process.exit(1)']);
+  assert.strictEqual(t.goal(['done']).code, 1);
+  assert.ok(!fs.existsSync(t.lock));
+});
+
+test('done: waits for a held gate lock and says who holds it', () => {
+  const t = gateSetup();
+  t.goal(['set', 'x', '--check', 'node -e 0']);
+  fs.mkdirSync(t.lock);
+  fs.writeFileSync(path.join(t.lock, 'owner'), 'other\nfull suite\n/x\n' + Math.floor(Date.now() / 1000) + '\n6\n');
+  const r = t.goal(['done']);
+  assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+  assert.match(r.stderr, /waiting for gate lock held by other \(full suite\)/);
+  assert.ok(!fs.existsSync(t.lock));
+});
+
+test('done: gate.parallel skips the gate lock', () => {
+  const t = gateSetup({ gate: { parallel: true } });
+  t.goal(['set', 'x', '--check', 'node -e "process.exit(require(\'fs\').existsSync(process.env.COORD_DIR+\'/locks/gate\')?1:0)"']);
+  const r = t.goal(['done']);
+  assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+});
+
+test('done: without a coord directory there is no gate lock', () => {
+  const t = setup();
+  t.goal(['set', 'x', '--check', 'node -e 0']);
+  assert.strictEqual(t.goal(['done']).code, 0);
+});
+
+test('status shows the gate lock holder', () => {
+  const t = gateSetup();
+  fs.mkdirSync(t.lock);
+  fs.writeFileSync(path.join(t.lock, 'owner'), 'other\nfull suite\n/x\n' + Math.floor(Date.now() / 1000) + '\n600\n');
+  const r = runRmt(['status'], { cwd: t.repo, env: t.env });
+  assert.match(r.stdout, /LOCK gate other .* full suite/);
+});
+
+test('gate.parallel is settable', () => {
+  const t = setup();
+  const r = runRmt(['config', 'set', 'gate.parallel', 'true'], { cwd: t.repo, env: t.env });
+  assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.repo, '.remontoire.json'), 'utf8')).gate.parallel, true);
+});
