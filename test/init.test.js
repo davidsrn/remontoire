@@ -769,6 +769,18 @@ test('privateNotes follows the archive path and works from a worktree', () => {
   assert.doesNotMatch(excludeOf(repo), /docs\/STATUS_ARCHIVE/);
 });
 
+test('privateNotes re-run follows renamed state files from the config', () => {
+  const { repo, file } = setup({ privateNotes: true });
+  assert.strictEqual(apply(repo, file).code, 0);
+  const cfgPath = path.join(repo, '.remontoire.json');
+  const cfg = readJson(cfgPath);
+  cfg.state.status = 'notes/STATE.md';
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+  const r = apply(repo, file);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(excludeOf(repo), /^\/notes\/STATE\.md$/m);
+});
+
 test('without privateNotes there is no exclude and no state.private', () => {
   const { repo, file } = setup();
   apply(repo, file);
