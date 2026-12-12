@@ -122,8 +122,8 @@ What each answer changes:
 |---|---|
 | `project` | One-line description written into AGENTS.md and other templates. |
 | `hosts` | Any of `claude`, `antigravity`, `codex`, `cursor`, `copilot`; the discovered list is the default (Claude Code and Antigravity, plus each of the others whose folder or instructions file the repo already has). Decides which host files are scaffolded. The older `host` key (`both`, `claude`, `antigravity`) is still read. |
-| `testCommand` | The gate in AGENTS.md and the command in the CI workflow. |
-| `stack`, `preTest` | Asked only when `ci` is on. `stack` is `node`, `python`, `java` or `none` (discovered, you confirm it) and picks the toolchain setup in the CI workflow. `preTest` is an optional command CI runs before the tests, such as code generation; leave it empty for none. |
+| `testCommand` | The gate in AGENTS.md and the command in the CI workflow. It runs through bash, so it may chain commands (`pytest -q && mypy --strict && ruff check`); put the full gate in it. Make warnings fail with tool flags, not by piping into `tail` or `grep`, which hides the exit code. |
+| `stack`, `preTest` | `stack` is `node`, `python`, `java` or `none` (discovered, you confirm it); it picks the toolchain setup in the CI workflow and, for `python`, adds the editable-install worktree note to AGENT_CONTEXT.md. `preTest` is asked only when `ci` is on; it is an optional command CI runs before the tests, such as code generation; leave it empty for none. |
 | `mode` | `pr` (default), `local` or `gitflow`. How work is landed. See [Daily workflow](03-daily-workflow.md#landing-work). |
 | `base` | The base branch, default `main`. It becomes the protected branch. In `gitflow` mode `main` is protected as well. |
 | `merge` | `human` (default) or `auto`. With `auto`, a delegated reviewer posts PASS or FAIL on the PR and the main session merges on PASS and green checks. |

@@ -392,6 +392,23 @@ test('plan creates docs/specs/_TEMPLATE.md and scaffold carries design-first rul
   }
 });
 
+test('rules document chained gates, exit codes, skill passes and the python worktree note', () => {
+  const read = (a) => {
+    const { repo, file } = setup(a);
+    apply(repo, file);
+    return [fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), fs.readFileSync(path.join(repo, 'docs', 'AGENT_CONTEXT.md'), 'utf8')];
+  };
+  const [agents, ctx] = read({ stack: 'python' });
+  assert.match(agents, /may chain commands \(`a && b && c`/);
+  assert.match(agents, /rmt goal done` runs it and keeps the exit code/);
+  assert.match(agents, /--max-warnings 0/);
+  assert.ok(!/rmt goal done/.test(ctx));
+  assert.match(ctx, /never pipe gate output through `tail`/);
+  assert.match(ctx, /say so in Concerns/);
+  assert.match(ctx, /PYTHONPATH=\$PWD\/src/);
+  assert.ok(!/PYTHONPATH/.test(read({ stack: 'node' })[1]));
+});
+
 test('AGENTS.md template step 3 sets a session goal with the test command', () => {
   const tpl = fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8');
   const out = render(tpl, { project: 'X', testCommand: 'npm test' });
