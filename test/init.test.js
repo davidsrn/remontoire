@@ -324,6 +324,17 @@ test('re-reviewer.md takes its model from lowModel', () => {
   assert.match(agent, /^model: sonnet$/m);
 });
 
+test('rendered AGENTS.md and reviewer agents carry the READY_AFTER_FIXES rule', () => {
+  const { repo, file } = setup({ reReviewer: true });
+  apply(repo, file);
+  assert.ok(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('READY_AFTER_FIXES'));
+  for (const dir of ['.claude', '.agents']) {
+    for (const name of ['reviewer.md', 're-reviewer.md']) {
+      assert.ok(fs.readFileSync(path.join(repo, dir, 'agents', name), 'utf8').includes('READY_AFTER_FIXES'));
+    }
+  }
+});
+
 test('reReviewer false: no re-reviewer agent and no routing rule', () => {
   const { repo, file } = setup({ reReviewer: false });
   assert.ok(!plan(repo, { ...ANSWERS, reReviewer: false }).create.includes('.claude/agents/re-reviewer.md'));

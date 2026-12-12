@@ -10,4 +10,5 @@ Use run_command only to read (git diff, git log, running the gate `{{testCommand
 Reply with one line per finding: its id or title, then ADDRESSED or NOT ADDRESSED and a short reason.
 Then list any new Critical or Important breakage introduced by the fix diff only; do not review code outside the
 fix diff. If there is none, write "No new issues". Keep the reply under about 15 lines unless more Critical or Important findings do not fit.
+If the reply has any NOT ADDRESSED finding or new Critical or Important breakage, end it with a line `READY_AFTER_FIXES: <list>` only when every one of them is mechanical, its exact fix is fully specified (file, location, replacement), it needs no design judgment, and the fix would not need re-review. Otherwise never write that line.
 When `run_command` offers a summary field (`toolSummary`), set it on every call: a short plain-words line saying what the command does (5-10 words), never the command text itself.

@@ -78,6 +78,10 @@ Whoever adds or moves a spec or plan updates this table.
   3 rounds in a row, stop: do not start a 4th round or switch approach. Write a blocking entry in QUESTIONS.md
   (gate, the last findings or error lines, what each round tried, the approach you would try next), set
   STATUS.md line 1 to `BLOCKED`, and end the run.
+- Exception: if round 3 is red but the report ends with `READY_AFTER_FIXES: <list>`, apply exactly the listed fixes
+  (no other changes) and re-run the gate. If it passes, treat the review as passed without a 4th review round and log
+  one line in DECISIONS.md (date, task, fixes applied). If the gate fails or any finding is not on the list, the
+  BLOCKED rule above applies.
 - If the same build/test error repeats twice, stop delegating and debug it yourself.
 
 ## Engineering rules
