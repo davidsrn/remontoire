@@ -142,11 +142,10 @@ For repos with no pull request flow. `rmt land` prints the steps:
 
 ```
 git -C <main checkout> merge --no-ff <branch>
-git -C <main checkout> push origin <base>     (only if there is an origin)
 git -C <main checkout> worktree remove <worktree>
 ```
 
-Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`). The main checkout must be on the base branch first, or it refuses.
+`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`). The main checkout must be on the base branch first, or it refuses.
 
 ### Cleaning up
 
