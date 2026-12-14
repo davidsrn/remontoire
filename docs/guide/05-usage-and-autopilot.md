@@ -237,7 +237,9 @@ Claude Code's prompt cache expires after about an hour of inactivity, and an exp
 
 - It waits `keepalive.seconds` (default `3300`, 55 minutes) after the turn ends.
 - The wake message lists up to 5 pending tasks, tells the agent to stop any it no longer needs with `TaskStop`, and asks it to reply with one short line and end the turn without starting new work.
-- It wakes at most `keepalive.maxWakes` times in a row (default `3`; `0` turns the hook off). Any prompt of yours resets the count.
+- It wakes at most `keepalive.maxWakes` times in a row (default `3`; `0` turns off the pending-work wakes). Any prompt of yours resets the count.
+- Opt-in idle wakes: with `keepalive.idleWakes` above `0` (default `0`, `KEEPALIVE_IDLE_WAKES`) the hook also wakes a session that has nothing pending, at most that many times in a row. The wake message says nothing is pending and asks for one short line. Idle wakes have their own counter, separate from `maxWakes`: a prompt of yours resets both, while a wake's own reply prompt resets neither, so the cap holds. `maxWakes: 0` does not turn idle wakes off; set `idleWakes` to `0` for that.
+- Why bother: once the 1-hour cache expires, your next prompt rewrites the whole context at about twice the input price instead of reading it at about a tenth. A few short idle wakes cost far less than that, if you come back within `idleWakes` x `seconds`. After a longer break, a fresh session started from a handoff is often cheaper than keeping a very large context warm.
 - It only arms when background tasks or session crons are pending at the end of the turn (excluding live-update artifact monitors); every cron entry counts, whatever its status.
 - It does not arm under API billing (detected as in [Fail-closed on API billing](#fail-closed-on-api-billing)), where the cache lasts 5 minutes, so a 55-minute wake would only cost money. Setting `keepalive.seconds` in the config file or `KEEPALIVE_SECONDS` turns it back on.
 - The payload of the latest Stop event is kept in the session state file `claude-keepalive/<session>.json` under the OS temp dir (`last`), to check what the hook counted after an unexpected wake.

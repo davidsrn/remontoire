@@ -2,6 +2,8 @@ const { pendingTasks, taskCount, cronCount } = require('../lib/notify');
 const MARK = '[cache-keepalive]';
 const msg = (s, list) => MARK + ' No activity for ' + Math.round(s / 60) + ' min while background work is pending. This wake only refreshes the prompt cache.' + (list.length ? ' Pending: ' + list.join('; ') + '. If one of these is no longer needed (a polling loop whose result you already have or no longer wait for, a leftover command), stop it with TaskStop.' : '') + ' Then reply with one short line and end the turn. Do not poll, check status or start anything.\n';
 
+const idleMsg = (s) => MARK + ' No activity for ' + Math.round(s / 60) + ' min and nothing is pending. This wake only refreshes the prompt cache. Reply with one short line and end the turn. Do not poll, check status or start anything.\n';
+
 function describe(t) {
   const list = pendingTasks(t).filter((x) => x && x.id).map((x) => x.id + ' (' + (x.type || 'task') + (x.description ? ': ' + String(x.description).replace(/\s+/g, ' ').slice(0, 80) : '') + ')');
   return list.length > 5 ? list.slice(0, 5).concat('and ' + (list.length - 5) + ' more') : list;
@@ -44,25 +46,30 @@ process.stdin.on('end', () => {
     const ka = loaded.config.keepalive;
     const seconds = Number(process.env.KEEPALIVE_SECONDS || ka.seconds);
     const maxWakes = Number(process.env.KEEPALIVE_MAX_WAKES || ka.maxWakes);
+    const idleWakes = process.env.KEEPALIVE_IDLE_WAKES !== undefined && process.env.KEEPALIVE_IDLE_WAKES !== '' ? Number(process.env.KEEPALIVE_IDLE_WAKES) : Number(ka.idleWakes);
     const f = path.join(DIR, sid + '.json');
     const ev = input.hook_event_name;
     if (process.env.KEEPALIVE_DEBUG) fs.appendFileSync(path.join(DIR, 'debug.log'), JSON.stringify({ ev, background_tasks: input.background_tasks }) + '\n');
     const s = load(f);
     s.seq++;
-    if (ev === 'UserPromptSubmit' && !String(input.prompt || '').includes(MARK)) s.wakes = 0;
+    if (ev === 'UserPromptSubmit' && !String(input.prompt || '').includes(MARK)) s.wakes = s.idle = 0;
     if (ev === 'Stop') s.last = { at: new Date().toISOString(), background_tasks: input.background_tasks, session_crons: input.session_crons };
     save(f, s);
-    if (ev !== 'Stop' || taskCount(input.background_tasks) + cronCount(input.session_crons) === 0 || s.wakes >= maxWakes) return;
+    if (ev !== 'Stop') return;
+    const pending = taskCount(input.background_tasks) + cronCount(input.session_crons) > 0;
+    const capped = (x) => pending ? x.wakes >= maxWakes : !((x.idle || 0) < idleWakes);
+    if (capped(s)) return;
     if (!process.env.KEEPALIVE_SECONDS && !explicit(loaded) && require('../lib/usage').apiBilling(cwd)) return;
     const seq = s.seq;
     setTimeout(() => {
       try {
         const n = load(f);
-        if (n.seq !== seq || n.wakes >= maxWakes) return;
-        n.wakes++;
+        if (n.seq !== seq || capped(n)) return;
+        if (pending) n.wakes++;
+        else n.idle = (n.idle || 0) + 1;
         n.seq++;
         save(f, n);
-        process.stderr.write(msg(seconds, describe(input.background_tasks)));
+        process.stderr.write(pending ? msg(seconds, describe(input.background_tasks)) : idleMsg(seconds));
         process.exitCode = 2;
       } catch (e) {}
     }, seconds * 1000);

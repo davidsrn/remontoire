@@ -21,6 +21,7 @@ test('defaults when no file', () => {
   assert.strictEqual(config.usage.denyAgentAt, 90);
   assert.strictEqual(config.keepalive.seconds, 3300);
   assert.strictEqual(config.keepalive.maxWakes, 3);
+  assert.strictEqual(config.keepalive.idleWakes, 0);
 });
 
 test('file overrides merge deeply', () => {

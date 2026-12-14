@@ -95,7 +95,8 @@ Both budgets are estimates. See [Session budget](05-usage-and-autopilot.md#sessi
 | Key | Default | What it changes |
 |---|---|---|
 | `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. Under API billing the hook does not wake unless this is set explicitly (here or in `KEEPALIVE_SECONDS`), because the cache TTL there is 5 minutes. |
-| `keepalive.maxWakes` | `3` | Most consecutive cache-keepalive wakes; a prompt of yours resets the count. `0` turns the hook off. |
+| `keepalive.maxWakes` | `3` | Most consecutive cache-keepalive wakes; a prompt of yours resets the count. `0` turns off the pending-work wakes. |
+| `keepalive.idleWakes` | `0` | Most consecutive cache-keepalive wakes when nothing is pending; `0` = none. Counted separately from `maxWakes`; a prompt of yours resets both. A wake saves rewriting the whole context at about twice the input price after the cache expires, if you return within `idleWakes` x `seconds`; after a long break a fresh session from a handoff is often cheaper. |
 
 ## coord
 
@@ -251,7 +252,8 @@ Environment variables override or supplement the file. The full list:
 | `AUTOPILOT` | `1` forces autopilot on. |
 | `AUTOPILOT_DIR` | Directory for the autopilot flags and per-session goal and `onNotify` / `onStop` state. |
 | `KEEPALIVE_SECONDS` | Overrides `keepalive.seconds`. |
-| `KEEPALIVE_MAX_WAKES` | Overrides `keepalive.maxWakes` (`0` = off). |
+| `KEEPALIVE_MAX_WAKES` | Overrides `keepalive.maxWakes` (`0` = no pending-work wakes). |
+| `KEEPALIVE_IDLE_WAKES` | Overrides `keepalive.idleWakes` (`0` = no idle wakes). |
 | `KEEPALIVE_DIR`, `KEEPALIVE_DEBUG` | Keepalive state directory and a debug log. |
 | `BROADCAST_DIR`, `BROADCAST_STATE`, `BROADCAST_POLL_SECONDS` | Broadcast storage, hook state and poll interval (default 5 seconds). |
 | `COORD_TTL` | Default lock expiry in seconds when `coord.locks.ttl` has no match. |
