@@ -4,6 +4,23 @@ This page explains how remontoire knows how much of your Claude plan a session h
 
 Everything here applies to Claude Code on a claude.ai subscription. Antigravity gets no usage hooks and no autopilot hooks (see [06-hooks.md](06-hooks.md)). Under API billing, usage limits do not apply and autopilot refuses to start (see [Fail-closed on API billing](#fail-closed-on-api-billing)).
 
+## Why the prompt cache matters
+
+Every turn sends the whole conversation to the model again. Claude Code keeps that context in a prompt cache, and on a subscription the cache lives for about an hour after the last turn. What a turn costs depends on whether the cache is still warm:
+
+- Warm cache: the context is read from the cache at about 0.1x the normal input price.
+- Expired cache: the whole context is written to the cache again, at about 2x the normal input price.
+
+So the first prompt after an hour away costs about 20 times what the same prompt would have cost a minute earlier. With a 150k-token context, a warm turn counts like about 15k input tokens and a cold one like about 300k. On a subscription you do not see this as money but as usage: one cold turn on a large context can take a visible bite out of your 5-hour window.
+
+Several features exist because of this:
+
+- [Cache keepalive](#cache-keepalive) wakes an idle session shortly before the hour is up. Each wake is one warm turn with a one-line reply, a small fraction of one cold turn.
+- [Autopilot](#autopilot) pauses before the 5-hour limit. A pause usually outlasts the cache, so the resume pays one cold turn; writing the handoff and [compacting early](#context-checkpoints-and-compaction) keep the context that gets rewritten small.
+- After a long break with a very large context, a fresh session started from the handoff is often cheaper than paying to rewrite or keep warm everything the old session carries.
+
+Under API billing, Claude Code uses a 5-minute cache, so none of this applies: keeping a cache warm for 55 minutes would cost more than it saves, and the keepalive does not arm there.
+
 ## Where usage readings come from
 
 There are two sources, and both feed the same cache.
@@ -239,7 +256,7 @@ Claude Code's prompt cache expires after about an hour of inactivity, and an exp
 - The wake message lists up to 5 pending tasks, tells the agent to stop any it no longer needs with `TaskStop`, and asks it to reply with one short line and end the turn without starting new work.
 - It wakes at most `keepalive.maxWakes` times in a row (default `3`; `0` turns off the pending-work wakes). Any prompt of yours resets the count.
 - Opt-in idle wakes: with `keepalive.idleWakes` above `0` (default `0`, `KEEPALIVE_IDLE_WAKES`) the hook also wakes a session that has nothing pending, at most that many times in a row. The wake message says nothing is pending and asks for one short line. Idle wakes have their own counter, separate from `maxWakes`: a prompt of yours resets both, while a wake's own reply prompt resets neither, so the cap holds. `maxWakes: 0` does not turn idle wakes off; set `idleWakes` to `0` for that.
-- Why bother: once the 1-hour cache expires, your next prompt rewrites the whole context at about twice the input price instead of reading it at about a tenth. A few short idle wakes cost far less than that, if you come back within `idleWakes` x `seconds`. After a longer break, a fresh session started from a handoff is often cheaper than keeping a very large context warm.
+- Why bother: see [Why the prompt cache matters](#why-the-prompt-cache-matters). The cache stays warm for about an hour after the last wake, so idle wakes cover a break of up to about `idleWakes` x `seconds` + 1 hour: with the defaults, `idleWakes: 2` covers roughly 2 hours 50 minutes, enough for a lunch break or a long meeting. If you come back later than that, the wakes were spent for nothing. After a longer break, a fresh session started from a handoff is often cheaper than keeping a very large context warm.
 - It only arms when background tasks or session crons are pending at the end of the turn (excluding live-update artifact monitors); every cron entry counts, whatever its status.
 - It does not arm under API billing (detected as in [Fail-closed on API billing](#fail-closed-on-api-billing)), where the cache lasts 5 minutes, so a 55-minute wake would only cost money. Setting `keepalive.seconds` in the config file or `KEEPALIVE_SECONDS` turns it back on.
 - The payload of the latest Stop event is kept in the session state file `claude-keepalive/<session>.json` under the OS temp dir (`last`), to check what the hook counted after an unexpected wake.

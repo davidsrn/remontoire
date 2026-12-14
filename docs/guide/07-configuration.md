@@ -96,7 +96,7 @@ Both budgets are estimates. See [Session budget](05-usage-and-autopilot.md#sessi
 |---|---|---|
 | `keepalive.seconds` | `3300` | Idle time before a cache-keepalive wake, when background work is pending. Keep it under 3600: the hook is killed after an hour. Under API billing the hook does not wake unless this is set explicitly (here or in `KEEPALIVE_SECONDS`), because the cache TTL there is 5 minutes. |
 | `keepalive.maxWakes` | `3` | Most consecutive cache-keepalive wakes; a prompt of yours resets the count. `0` turns off the pending-work wakes. |
-| `keepalive.idleWakes` | `0` | Most consecutive cache-keepalive wakes when nothing is pending; `0` = none. Counted separately from `maxWakes`; a prompt of yours resets both. A wake saves rewriting the whole context at about twice the input price after the cache expires, if you return within `idleWakes` x `seconds`; after a long break a fresh session from a handoff is often cheaper. |
+| `keepalive.idleWakes` | `0` | Most consecutive cache-keepalive wakes when nothing is pending; `0` = none. Counted separately from `maxWakes`; a prompt of yours resets both. A wake saves rewriting the whole context at about twice the input price after the cache expires; the cache stays warm for breaks of up to about `idleWakes` x `seconds` + 1 hour (`2` covers roughly 2 h 50 min). After a long break a fresh session from a handoff is often cheaper. See [Why the prompt cache matters](05-usage-and-autopilot.md#why-the-prompt-cache-matters). |
 
 ## coord
 
