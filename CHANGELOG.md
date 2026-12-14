@@ -9,8 +9,6 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ### Added
 - Opt-in idle wakes: `keepalive.idleWakes` (default `0`, env `KEEPALIVE_IDLE_WAKES`) makes the cache-keepalive hook also wake a session with nothing pending, at most that many times in a row. Idle wakes have their own counter, separate from `maxWakes`; a prompt of yours resets both. `maxWakes: 0` now turns off only the pending-work wakes.
 
-## [1.5.1] - 2026-12-14
-
 ### Fixed
 - `rmt upgrade` works when the workflow files are kept out of git by hand (`.remontoire.json` not tracked in the base branch): it upgrades in place in the main checkout, records the template version, writes missing ignore lines to `.git/info/exclude`, and never commits or lands. It refuses when some of the files it would write are tracked.
 
@@ -209,8 +207,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
 [Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.6.0...HEAD
-[1.6.0]: https://github.com/davidsrn/remontoire/compare/v1.5.1...v1.6.0
-[1.5.1]: https://github.com/davidsrn/remontoire/compare/v1.5.0...v1.5.1
+[1.6.0]: https://github.com/davidsrn/remontoire/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/davidsrn/remontoire/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/davidsrn/remontoire/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/davidsrn/remontoire/compare/v1.2.2...v1.3.0
