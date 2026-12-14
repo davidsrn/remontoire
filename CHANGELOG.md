@@ -4,6 +4,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- `rmt upgrade` works when the workflow files are kept out of git by hand (`.remontoire.json` not tracked in the base branch): it upgrades in place in the main checkout, records the template version, writes missing ignore lines to `.git/info/exclude`, and never commits or lands. It refuses when some of the files it would write are tracked.
+
 ## [1.5.0] - 2026-12-12
 
 ### Changed
