@@ -297,3 +297,76 @@ test('apply keeps an owner-edited AGENTS.md line instead of overwriting it', () 
   assert.notStrictEqual(upgraded, tpl);
   if (r.code === 1) assert.match(r.stdout, /Conflicts:\n {2}AGENTS\.md/);
 });
+
+function localRepo() {
+  const repo = tmpRepo();
+  fs.appendFileSync(path.join(repo, '.git', 'info', 'exclude'), '.remontoire.json\nAGENTS.md\n.claude/\n');
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ version: 1, goal: { check: 'npm test' }, coord: { enabled: true }, git: {} }));
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), render(historyFor('AGENTS.md')[0].content, renderContext(repo, ANSWERS)));
+  return repo;
+}
+
+test('local-only dry run reports in place and writes nothing', () => {
+  const repo = localRepo();
+  const before = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  const r = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /^Local-only workflow: upgrading in place \(nothing is committed\)\./m);
+  assert.match(r.stdout, /AGENTS\.md/);
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), before);
+  assert.strictEqual(g(repo, 'status', '--porcelain'), '');
+  assert.strictEqual(g(repo, 'branch', '--list', 'chore/rmt-upgrade-*'), '');
+});
+
+test('local-only apply writes in place without committing', () => {
+  const repo = localRepo();
+  const count = g(repo, 'log', '--oneline').split('\n').length;
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /Upgraded in place; nothing was committed\./);
+  assert.strictEqual(g(repo, 'log', '--oneline').split('\n').length, count);
+  const cfg = JSON.parse(fs.readFileSync(path.join(repo, '.remontoire.json'), 'utf8'));
+  assert.strictEqual(cfg.state.templates.version, version);
+  assert.ok(cfg.state.templateHashes['AGENTS.md']);
+  assert.strictEqual(g(repo, 'branch', '--list', 'chore/rmt-upgrade-*'), '');
+  assert.ok(!fs.existsSync(path.join(repo, 'worktrees')));
+  assert.ok(!fs.existsSync(path.join(repo, '.gitignore')));
+  const exclude = fs.readFileSync(path.join(repo, '.git', 'info', 'exclude'), 'utf8');
+  assert.match(exclude, /^\.remontoire\.local\.json$/m);
+});
+
+test('local-only second run is a no-op', () => {
+  const repo = localRepo();
+  assert.strictEqual(runRmt(['upgrade', '--apply'], { cwd: repo }).code, 0);
+  const r = runRmt(['upgrade'], { cwd: repo });
+  assert.strictEqual(r.code, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /Nothing to upgrade\./);
+});
+
+test('local-only refuses tracked template files', () => {
+  const repo = localRepo();
+  g(repo, 'add', '-f', 'AGENTS.md');
+  g(repo, 'commit', '-m', 'track agents');
+  const before = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8');
+  for (const args of [['upgrade'], ['upgrade', '--apply']]) {
+    const r = runRmt(args, { cwd: repo });
+    assert.strictEqual(r.code, 3, r.stderr + r.stdout);
+    assert.match(r.stderr, /local-only workflow, but these files are tracked: .*AGENTS\.md/);
+  }
+  assert.strictEqual(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), before);
+});
+
+test('local-only apply leaves conflicts in place', () => {
+  const repo = localRepo();
+  const count = g(repo, 'log', '--oneline').split('\n').length;
+  const old = fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').split('\n');
+  const now = render(fs.readFileSync(path.join(__dirname, '..', 'skills', 'workflow-init', 'templates', 'AGENTS.md'), 'utf8'), renderContext(repo, ANSWERS)).split('\n');
+  const i = old.findIndex((l, k) => l !== now[k]);
+  old[i] = 'PROJECT EDIT';
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), old.join('\n'));
+  const r = runRmt(['upgrade', '--apply'], { cwd: repo });
+  assert.strictEqual(r.code, 1, r.stderr + r.stdout);
+  assert.match(r.stdout, /Next: resolve the conflict markers in .*AGENTS\.md/);
+  assert.match(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8'), /<<<<<<</);
+  assert.strictEqual(g(repo, 'log', '--oneline').split('\n').length, count);
+});
