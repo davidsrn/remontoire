@@ -196,6 +196,46 @@ test('keepalive', async (t) => {
     const r2 = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'me2', cwd: repoWithConfig({ keepalive: { maxWakes: 0 } }), ...BG }, { ...env, KEEPALIVE_MAX_WAKES: '1' });
     assert.strictEqual(r2.code, 2);
   });
+  const idleEnv = { ...env, KEEPALIVE_IDLE_WAKES: '2' };
+  await t.test('keepalive: idleWakes 0 means no idle wake', async () => {
+    const r = await ka('Stop', {}, 'i0');
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /\[cache-keepalive\]/);
+  });
+  await t.test('keepalive: idleWakes wakes an idle session', async () => {
+    const r = await ka('Stop', {}, 'i1', idleEnv);
+    assert.strictEqual(r.code, 2);
+    assert.match(r.out, /nothing is pending/);
+  });
+  await t.test('keepalive: idleWakes caps idle wakes in a row', async () => {
+    assert.strictEqual((await ka('Stop', {}, 'i2', idleEnv)).code, 2);
+    await ka('UserPromptSubmit', { prompt: '[cache-keepalive] wake' }, 'i2', idleEnv);
+    assert.strictEqual((await ka('Stop', {}, 'i2', idleEnv)).code, 2);
+    assert.strictEqual((await ka('Stop', {}, 'i2', idleEnv)).code, 0);
+  });
+  await t.test('keepalive: real prompt resets the idle count', async () => {
+    await ka('UserPromptSubmit', { prompt: 'hello' }, 'i2', idleEnv);
+    assert.strictEqual((await ka('Stop', {}, 'i2', idleEnv)).code, 2);
+  });
+  await t.test('keepalive: idleWakes from config', async () => {
+    const one = repoWithConfig({ keepalive: { idleWakes: 1 } });
+    const stop = () => hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'ic', cwd: one }, env);
+    assert.strictEqual((await stop()).code, 2);
+    assert.strictEqual((await stop()).code, 0);
+  });
+  await t.test('keepalive: API billing blocks idle wakes', async () => {
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'iab', cwd: tmpRepo() }, { ...idleEnv, KEEPALIVE_SECONDS: '', ANTHROPIC_API_KEY: 'sk-test' }, 3000);
+    assert.strictEqual(r.code, 0);
+    assert.doesNotMatch(r.out, /\[cache-keepalive\]/);
+  });
+  await t.test('keepalive: subagent Stop gets no idle wake', async () => {
+    assert.strictEqual((await ka('Stop', { agent_id: 'a1' }, 'isa', idleEnv)).code, 0);
+  });
+  await t.test('keepalive: env 0 overrides config idleWakes', async () => {
+    const two = repoWithConfig({ keepalive: { idleWakes: 2 } });
+    const r = await hook('cache-keepalive', { hook_event_name: 'Stop', session_id: 'ie', cwd: two }, { ...env, KEEPALIVE_IDLE_WAKES: '0' });
+    assert.strictEqual(r.code, 0);
+  });
   await t.test('keepalive: state keeps the last stop payload', async () => {
     await ka('Stop', { background_tasks: [], session_crons: [] }, 'ls');
     const st = JSON.parse(fs.readFileSync(path.join(env.KEEPALIVE_DIR, 'ls.json'), 'utf8'));
