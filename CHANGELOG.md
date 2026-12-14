@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
+### Added
+- Opt-in idle wakes: `keepalive.idleWakes` (default `0`, env `KEEPALIVE_IDLE_WAKES`) makes the cache-keepalive hook also wake a session with nothing pending, at most that many times in a row. Idle wakes have their own counter, separate from `maxWakes`; a prompt of yours resets both. `maxWakes: 0` now turns off only the pending-work wakes.
+
 ## [1.5.1] - 2026-12-14
 
 ### Fixed
@@ -203,7 +208,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/davidsrn/remontoire/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/davidsrn/remontoire/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/davidsrn/remontoire/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/davidsrn/remontoire/compare/v1.3.0...v1.4.0
