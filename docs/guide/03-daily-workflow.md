@@ -156,6 +156,22 @@ rmt land --cleanup
 
 removes worktrees and branches whose work is already on `git.base`: in `pr` and `gitflow` modes via strict git ancestry first, then one `gh pr list --state merged` lookup (the 200 most recent merged PRs) for squash/remote merges: a worktree counts only when its branch tip equals the merged PR's head, so a reused branch name is not enough. If that lookup fails or times out (20 s), it prints `GitHub check skipped (...)` and removes only the worktrees git proves merged, so offline cleanup still works. In `local` mode it uses strict git ancestry only (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). It also runs `git worktree prune`, removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories, and prints `PLAN TICK MISSING: ...` (exit 0) for any merged task still unticked in `state.plan` on `git.base` / `origin/<base>` (or `PLAN OPEN: ...` / `PLAN LINE MISSING: ...`, see the reference). The session brief reminds you when there are merged worktrees to clean up in `pr` and `gitflow` modes; it gives that check 4 seconds and, if it is skipped, adds a `Merged-worktree check skipped (...)` line.
 
+### Finding missed work
+
+```
+rmt status missed
+```
+
+The PLAN reminder only runs while a worktree is landed or cleaned up. If you miss it, or remove the worktree by hand, nothing reports it again. `rmt status missed` lists merged branches whose PLAN line is still unticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (default 7), and merged worktrees that cleanup keeps, with the files that block them. It only reads. The session brief shows a one-line count when there is something to report, for example `Missed work: 7 PLAN items merged but not ticked, 19 branches idle 7+ days; run rmt status missed`. In `local` mode the brief shows only the idle count.
+
+If a task is merged but still needs a manual check, leave the box unticked and add a marker to the line:
+
+```
+- [ ] T2 (merged 2026-12-02 PR #12; open: check on a real device) Pairing screen
+```
+
+The line is then listed under `Waiting for a manual check`, is not counted in the brief, and `rmt land --cleanup` no longer prints `PLAN TICK MISSING` for it. Tick the box when the check is done. Only the 200 most recent merged PRs are checked. When GitHub cannot be reached the list is partial, and the idle section can include branches that were squash-merged. A task reopened after its merge is reported until its line has the marker or a new id.
+
 ## 7. Recording the result
 
 After the gate passes, the review is `PASS` and the branch has landed:

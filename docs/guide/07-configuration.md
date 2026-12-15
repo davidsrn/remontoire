@@ -53,6 +53,7 @@ rmt config unset usage.sessionUsd
 | `git.worktreeDir` | `"worktrees"` | Where task worktrees live, relative to the main checkout. | The name collides with something in your repo. |
 | `git.branchPrefix` | `""` | Prefix prepended by `rmt start` when naming task branches. When empty, `rmt start` uses `"feature/"` in `gitflow` mode and `"feat/"` in `pr` / `local` modes. | Your repo uses another branch convention (or none). |
 | `git.releaseFiles` | `[]` | Globs allowed in a `chore(release)` commit on a protected branch (for a version bump file and changelog). | You cut releases from the protected branch. |
+| `git.idleBranchDays` | `7` | Days without a commit after which an unmerged local branch is listed as idle by `rmt status missed` and counted in the session brief. `0` turns the idle section and its count off. | You want a longer or shorter limit, or no idle report. |
 
 ## guard
 

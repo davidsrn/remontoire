@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `rmt status missed` reports work that was merged or left behind without being recorded: merged branches whose PLAN line is not ticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (new key, default `7`, `0` turns it off), and merged worktrees that `rmt land --cleanup` keeps, with the files that block them. It only reads. Only the 200 most recent merged PRs are checked. The session brief adds one `Missed work: ...` line with the counts, using the same single `gh` call and 4 second limit.
+- A PLAN line marked `(merged <date> PR #N; open: <what is left>)` is listed as waiting for a manual check, and `rmt land --cleanup` and `--run` no longer print `PLAN TICK MISSING` for it.
+
 ### Fixed
 - The session brief no longer gets lost to the 15 s hook timeout in repos with many worktrees: the merged-worktree check is one batched `gh pr list` call (a worktree counts as merged only when its branch tip equals the merged PR's head) limited to 4 seconds, and when it is skipped the brief says so on one line.
 - `rmt land --cleanup` uses the same batched lookup, and when it cannot complete it removes only worktrees that git proves merged and says so.
