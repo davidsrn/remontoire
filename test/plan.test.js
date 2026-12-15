@@ -214,3 +214,101 @@ test('planReminder: lowercase t<n> under an uppercase id without a PLAN line is 
   assert.match(planReminder(repo, CONFIG, 'feature/M1-T21-assets'), /^PLAN LINE MISSING: .*M1 T21/);
   assert.match(planReminder(repo, CONFIG, 'feature/m1-t21-assets'), /^PLAN LINE MISSING: .*m1 t21/);
 });
+
+const MARK = 'merged 2026-12-02 PR #12; open: check on a real device';
+
+test('waitingFor: marker positions, nesting and non-markers', () => {
+  const { waitingFor } = require('../lib/plan');
+  assert.strictEqual(waitingFor('T2 (' + MARK + ') title'), 'check on a real device');
+  assert.strictEqual(waitingFor('T2 [low] (' + MARK + ') title'), 'check on a real device');
+  assert.strictEqual(waitingFor('**T2** (' + MARK + ')'), 'check on a real device');
+  assert.strictEqual(waitingFor('T2 title (' + MARK + ')'), 'check on a real device');
+  assert.strictEqual(waitingFor('T2 (Merged x; open: look)'), 'look');
+  assert.strictEqual(waitingFor('T2 (merged x; open: check (on a phone) twice) t'), 'check (on a phone) twice');
+  assert.strictEqual(waitingFor('T2 (merged x (PR #1); open: look)'), 'look');
+  assert.strictEqual(waitingFor('T2 (merged x; open:) t'), null);
+  assert.strictEqual(waitingFor('T2 (merged x; open:   ) t'), null);
+  assert.strictEqual(waitingFor('T2 (merged x) t'), null);
+  assert.strictEqual(waitingFor('T2 (owner; open: look) t'), null);
+  assert.strictEqual(waitingFor('T2 plain'), null);
+});
+
+test('planCheck: kinds, keys and precedence', () => {
+  const { planCheck } = require('../lib/plan');
+  assert.strictEqual(planCheck([], 'feature/M1-x'), null);
+  assert.strictEqual(planCheck(['- [ ] M1 p\n'], 'feature/login-page'), null);
+  const tick = planCheck(['- [ ] M1 p\n  - [x] T1 a\n  - [ ] T2 b\n'], 'feature/M1-T2-x');
+  assert.deepStrictEqual(tick, { kind: 'tick', key: { id: 'M1', sub: 'T2' }, text: 'M1 T2 b', open: [], left: null });
+  const open = planCheck(['- [ ] M1 p\n  - [ ] T1 a\n'], 'feature/M1-x');
+  assert.strictEqual(open.kind, 'open');
+  assert.deepStrictEqual(open.open, ['T1 a']);
+  const missing = planCheck(['- [ ] M1 p\n'], 'feature/M1-T9-x');
+  assert.strictEqual(missing.kind, 'missing');
+  assert.deepStrictEqual(missing.key, { id: 'M1', sub: 'T9' });
+  assert.strictEqual(planCheck(['- [ ] M2 p\n'], 'feature/M1-x'), null);
+  const marked = '- [ ] M1 p\n  - [ ] T2 (' + MARK + ') b\n    - [ ] T2a sub\n';
+  const w = planCheck([marked], 'feature/M1-T2-x');
+  assert.strictEqual(w.kind, 'waiting');
+  assert.strictEqual(w.left, 'check on a real device');
+  assert.deepStrictEqual(w.key, { id: 'M1', sub: 'T2' });
+  assert.strictEqual(w.open.length, 1);
+  const plain = '- [ ] M1 p\n  - [ ] T2 b\n';
+  assert.strictEqual(planCheck([plain, marked], 'feature/M1-T2-x').kind, 'waiting');
+  assert.strictEqual(planCheck([marked, plain], 'feature/M1-T2-x').kind, 'waiting');
+  assert.strictEqual(planCheck([marked, '- [ ] M1 p\n  - [x] T2 b\n'], 'feature/M1-T2-x'), null);
+  assert.strictEqual(planCheck(['- [ ] M1 p\n  - [x] T2 b\n', marked], 'feature/M1-T2-x'), null);
+  const noOpen = '- [ ] M1 p\n  - [ ] T2 (merged x; open:) b\n';
+  assert.strictEqual(planCheck([noOpen], 'feature/M1-T2-x').kind, 'tick');
+});
+
+test('planCheck: slug-word fallback gives sub null', () => {
+  const { planCheck } = require('../lib/plan');
+  const c = planCheck(['- [ ] M1 parent\n'], 'feature/M1-t21-assets');
+  assert.strictEqual(c.kind, 'tick');
+  assert.deepStrictEqual(c.key, { id: 'M1', sub: null });
+  assert.strictEqual(planCheck(['- [ ] M1 parent\n'], 'feature/M1-T21-assets').kind, 'missing');
+});
+
+test('readPlan: where, ignored and texts', () => {
+  const { readPlan } = require('../lib/plan');
+  const repo = repoWith('- [ ] M1 p\n');
+  assert.deepStrictEqual(readPlan(repo, CONFIG), { where: 'PLAN.md on main', ignored: false, texts: ['- [ ] M1 p'] });
+  assert.deepStrictEqual(readPlan(repo, { git: { base: 'main' }, state: { plan: 'NOPE.md' } }).texts, []);
+  const ign = tmpRepo();
+  fs.writeFileSync(path.join(ign, '.gitignore'), 'PLAN.md\n');
+  fs.writeFileSync(path.join(ign, 'PLAN.md'), '- [ ] M1 p\n');
+  execFileSync('git', ['-C', ign, 'add', '.gitignore'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', ign, 'commit', '-m', 'ignore'], { stdio: 'ignore' });
+  assert.deepStrictEqual(readPlan(ign, CONFIG), { where: 'PLAN.md (not tracked)', ignored: true, texts: ['- [ ] M1 p\n'] });
+});
+
+test('planReminder: a marked line is quiet, a marker without open: is not', () => {
+  const marked = repoWith('- [ ] M1 p\n  - [ ] T2 (' + MARK + ') b\n    - [ ] T2a sub\n');
+  assert.strictEqual(planReminder(marked, CONFIG, 'feature/M1-T2-x'), null);
+  const empty = repoWith('- [ ] M1 p\n  - [ ] T2 (merged x; open:) b\n');
+  assert.match(planReminder(empty, CONFIG, 'feature/M1-T2-x'), /^PLAN TICK MISSING/);
+  const absent = repoWith('- [ ] M1 p\n  - [ ] T2 (merged x) b\n');
+  assert.match(planReminder(absent, CONFIG, 'feature/M1-T2-x'), /^PLAN TICK MISSING/);
+});
+
+test('planReminder: marker only on origin base is quiet', () => {
+  const repo = repoWith('- [ ] M1 p\n  - [ ] T2 b\n');
+  const bare = path.join(path.dirname(repo), 'origin.git');
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
+  execFileSync('git', ['init', '--bare', '-b', 'main', bare], { stdio: 'ignore' });
+  g('remote', 'add', 'origin', bare);
+  g('checkout', '-b', 'tmp');
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), '- [ ] M1 p\n  - [ ] T2 (' + MARK + ') b\n');
+  g('commit', '-am', 'mark');
+  g('push', 'origin', 'tmp:main');
+  g('fetch', 'origin');
+  g('checkout', 'main');
+  assert.strictEqual(planReminder(repo, CONFIG, 'feature/M1-T2-x'), null);
+});
+
+test('slugifyTask: a marker right after the id is not part of the slug', () => {
+  const { parseTaskRef, findLine, slugifyTask } = require('../lib/plan');
+  const ref = parseTaskRef('M1-T2');
+  const f = findLine('- [ ] M1 p\n  - [ ] T2 (' + MARK + ') Do the thing\n', ref);
+  assert.strictEqual(slugifyTask(ref, f.text), 'M1-T2-do-the-thing');
+});
