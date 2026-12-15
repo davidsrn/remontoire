@@ -206,3 +206,11 @@ test('planReminder: git-ignored plan keeps the not tracked wording for the new l
   assert.match(planReminder(repo, CONFIG, 'feature/M1-x'), /^PLAN OPEN: PLAN\.md \(not tracked\): "M1 parent" still has 3 open subtasks/);
   assert.match(planReminder(repo, CONFIG, 'feature/M1-T1-x'), /^PLAN TICK MISSING: PLAN\.md \(not tracked\) still has "M1 T1 a"/);
 });
+
+test('planReminder: lowercase t<n> under an uppercase id without a PLAN line is a slug word', () => {
+  const repo = repoWith('- [ ] M1 parent\n- [ ] M2 next\n  - [ ] T2 other\n');
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-t21-assets'), /^PLAN TICK MISSING: .*"M1 parent"/);
+  assert.match(planReminder(repo, CONFIG, 'feature/M2-t2-x'), /^PLAN TICK MISSING: .*"M2 T2 other"/);
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-T21-assets'), /^PLAN LINE MISSING: .*M1 T21/);
+  assert.match(planReminder(repo, CONFIG, 'feature/m1-t21-assets'), /^PLAN LINE MISSING: .*m1 t21/);
+});
