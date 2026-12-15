@@ -146,7 +146,7 @@ git -C <main checkout> merge --no-ff <branch>
 git -C <main checkout> worktree remove <worktree>
 ```
 
-`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`). The main checkout must be on the base branch first, or it refuses.
+`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses.
 
 ### Cleaning up
 
@@ -154,7 +154,7 @@ git -C <main checkout> worktree remove <worktree>
 rmt land --cleanup
 ```
 
-removes worktrees and branches whose work is already on `git.base`: in `pr` and `gitflow` modes via strict git ancestry first, then one `gh pr list --state merged` lookup (the 200 most recent merged PRs) for squash/remote merges: a worktree counts only when its branch tip equals the merged PR's head, so a reused branch name is not enough. If that lookup fails or times out (20 s), it prints `GitHub check skipped (...)` and removes only the worktrees git proves merged, so offline cleanup still works. In `local` mode it uses strict git ancestry only (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). It also runs `git worktree prune`, removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories, and prints `PLAN TICK MISSING: ...` (exit 0) for any merged task still unticked in `state.plan` on `git.base` / `origin/<base>`. The session brief reminds you when there are merged worktrees to clean up in `pr` and `gitflow` modes; it gives that check 4 seconds and, if it is skipped, adds a `Merged-worktree check skipped (...)` line.
+removes worktrees and branches whose work is already on `git.base`: in `pr` and `gitflow` modes via strict git ancestry first, then one `gh pr list --state merged` lookup (the 200 most recent merged PRs) for squash/remote merges: a worktree counts only when its branch tip equals the merged PR's head, so a reused branch name is not enough. If that lookup fails or times out (20 s), it prints `GitHub check skipped (...)` and removes only the worktrees git proves merged, so offline cleanup still works. In `local` mode it uses strict git ancestry only (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). It also runs `git worktree prune`, removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories, and prints `PLAN TICK MISSING: ...` (exit 0) for any merged task still unticked in `state.plan` on `git.base` / `origin/<base>` (or `PLAN OPEN: ...` / `PLAN LINE MISSING: ...`, see the reference). The session brief reminds you when there are merged worktrees to clean up in `pr` and `gitflow` modes; it gives that check 4 seconds and, if it is skipped, adds a `Merged-worktree check skipped (...)` line.
 
 ## 7. Recording the result
 

@@ -40,7 +40,7 @@ test('planReminder: T1 does not match T10', () => {
   const repo = repoWith(PLAN);
   assert.match(planReminder(repo, CONFIG, 'feature/M21.62-T10-x'), /T10 \[high\]/);
   const only10 = repoWith('- [ ] M21.62 Build\n  - [ ] T10 [high] glow\n');
-  assert.strictEqual(planReminder(only10, CONFIG, 'feature/M21.62-T1-x'), null);
+  assert.match(planReminder(only10, CONFIG, 'feature/M21.62-T1-x'), /^PLAN LINE MISSING: .*M21\.62 T1 /);
 });
 
 test('planReminder: parent-only branch', () => {
@@ -90,4 +90,119 @@ test('planReminder and findLine only match task IDs at leading ID position', () 
   const repo = repoWith(txt);
   assert.match(planReminder(repo, CONFIG, 'feat/F9-launch-plugin'), /"F9 \[medium\]: launch plugin"/);
   assert.strictEqual(planReminder(repo, CONFIG, 'feat/F8-done'), null);
+});
+
+const FLAT = ['- [ ] M1 parent', '  - [ ] T1 a', '- [ ] T2 b', '  - [ ] T3d c', '- [ ] M2 next', '  - [ ] T2 other', ''].join('\n');
+
+test('parseTaskRef: suffixed subtasks, and unchanged ids, locks and slugs', () => {
+  const { parseTaskRef, lockNameFor, canonTaskId } = require('../lib/plan');
+  const cases = [
+    ['feature/M1-T3d-x', 'M1', 'T3d', 'task-M1-T3d'],
+    ['feature/M1-T6b1-x', 'M1', 'T6b1', 'task-M1-T6b1'],
+    ['feature/M1-T25.2a-x', 'M1', 'T25.2a', 'task-M1-T25.2a'],
+    ['M1-T25.2', 'M1', 'T25.2', 'task-M1-T25.2'],
+    ['feature/M1-T25-x', 'M1', 'T25', 'task-M1-T25'],
+    ['feature/M1-t1-x', 'M1', 't1', 'task-M1-t1'],
+    ['feature/M1-T1-x', 'M1', 'T1', 'task-M1-T1'],
+    ['feature/M3-t37s-fix', 'M3', null, 'task-M3'],
+    ['feature/M21.9-T5-standin-t37s', 'M21.9', 'T5', 'task-M21.9-T5'],
+    ['M21.9-T5-standin-t37s', 'M21.9', 'T5', 'task-M21.9-T5'],
+    ['feature/M1-Test', 'M1', null, 'task-M1'],
+    ['feature/M1-Tidy-up', 'M1', null, 'task-M1'],
+    ['M1', 'M1', null, 'task-M1'],
+  ];
+  for (const [input, id, sub, lock] of cases) {
+    const ref = parseTaskRef(input);
+    assert.deepStrictEqual(ref, { id, sub }, input);
+    assert.strictEqual(lockNameFor(ref), lock, input);
+    assert.strictEqual(canonTaskId(ref), sub ? id + '-' + sub : id, input);
+  }
+});
+
+test('slugifyTask: dotted suffixed subtask gives a valid dir and branch name', () => {
+  const { parseTaskRef, findLine, slugifyTask } = require('../lib/plan');
+  const ref = parseTaskRef('M1-T25.2a');
+  const f = findLine('- [ ] M1 p\n  - [ ] T25.2a Do the thing\n', ref);
+  const slug = slugifyTask(ref, f.text);
+  assert.strictEqual(slug, 'M1-T25.2a-do-the-thing');
+  execFileSync('git', ['check-ref-format', 'refs/heads/feature/' + slug]);
+});
+
+test('findLine: flat subtasks, own children, and no leaking into the next parent', () => {
+  const { parseTaskRef, findLine } = require('../lib/plan');
+  const t2 = findLine(FLAT, parseTaskRef('M1-T2'));
+  assert.deepStrictEqual(t2, { ticked: false, text: 'M1 T2 b', open: ['T3d c'] });
+  const t3d = findLine(FLAT, parseTaskRef('M1-T3d'));
+  assert.strictEqual(t3d.text, 'M1 T3d c');
+  assert.deepStrictEqual(t3d.open, []);
+  const m2t2 = findLine(FLAT, parseTaskRef('M2-T2'));
+  assert.strictEqual(m2t2.text, 'M2 T2 other');
+  assert.strictEqual(findLine(FLAT, parseTaskRef('M1-T9')), null);
+  const parent = findLine(FLAT, parseTaskRef('M1'));
+  assert.deepStrictEqual(parent.open, ['T1 a', 'T2 b', 'T3d c']);
+  assert.strictEqual(findLine(FLAT, parseTaskRef('M2')).open.length, 1);
+});
+
+test('findLine: T2 does not match T2b, T20 or T2.1 and the reverse', () => {
+  const { parseTaskRef, findLine } = require('../lib/plan');
+  const txt = '- [ ] M1 p\n  - [ ] T2b x\n  - [ ] T20 y\n  - [ ] T2.1 z\n';
+  assert.strictEqual(findLine(txt, parseTaskRef('M1-T2')), null);
+  const only2 = '- [ ] M1 p\n  - [ ] T2 x\n';
+  assert.strictEqual(findLine(only2, parseTaskRef('M1-T2b')), null);
+  assert.strictEqual(findLine(only2, parseTaskRef('M1-T20')), null);
+  assert.strictEqual(findLine(only2, parseTaskRef('M1-T2.1')), null);
+});
+
+test('findLine: a heading ends the parent section and a subtask-shaped parent keeps strict indent', () => {
+  const { findLine } = require('../lib/plan');
+  const txt = '- [ ] M1 p\n## Later\n- [ ] T2 elsewhere\n';
+  assert.strictEqual(findLine(txt, { id: 'M1', sub: 'T2' }), null);
+  const strict = '- [ ] T2 p\n  - [ ] T3d nested\n- [ ] T3d flat\n';
+  assert.strictEqual(findLine(strict, { id: 'T2', sub: 'T3d' }).text, 'T2 T3d nested');
+  assert.strictEqual(findLine('- [ ] T2 p\n- [ ] T3d flat\n', { id: 'T2', sub: 'T3d' }), null);
+});
+
+test('planReminder: flat subtask, suffixed subtask and parent with open subtasks', () => {
+  const repo = repoWith(FLAT);
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-T2-x'), /^PLAN OPEN: PLAN\.md on main: "M1 T2 b" still has 1 open subtask \(T3d c\) after merged branch feature\/M1-T2-x\./);
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-T1-x'), /PLAN TICK MISSING: PLAN\.md on main still has "M1 T1 a" unticked/);
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-T3d-x'), /still has "M1 T3d c" unticked/);
+  assert.match(planReminder(repo, CONFIG, 'feature/M2-T2-x'), /still has "M2 T2 other" unticked/);
+  const open = planReminder(repo, CONFIG, 'feature/M1-x');
+  assert.strictEqual(
+    open,
+    'PLAN OPEN: PLAN.md on main: "M1 parent" still has 3 open subtasks (T1 a; T2 b; T3d c) after merged branch feature/M1-x. Leave it unticked until they are done.'
+  );
+  assert.doesNotMatch(open, /tick it/i);
+});
+
+test('planReminder: open list is cut at 3 and singular wording', () => {
+  const many = repoWith('- [ ] M1 p\n  - [ ] T1 a\n  - [ ] T2 b\n  - [ ] T3 c\n  - [ ] T4 d\n');
+  assert.match(planReminder(many, CONFIG, 'feature/M1-x'), /has 4 open subtasks \(T1 a; T2 b; T3 c; \.\.\.\)/);
+  const one = repoWith('- [ ] M1 p\n  - [x] T1 a\n  - [ ] T2 b\n');
+  assert.match(planReminder(one, CONFIG, 'feature/M1-x'), /has 1 open subtask \(T2 b\) after/);
+  const done = repoWith('- [ ] M1 p\n  - [x] T1 a\n');
+  assert.match(planReminder(done, CONFIG, 'feature/M1-x'), /^PLAN TICK MISSING/);
+});
+
+test('planReminder: subtask with no PLAN line says so and never asks to tick the parent', () => {
+  const repo = repoWith(FLAT);
+  assert.strictEqual(
+    planReminder(repo, CONFIG, 'feature/M1-T9-x'),
+    'PLAN LINE MISSING: PLAN.md on main has no line for M1 T9 (merged branch feature/M1-T9-x). Add one or fix the id; do not tick M1 for it.'
+  );
+  assert.match(planReminder(repo, CONFIG, 'feature/M7-T1-x'), /^PLAN LINE MISSING: .*no line for M7 T1 /);
+  assert.strictEqual(planReminder(repo, CONFIG, 'feature/M7-x'), null);
+  assert.strictEqual(planReminder(repo, { git: { base: 'main' }, state: { plan: 'NOPE.md' } }, 'feature/M1-T9-x'), null);
+});
+
+test('planReminder: git-ignored plan keeps the not tracked wording for the new lines', () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'PLAN.md\n');
+  fs.writeFileSync(path.join(repo, 'PLAN.md'), FLAT);
+  execFileSync('git', ['-C', repo, 'add', '.gitignore'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'ignore'], { stdio: 'ignore' });
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-T9-x'), /^PLAN LINE MISSING: PLAN\.md \(not tracked\) has no line for M1 T9/);
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-x'), /^PLAN OPEN: PLAN\.md \(not tracked\): "M1 parent" still has 3 open subtasks/);
+  assert.match(planReminder(repo, CONFIG, 'feature/M1-T1-x'), /^PLAN TICK MISSING: PLAN\.md \(not tracked\) still has "M1 T1 a"/);
 });
