@@ -10,6 +10,15 @@ function g(dir, ...args) {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
+function addWt(repo, name) {
+  const wt = path.join(repo, 'worktrees', name);
+  g(repo, 'worktree', 'add', '-b', name, wt);
+  fs.writeFileSync(path.join(wt, name + '.txt'), 'x\n');
+  g(wt, 'add', '-A');
+  g(wt, 'commit', '-m', name + ' work');
+  return wt;
+}
+
 function setup({ git = {}, origin = true, plan = null, branch = 'feat' } = {}) {
   const repo = tmpRepo();
   fs.mkdirSync(path.join(repo, '.claude'));
@@ -33,7 +42,9 @@ function setup({ git = {}, origin = true, plan = null, branch = 'feat' } = {}) {
     script,
     "const fs=require('fs');const a=process.argv.slice(2);fs.appendFileSync(process.env.FAKE_GH_LOG,a.join(' ')+'\\n');" +
       "if(a[0]==='pr'&&a[1]==='view'){if(a.includes('state')){console.log(JSON.stringify({state:process.env.FAKE_GH_STATE||'OPEN'}));}" +
-      "else if(process.env.FAKE_GH_PR_EXISTS){console.log('{\"number\":1}');}else{process.exit(1);}}\n"
+      "else if(process.env.FAKE_GH_PR_EXISTS){console.log('{\"number\":1}');}else{process.exit(1);}}" +
+      "if(a[0]==='pr'&&a[1]==='list'){if(process.env.FAKE_GH_FAIL)process.exit(1);const l=JSON.parse(process.env.FAKE_GH_PRS||'[]');" +
+      "for(let i=0;i<Number(process.env.FAKE_GH_PAD||0);i++)l.push({headRefName:'pad-'+i,headRefOid:'0'.repeat(40),number:1000+i});console.log(JSON.stringify(l));}\n"
   );
   const env = { RMT_GH: script, FAKE_GH_LOG: log };
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
@@ -120,6 +131,7 @@ test('rmt land', async (t) => {
     const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { RMT_GH: slow, RMT_GH_TIMEOUT_MS: '300' } });
     assert.strictEqual(r.code, 0, r.stderr);
     assert.doesNotMatch(r.stdout, /removed/);
+    assert.match(r.stdout, /GitHub check skipped \(gh timed out after 0\.3 s\)/);
     assert.ok(fs.existsSync(s.wt));
   });
 
@@ -643,6 +655,86 @@ test('rmt land', async (t) => {
     assert.strictEqual(r.code, 0, r.stderr);
     assert.match(r.stdout, /PLAN TICK MISSING: PLAN\.md \(not tracked\) still has "M21\.62 T1 \[medium\] going train".*in place in the main checkout/);
   });
+
+  await t.test('cleanup removes a squash-merged worktree found by one batched gh lookup', () => {
+    const s = setup();
+    const sha = g(s.wt, 'rev-parse', 'HEAD');
+    const w2 = addWt(s.repo, 'feat-2');
+    const prs = JSON.stringify([{ headRefName: 'feat', headRefOid: sha, number: 7 }]);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_PRS: prs } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /removed feat/);
+    assert.ok(!fs.existsSync(s.wt));
+    assert.ok(fs.existsSync(w2));
+    assert.deepStrictEqual(s.calls(), ['pr list --state merged --limit 200 --json headRefName,headRefOid,number']);
+  });
+
+  await t.test('cleanup does not treat a reused branch name as merged', () => {
+    const s = setup();
+    const prs = JSON.stringify([{ headRefName: 'feat', headRefOid: 'a'.repeat(40), number: 7 }]);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_PRS: prs } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /removed/);
+    assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('cleanup finds the matching PR among several that share the branch name', () => {
+    const s = setup();
+    const sha = g(s.wt, 'rev-parse', 'HEAD');
+    const prs = JSON.stringify([
+      { headRefName: 'feat', headRefOid: 'a'.repeat(40), number: 6 },
+      { headRefName: 'feat', headRefOid: sha, number: 7 },
+    ]);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_PRS: prs } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /removed feat/);
+    assert.ok(!fs.existsSync(s.wt));
+  });
+
+  await t.test('cleanup with a failed lookup removes only git-proven merged worktrees', () => {
+    const s = setup();
+    const wt2 = addWt(s.repo, 'feat-2');
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat-2', 'feat-2');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_FAIL: '1' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /GitHub check skipped \(gh failed \(exit 1\)\): only worktrees merged locally were considered/);
+    assert.match(r.stdout, /removed feat-2/);
+    assert.ok(!fs.existsSync(wt2));
+    assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('cleanup says so when gh is missing', () => {
+    const s = setup();
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { RMT_GH: path.join(path.dirname(s.repo), 'no-such-gh') } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /GitHub check skipped \(gh not found\)/);
+    assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('cleanup says so when only the 200 most recent merged PRs were checked', () => {
+    const s = setup();
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_PAD: '200' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /Only the 200 most recent merged PRs were checked/);
+    assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('gh calls do not grow with the number of worktrees', () => {
+    const s = setup();
+    for (let i = 0; i < 6; i++) addWt(s.repo, 'more-' + i);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.strictEqual(s.calls().length, 1, s.calls().join('|'));
+  });
+
+  await t.test('local mode never calls gh', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.deepStrictEqual(s.calls(), []);
+    assert.doesNotMatch(r.stdout, /GitHub check skipped/);
+  });
+
 
   await t.test('outside git exits 3', () => {
     const r = runRmt(['land'], { cwd: path.dirname(tmpRepo()) });

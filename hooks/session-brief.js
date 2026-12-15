@@ -5,13 +5,16 @@ function cut(s, n) { return s.length > n ? s.slice(0, n - 3) + '...' : s; }
 
 // The usage read is capped so a slow endpoint never costs the brief (SessionStart has 15 s).
 const USAGE_WAIT_MS = 3000;
-let usageTimedOut = false;
+const MERGED_WAIT_MS = 4000;
+let timedOut = false;
+
+function skippedLine(reason) { return 'Merged-worktree check skipped (' + reason + '); run rmt land --cleanup to check again'; }
 
 function within(p, ms) {
   let t;
   const late = new Promise((res) => {
     t = setTimeout(() => {
-      usageTimedOut = true;
+      timedOut = true;
       res(null);
     }, ms);
   });
@@ -20,14 +23,14 @@ function within(p, ms) {
 
 // A timed-out usage request still holds the event loop: exit once stdout is flushed.
 function write(text) {
-  if (usageTimedOut) process.stdout.write(text, () => process.exit(0));
+  if (timedOut) process.stdout.write(text, () => process.exit(0));
   else process.stdout.write(text);
 }
 
 const noop = () => {
   const out = io.noop('SessionStart');
   if (out) write(out);
-  else if (usageTimedOut) process.exit(0);
+  else if (timedOut) process.exit(0);
 };
 
 readStdin(async (raw) => {
@@ -96,10 +99,16 @@ readStdin(async (raw) => {
       try {
         const land = require('../lib/land');
         if (typeof land.mergedWorktrees === 'function') {
-          const m = await land.mergedWorktrees(root);
-          if (Array.isArray(m) && m.length) out.push('Merged PRs with worktrees: ' + m.join(', ') + '; run rmt land --cleanup');
+          const m = await land.mergedWorktrees(root, MERGED_WAIT_MS);
+          if (m.branches.length) out.push('Merged PRs with worktrees: ' + m.branches.join(', ') + '; run rmt land --cleanup');
+          if (m.skipped) {
+            if (/timed out/.test(m.skipped)) timedOut = true;
+            out.push(skippedLine(m.skipped));
+          }
         }
-      } catch (e) {}
+      } catch (e) {
+        out.push(skippedLine('check failed: ' + cut(String((e && e.message) || e).split('\n')[0], 80)));
+      }
     }
     if (out.length > 1) {
       const text = out.join('\n');

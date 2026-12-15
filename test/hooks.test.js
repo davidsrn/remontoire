@@ -788,9 +788,98 @@ test('session-brief', async (t) => {
     const r4 = repoWithConfig();
     fs.writeFileSync(path.join(r4, 'STATUS.md'), 'IN_PROGRESS\n');
     execFileSync('git', ['-C', r4, 'worktree', 'add', '-b', 'feat-x', path.join(r4, 'worktrees', 'feat-x')], { stdio: 'ignore' });
+    const sha = execFileSync('git', ['-C', r4, 'rev-parse', 'feat-x'], { encoding: 'utf8' }).trim();
     const script = path.join(path.dirname(r4), 'fakegh.js');
-    fs.writeFileSync(script, "console.log(JSON.stringify({state:'MERGED'}));\n");
+    fs.writeFileSync(script, 'console.log(JSON.stringify([{ headRefName: "feat-x", headRefOid: "' + sha + '", number: 1 }]));\n');
     assert.match((await brief(r4, { RMT_GH: script })).out, /Merged PRs with worktrees: feat-x; run rmt land --cleanup/);
+  });
+  const manyWorktrees = (n, cfg) => {
+    const r = repoWithConfig(cfg);
+    fs.writeFileSync(path.join(r, 'STATUS.md'), 'IN_PROGRESS\n');
+    const gr = (...a) => execFileSync('git', ['-C', r, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const prs = [];
+    for (let i = 0; i < n; i++) {
+      const sha = gr('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'work ' + i);
+      gr('worktree', 'add', '--no-checkout', '-b', 'feat-' + i, path.join(r, 'worktrees', 'feat-' + i), sha);
+      prs.push({ headRefName: 'feat-' + i, headRefOid: sha, number: i + 1 });
+    }
+    const dir = path.dirname(r);
+    const log = path.join(dir, 'gh.log');
+    const script = path.join(dir, 'slowgh.js');
+    fs.writeFileSync(
+      script,
+      "const fs=require('fs');const a=process.argv.slice(2);fs.appendFileSync(process.env.FAKE_GH_LOG,a.join(' ')+'\\n');" +
+        "if(process.env.FAKE_GH_PID)fs.writeFileSync(process.env.FAKE_GH_PID,String(process.pid));" +
+        "if(process.env.FAKE_GH_FAIL)process.exit(1);" +
+        "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,Number(process.env.FAKE_GH_MS||1500));" +
+        "if(process.env.FAKE_GH_JUNK){console.log('not json');process.exit(0);}" +
+        "if(a[1]==='view'){console.log(JSON.stringify({state:'MERGED'}));}else{console.log(process.env.FAKE_GH_PRS);}\n"
+    );
+    const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+    return { r, prs, e: { RMT_GH: script, FAKE_GH_LOG: log, FAKE_GH_PRS: JSON.stringify(prs) }, calls };
+  };
+  const SKIPPED = /^Merged-worktree check skipped \(.+\); run rmt land --cleanup to check again$/gm;
+
+  await t.test('session-brief: many worktrees and a slow gh still give the full brief, with one gh call', async () => {
+    const small = manyWorktrees(3);
+    await brief(small.r, small.e);
+    assert.strictEqual(small.calls().length, 1, small.calls().join('|'));
+    const big = manyWorktrees(12);
+    const start = Date.now();
+    const out = (await brief(big.r, big.e)).out;
+    const took = Date.now() - start;
+    assert.match(out, /STATUS line 1: IN_PROGRESS/);
+    assert.match(out, /Merged PRs with worktrees: feat-\d+(, feat-\d+){11}; run rmt land --cleanup/);
+    assert.doesNotMatch(out, /skipped/);
+    assert.strictEqual(big.calls().length, 1, big.calls().join('|'));
+    assert.ok(took < 10000, 'took ' + took + ' ms');
+  });
+  await t.test('session-brief: a hanging gh is interrupted and the brief says the check was skipped', async () => {
+    const m = manyWorktrees(4);
+    const pidFile = path.join(path.dirname(m.r), 'gh.pid');
+    const start = Date.now();
+    const r = await hook('session-brief', { hook_event_name: 'SessionStart', session_id: 's9', cwd: m.r }, { ...env, ...m.e, FAKE_GH_MS: '30000', FAKE_GH_PID: pidFile }, 14000);
+    const took = Date.now() - start;
+    assert.strictEqual(r.code, 0);
+    assert.match(r.out, /STATUS line 1: IN_PROGRESS/);
+    assert.strictEqual((r.out.match(SKIPPED) || []).length, 1, r.out);
+    assert.match(r.out, /skipped \(gh timed out after 4 s\)/);
+    assert.doesNotMatch(r.out, /Merged PRs with worktrees/);
+    assert.ok(took < 9000, 'took ' + took + ' ms');
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    let alive = true;
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      alive = false;
+    }
+    assert.ok(!alive, 'gh stub ' + pid + ' still running');
+  });
+  await t.test('session-brief: gh missing, failing or printing junk still gives the brief and one skipped line', async () => {
+    const cases = [
+      [{ RMT_GH: 'no-such-gh-here' }, /gh not found/],
+      [{ FAKE_GH_FAIL: '1' }, /gh failed \(exit 1\)/],
+      [{ FAKE_GH_JUNK: '1', FAKE_GH_MS: '1' }, /gh returned unreadable output/],
+    ];
+    for (const [extra, re] of cases) {
+      const m = manyWorktrees(2);
+      const out = (await brief(m.r, { ...m.e, ...extra })).out;
+      assert.match(out, /STATUS line 1: IN_PROGRESS/);
+      assert.strictEqual((out.match(SKIPPED) || []).length, 1, out);
+      assert.match(out, re);
+      assert.doesNotMatch(out, /Merged PRs with worktrees/);
+    }
+  });
+  await t.test('session-brief: a reused branch name is not listed as merged', async () => {
+    const m = manyWorktrees(2);
+    const prs = [
+      { headRefName: 'feat-0', headRefOid: 'a'.repeat(40), number: 1 },
+      { headRefName: 'feat-1', headRefOid: 'b'.repeat(40), number: 2 },
+      { headRefName: 'feat-1', headRefOid: m.prs[1].headRefOid, number: 3 },
+    ];
+    const out = (await brief(m.r, { ...m.e, FAKE_GH_MS: '1', FAKE_GH_PRS: JSON.stringify(prs) })).out;
+    assert.match(out, /^Merged PRs with worktrees: feat-1; run rmt land --cleanup$/m);
+    assert.doesNotMatch(out, /skipped/);
   });
   await t.test('session-brief: shows Models line and forceEffort override', async () => {
     const r5 = tmpRepo();
