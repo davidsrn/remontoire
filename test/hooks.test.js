@@ -881,6 +881,87 @@ test('session-brief', async (t) => {
     assert.match(out, /^Merged PRs with worktrees: feat-1; run rmt land --cleanup$/m);
     assert.doesNotMatch(out, /skipped/);
   });
+  const PLAN_OPEN = '- [ ] M1 milestone\n  - [ ] T2 other\n- [ ] M3 parent\n';
+  const MISSED_PR = [{ headRefName: 'feature/M1-T2-x', headRefOid: 'a'.repeat(40), number: 12 }];
+  const missedRepo = ({ plan = null, idle = 0, cfg = {}, origin = true, prs = MISSED_PR, ms = '1' } = {}) => {
+    const m = manyWorktrees(0, cfg);
+    const gr = (...a) => execFileSync('git', ['-C', m.r, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (plan) fs.writeFileSync(path.join(m.r, 'PLAN.md'), plan);
+    gr('add', '-A');
+    gr('commit', '-m', 'files');
+    if (origin) {
+      const bare = path.join(path.dirname(m.r), 'origin.git');
+      execFileSync('git', ['init', '--bare', bare], { stdio: 'ignore' });
+      gr('remote', 'add', 'origin', bare);
+    }
+    for (let i = 0; i < idle; i++) {
+      const date = new Date(Date.now() - 30 * 86400000).toISOString();
+      const sha = execFileSync('git', ['-C', m.r, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'old ' + i], { encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } }).trim();
+      gr('branch', 'old-' + i, sha);
+    }
+    return { ...m, e: { ...m.e, FAKE_GH_MS: ms, FAKE_GH_PRS: JSON.stringify(prs) } };
+  };
+  const MISSED = /^Missed work: .*$/gm;
+  const MISSED_SKIPPED = /^Missed-work check skipped \(.+\); run rmt status missed to check$/gm;
+
+  await t.test('session-brief: missed-work line with both counts, with one, with none', async () => {
+    const both = missedRepo({ plan: PLAN_OPEN, idle: 2 });
+    const out = (await brief(both.r, both.e)).out;
+    assert.match(out, /^Missed work: 1 PLAN item merged but not ticked, 2 branches idle 7\+ days; run rmt status missed$/m);
+    assert.strictEqual(both.calls().length, 1, both.calls().join('|'));
+    assert.doesNotMatch(out, /skipped/);
+    const idleOnly = missedRepo({ plan: PLAN_OPEN, idle: 1, prs: [] });
+    assert.match((await brief(idleOnly.r, idleOnly.e)).out, /^Missed work: 1 branch idle 7\+ days; run rmt status missed$/m);
+    const planOnly = missedRepo({ plan: PLAN_OPEN });
+    assert.match((await brief(planOnly.r, planOnly.e)).out, /^Missed work: 1 PLAN item merged but not ticked; run rmt status missed$/m);
+    const none = missedRepo({ plan: PLAN_OPEN, prs: [] });
+    const o = (await brief(none.r, none.e)).out;
+    assert.strictEqual((o.match(MISSED) || []).length, 0, o);
+    assert.strictEqual(none.calls().length, 1);
+  });
+  await t.test('session-brief: missed-work line keeps the merged-worktree line as it was', async () => {
+    const m = missedRepo({ plan: PLAN_OPEN, idle: 1 });
+    const gr = (...a) => execFileSync('git', ['-C', m.r, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    gr('worktree', 'add', '-b', 'feat-w', path.join(m.r, 'worktrees', 'feat-w'));
+    const prs = [...MISSED_PR, { headRefName: 'feat-w', headRefOid: gr('rev-parse', 'feat-w'), number: 13 }];
+    const out = (await brief(m.r, { ...m.e, FAKE_GH_PRS: JSON.stringify(prs) })).out;
+    assert.match(out, /^Merged PRs with worktrees: feat-w; run rmt land --cleanup$/m);
+    assert.match(out, /^Missed work: 1 PLAN item merged but not ticked, 1 branch idle 7\+ days; run rmt status missed$/m);
+    assert.strictEqual(m.calls().length, 1, m.calls().join('|'));
+  });
+  await t.test('session-brief: nothing to check means no gh call and no extra line', async () => {
+    const m = missedRepo();
+    const out = (await brief(m.r, m.e)).out;
+    assert.strictEqual(m.calls().length, 0);
+    assert.doesNotMatch(out, /Missed work|Missed-work|skipped/);
+  });
+  await t.test('session-brief: a hanging gh keeps the brief, the idle count and one skipped line', async () => {
+    const m = missedRepo({ plan: PLAN_OPEN, idle: 1, ms: '30000' });
+    const start = Date.now();
+    const r = await hook('session-brief', { hook_event_name: 'SessionStart', session_id: 's9', cwd: m.r }, { ...env, ...m.e }, 14000);
+    assert.strictEqual(r.code, 0);
+    assert.match(r.out, /STATUS line 1: IN_PROGRESS/);
+    assert.match(r.out, /^Missed work: 1 branch idle 7\+ days; run rmt status missed$/m);
+    assert.strictEqual((r.out.match(MISSED_SKIPPED) || []).length, 1, r.out);
+    assert.match(r.out, /skipped \(gh timed out after 4 s\)/);
+    assert.doesNotMatch(r.out, /Merged-worktree check skipped/);
+    assert.strictEqual(m.calls().length, 1);
+    assert.ok(Date.now() - start < 9000);
+  });
+  await t.test('session-brief: no origin means no gh call and no skipped line', async () => {
+    const m = missedRepo({ plan: PLAN_OPEN, idle: 1, origin: false });
+    const out = (await brief(m.r, m.e)).out;
+    assert.strictEqual(m.calls().length, 0);
+    assert.match(out, /^Missed work: 1 branch idle 7\+ days; run rmt status missed$/m);
+    assert.doesNotMatch(out, /skipped/);
+  });
+  await t.test('session-brief: local mode shows the idle count only', async () => {
+    const m = missedRepo({ plan: PLAN_OPEN, idle: 1, cfg: { git: { mode: 'local' } } });
+    const out = (await brief(m.r, m.e)).out;
+    assert.strictEqual(m.calls().length, 0);
+    assert.match(out, /^Missed work: 1 branch idle 7\+ days; run rmt status missed$/m);
+    assert.doesNotMatch(out, /skipped/);
+  });
   await t.test('session-brief: shows Models line and forceEffort override', async () => {
     const r5 = tmpRepo();
     fs.writeFileSync(path.join(r5, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
