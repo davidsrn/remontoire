@@ -162,9 +162,11 @@ removes worktrees and branches whose work is already on `git.base`: in `pr` and 
 rmt status missed
 ```
 
-The PLAN reminder only runs while a worktree is landed or cleaned up. If you miss it, or remove the worktree by hand, nothing reports it again. `rmt status missed` lists merged branches whose PLAN line is still unticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (default 7), and merged worktrees that cleanup keeps, with the files that block them. It only reads. The session brief shows a one-line count when there is something to report, for example `Missed work: 7 PLAN items merged but not ticked, 19 branches idle 7+ days; run rmt status missed`. In `local` mode the brief shows only the idle count.
+The PLAN reminder only runs while a worktree is landed or cleaned up. If you miss it, or remove the worktree by hand, nothing reports it again. `rmt status missed` lists merged branches whose PLAN line is still unticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (default 7), and merged worktrees that cleanup keeps, with the files that block them. It only reads. The session brief shows a one-line count when there is something to report, for example `Missed work: 7 PLAN items with merged work, not ticked, 19 branches idle 7+ days; run rmt status missed`. In `local` mode the brief shows only the idle count.
 
-If a task is merged but still needs a manual check, leave the box unticked and add a marker to the line:
+A listed PLAN item is not always forgotten: a task with several parts stays unticked until its last branch is merged, and the report cannot tell when its parts are not boxes of their own in the plan.
+
+If a task is merged but still needs a manual check, or has parts left, leave the box unticked and add a marker to the line:
 
 ```
 - [ ] T2 (merged 2026-12-02 PR #12; open: check on a real device) Pairing screen

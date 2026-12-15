@@ -907,13 +907,13 @@ test('session-brief', async (t) => {
   await t.test('session-brief: missed-work line with both counts, with one, with none', async () => {
     const both = missedRepo({ plan: PLAN_OPEN, idle: 2 });
     const out = (await brief(both.r, both.e)).out;
-    assert.match(out, /^Missed work: 1 PLAN item merged but not ticked, 2 branches idle 7\+ days; run rmt status missed$/m);
+    assert.match(out, /^Missed work: 1 PLAN item with merged work, not ticked, 2 branches idle 7\+ days; run rmt status missed$/m);
     assert.strictEqual(both.calls().length, 1, both.calls().join('|'));
     assert.doesNotMatch(out, /skipped/);
     const idleOnly = missedRepo({ plan: PLAN_OPEN, idle: 1, prs: [] });
     assert.match((await brief(idleOnly.r, idleOnly.e)).out, /^Missed work: 1 branch idle 7\+ days; run rmt status missed$/m);
     const planOnly = missedRepo({ plan: PLAN_OPEN });
-    assert.match((await brief(planOnly.r, planOnly.e)).out, /^Missed work: 1 PLAN item merged but not ticked; run rmt status missed$/m);
+    assert.match((await brief(planOnly.r, planOnly.e)).out, /^Missed work: 1 PLAN item with merged work, not ticked; run rmt status missed$/m);
     const none = missedRepo({ plan: PLAN_OPEN, prs: [] });
     const o = (await brief(none.r, none.e)).out;
     assert.strictEqual((o.match(MISSED) || []).length, 0, o);
@@ -926,7 +926,7 @@ test('session-brief', async (t) => {
     const prs = [...MISSED_PR, { headRefName: 'feat-w', headRefOid: gr('rev-parse', 'feat-w'), number: 13 }];
     const out = (await brief(m.r, { ...m.e, FAKE_GH_PRS: JSON.stringify(prs) })).out;
     assert.match(out, /^Merged PRs with worktrees: feat-w; run rmt land --cleanup$/m);
-    assert.match(out, /^Missed work: 1 PLAN item merged but not ticked, 1 branch idle 7\+ days; run rmt status missed$/m);
+    assert.match(out, /^Missed work: 1 PLAN item with merged work, not ticked, 1 branch idle 7\+ days; run rmt status missed$/m);
     assert.strictEqual(m.calls().length, 1, m.calls().join('|'));
   });
   await t.test('session-brief: nothing to check means no gh call and no extra line', async () => {
@@ -954,6 +954,16 @@ test('session-brief', async (t) => {
     assert.strictEqual(m.calls().length, 0);
     assert.match(out, /^Missed work: 1 branch idle 7\+ days; run rmt status missed$/m);
     assert.doesNotMatch(out, /skipped/);
+  });
+  await t.test('session-brief: gh missing or failing adds no line when no worktree needed it', async () => {
+    const m = missedRepo({ plan: PLAN_OPEN, idle: 1 });
+    const failing = path.join(path.dirname(m.r), 'failgh.js');
+    fs.writeFileSync(failing, 'process.exit(1);\n');
+    for (const gh of ['no-such-gh-here', failing]) {
+      const out = (await brief(m.r, { ...m.e, RMT_GH: gh })).out;
+      assert.match(out, /^Missed work: 1 branch idle 7\+ days; run rmt status missed$/m);
+      assert.doesNotMatch(out, /skipped/);
+    }
   });
   await t.test('session-brief: local mode shows the idle count only', async () => {
     const m = missedRepo({ plan: PLAN_OPEN, idle: 1, cfg: { git: { mode: 'local' } } });

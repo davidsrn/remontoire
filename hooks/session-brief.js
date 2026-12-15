@@ -120,8 +120,10 @@ readStdin(async (raw) => {
           const m = await land.mergedWorktrees(root, Math.max(MERGED_WAIT_MS - (Date.now() - t0), 1), wantPrs, MERGED_WAIT_MS);
           if (m.branches.length) out.push('Merged PRs with worktrees: ' + m.branches.join(', ') + '; run rmt land --cleanup');
           if (m.skipped) {
-            if (/timed out/.test(m.skipped)) timedOut = true;
-            out.push(m.checked ? skippedLine(m.skipped) : missedSkippedLine(m.skipped));
+            const late = /timed out/.test(m.skipped);
+            if (late) timedOut = true;
+            if (m.checked) out.push(skippedLine(m.skipped));
+            else if (late) out.push(missedSkippedLine(m.skipped));
           }
           missedLine(m.prs);
         }

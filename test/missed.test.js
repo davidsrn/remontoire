@@ -87,7 +87,7 @@ test('rmt status missed', async (t) => {
     s.prs(PRS);
     const r = s.run();
     assert.strictEqual(r.code, 0, r.stderr);
-    assert.match(r.stdout, /^PLAN items merged but not ticked \(2\)$/m);
+    assert.match(r.stdout, /^PLAN items with merged work, not ticked \(2\)$/m);
     assert.match(r.stdout, /^ {2}M1 T2 other {2}feature\/M1-T2-x \(PR #12\)$/m);
     assert.match(r.stdout, /^ {2}M3 parent {2,}feature\/M3-x \(PR #15\), feature\/M3-y \(PR #18\)$/m);
     assert.match(r.stdout, /^Merged branches with no PLAN line \(1\)$/m);
@@ -317,8 +317,8 @@ test('missed helpers', async (t) => {
     branchAt(s.repo, 'old-one', 30);
     const { config } = loadConfig(s.repo);
     const prep = prepare(s.repo, config);
-    assert.strictEqual(briefLine(prep, PRS), 'Missed work: 2 PLAN items merged but not ticked, 1 branch idle 7+ days; run rmt status missed');
-    assert.strictEqual(briefLine(prep, [PRS[0]]), 'Missed work: 1 PLAN item merged but not ticked, 1 branch idle 7+ days; run rmt status missed');
+    assert.strictEqual(briefLine(prep, PRS), 'Missed work: 2 PLAN items with merged work, not ticked, 1 branch idle 7+ days; run rmt status missed');
+    assert.strictEqual(briefLine(prep, [PRS[0]]), 'Missed work: 1 PLAN item with merged work, not ticked, 1 branch idle 7+ days; run rmt status missed');
     assert.strictEqual(briefLine(prep, null), 'Missed work: 1 branch idle 7+ days; run rmt status missed');
     assert.strictEqual(briefLine({ ...prep, idle: [] }, []), null);
     assert.strictEqual(briefLine({ ...prep, plan: null, idle: [] }, PRS), null);
