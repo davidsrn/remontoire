@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- The session brief no longer gets lost to the 15 s hook timeout in repos with many worktrees: the merged-worktree check is one batched `gh pr list` call (a worktree counts as merged only when its branch tip equals the merged PR's head) limited to 4 seconds, and when it is skipped the brief says so on one line.
+- `rmt land --cleanup` uses the same batched lookup, and when it cannot complete it removes only worktrees that git proves merged and says so.
+
 ## [1.6.0] - 2026-12-15
 
 ### Added
