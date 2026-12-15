@@ -7,6 +7,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ### Fixed
 - The session brief no longer gets lost to the 15 s hook timeout in repos with many worktrees: the merged-worktree check is one batched `gh pr list` call (a worktree counts as merged only when its branch tip equals the merged PR's head) limited to 4 seconds, and when it is skipped the brief says so on one line.
 - `rmt land --cleanup` uses the same batched lookup, and when it cannot complete it removes only worktrees that git proves merged and says so.
+- The PLAN tick reminder finds subtasks listed flat after their parent and ids such as `T3d`, `T6b1` and `T25.2a`. A subtask with no PLAN line is reported as missing (`PLAN LINE MISSING`) instead of pointing at the parent, and a parent with open subtasks gets `PLAN OPEN` instead of "tick it now".
+- Branches and `rmt start` ids with suffixed subtasks such as `M1-T3d` now use their own lock name (`task-M1-T3d`) instead of the parent's.
 
 ## [1.6.0] - 2026-12-15
 

@@ -212,3 +212,21 @@ test('rmt start rolls back claimed task lock if worktree directory creation fail
   assert.match(r.stderr, /git worktree add failed/);
   assert.strictEqual(fs.existsSync(path.join(t.coordDir, 'locks', 'task-M2.1')), false);
 });
+
+test('rmt start resolves flat and suffixed subtasks with their own lock names', () => {
+  const t = setup({ coord: { enabled: true } }, '# Plan\n- [ ] M1 parent\n  - [ ] T1 a\n- [ ] T2 b\n  - [ ] T3d c\n- [ ] M2 next\n  - [ ] T2 other\n');
+  const env = baseEnv(t.dir, t.coordDir, { RMT_SESSION_ID: 'sess-sfx' });
+
+  const r1 = runRmt(['start', 'M1-T3d'], { cwd: t.repo, env });
+  assert.strictEqual(r1.code, 0, r1.stderr);
+  assert.match(r1.stdout, /claimed task-M1-T3d/);
+  assert.match(r1.stdout, /worktree worktrees\/M1-T3d-c /);
+
+  const r2 = runRmt(['start', 'M1-T2'], { cwd: t.repo, env });
+  assert.strictEqual(r2.code, 0, r2.stderr);
+  assert.match(r2.stdout, /worktree worktrees\/M1-T2-b /);
+
+  const r3 = runRmt(['start', 'M1-T9'], { cwd: t.repo, env });
+  assert.strictEqual(r3.code, 1);
+  assert.match(r3.stderr, /task not found/);
+});

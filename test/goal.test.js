@@ -271,3 +271,14 @@ test('gate.parallel is settable', () => {
   assert.strictEqual(r.code, 0, r.stdout + r.stderr);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.repo, '.remontoire.json'), 'utf8')).gate.parallel, true);
 });
+
+test('suffixed subtasks: goal done reports the T3d line and nextTask keeps T3d and T4b apart', () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.repo, 'PLAN.md'), '# Plan\n- [ ] M1 parent\n  - [ ] T3d c\n  - [ ] T4b d\n');
+  t.goal(['set', 'do c', '--task', 'M1-T3d']);
+  const r = t.goal(['done']);
+  assert.match(r.stdout, /PLAN line for this task is still unticked: "M1 T3d c"/);
+  const { nextTask } = require('../lib/goal');
+  assert.strictEqual(nextTask(t.repo, 'M1-T3d'), 'M1 T4b d');
+  assert.strictEqual(nextTask(t.repo, 'M1-T4b'), 'M1 T3d c');
+});
