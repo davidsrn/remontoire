@@ -227,6 +227,15 @@ test('rmt land', async (t) => {
     assert.doesNotMatch(r.stdout, /PLAN TICK MISSING/);
   });
 
+  await t.test('cleanup is quiet when the merged task is marked as waiting for a check', () => {
+    const s = setup({ branch: 'feature/M21.62-T1-x', plan: '- [ ] M21.62 Build\n  - [ ] T1 (merged 2026-12-02 PR #12; open: check on a device) going train\n' });
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feature/M21.62-T1-x');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: { ...s.env, FAKE_GH_STATE: 'MERGED' } });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /PLAN TICK MISSING/);
+    assert.match(r.stdout, /removed feature\/M21\.62-T1-x/);
+  });
+
   await t.test('cleanup leaves open worktrees alone', () => {
     const s = setup();
     const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
