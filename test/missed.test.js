@@ -214,6 +214,17 @@ test('rmt status missed', async (t) => {
     assert.doesNotMatch(r.stdout, /README/);
   });
 
+  await t.test('a merged worktree whose status cannot be read is shown', () => {
+    const s = setup();
+    const wt = addWt(s.repo, 'broken');
+    s.prs([{ headRefName: 'broken', headRefOid: g(s.repo, 'rev-parse', 'broken'), number: 45 }]);
+    fs.rmSync(path.join(wt, '.git'), { force: true });
+    fs.writeFileSync(path.join(wt, '.git'), 'garbage\n');
+    const r = s.run();
+    assert.match(r.stdout, /^Merged worktrees that cleanup keeps \(1\)$/m);
+    assert.match(r.stdout, /^ {2}broken {2,}git status failed$/m);
+  });
+
   await t.test('the index of a dirty worktree is not rewritten', () => {
     const s = setup();
     const wt = addWt(s.repo, 'dirty');
@@ -281,6 +292,15 @@ test('mergedList lookup', async (t) => {
     assert.strictEqual(b.merged.length, 1);
     assert.strictEqual(b.prs.length, 1);
     assert.strictEqual(b.checked, true);
+  });
+
+  await t.test('a deadline that passes inside the worktree loop still says checked', async () => {
+    const s = setup();
+    addWt(s.repo, 'feat');
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge', 'feat');
+    const a = await withEnv(s, () => mergedList(s.repo, -1, true));
+    assert.match(a.skipped, /timed out/);
+    assert.strictEqual(a.checked, true);
   });
 
   await t.test('no origin: wantPrs makes no call', async () => {
