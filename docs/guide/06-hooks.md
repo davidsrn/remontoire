@@ -33,7 +33,7 @@ Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
 
 Fires before every Bash or PowerShell tool call that contains a `git commit`. It looks at the current branch (honoring `git -C <dir>`). If the branch is listed in `git.protected`, it lists the staged files and denies if any is not allowed. A commit with `-a` or `--all` is denied while tracked files have unstaged changes, because in a shared checkout they may be another session's edits in progress; the agent is told to stage its own files with `git add <path>`.
 
-The same hook denies `python -` (a python interpreter reading its script from stdin, as in `python - <<EOF`), in any repo; the agent is told to write the script to a file and run that.
+The same hook denies `python -` (a python interpreter reading its script from stdin, as in `python - <<EOF`, also when it is run through a variable such as `$PY -` or with options such as `python -I -`), in any repo; the agent is told to write the script to a file and run that.
 
 A file is allowed when it matches a glob in `git.allowOnProtected`. In a commit whose message contains `chore(release)`, files matching `git.releaseFiles` are allowed too. The session sees something like:
 

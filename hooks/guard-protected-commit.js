@@ -172,11 +172,34 @@ function envOverride(stmt) {
   return false;
 }
 
+const PYTHON = /^(?:.*[\\/])?python3?(?:\.exe)?$/i;
+
+function ansiC(t) {
+  return t
+    .replace(/\\x([0-9a-f]{1,2})|\\u([0-9a-f]{1,4})|\\([0-7]{1,3})/gi, (m, x, u, o) => String.fromCharCode(parseInt(x || u || o, x || u ? 16 : 8)))
+    .replace(/\$/g, '');
+}
+
+function pythonLike(t) {
+  return PYTHON.test(t) || /^(?:\$|`)/.test(t) || PYTHON.test(ansiC(t));
+}
+
 function pythonStdin(statements) {
   return statements.some((stmt) => {
     const texts = stmt.map((x) => x.t);
     const i = commandIndex(texts);
-    return /^(?:.*[\\/])?python3?(?:\.exe)?$/i.test(texts[i] || '') && texts[i + 1] === '-' && !stmt[i + 1].q;
+    if (texts[i] === undefined || !pythonLike(texts[i])) return false;
+    let k = i + 1;
+    if (texts[i].startsWith('`') && !stmt[i].q) {
+      let j = i;
+      while (j < stmt.length && !(texts[j].endsWith('`') && (j > i || texts[j].length > 1))) j++;
+      k = j + 1;
+    }
+    while (k < stmt.length && texts[k].startsWith('-') && (texts[k] !== '-' || stmt[k].q)) {
+      if (!stmt[k].q && (texts[k] === '-c' || texts[k] === '-m')) return false;
+      k++;
+    }
+    return k < stmt.length && texts[k] === '-' && !stmt[k].q;
   });
 }
 

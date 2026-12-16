@@ -404,9 +404,29 @@ test('python reading the script from stdin is denied', () => {
   }
 });
 
+test('python on stdin through a variable, substitution, ANSI-C quoting or options is denied', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    "$PY - <<'EOF'\nprint(1)\nEOF",
+    "${PY} - <<'EOF'\nprint(1)\nEOF",
+    "\"$PY\" -I - <<'P'\nprint(1)\nP",
+    "\"$(source env.sh; echo $PY)\" -I - <<'P'\nprint(1)\nP",
+    "$'\\x70'ython -",
+    "$PY - <<'EOF' || python - <<'EOF2'\nprint(1)\nEOF\nprint(2)\nEOF2",
+    'python3 -u -',
+    'python -I -',
+    '`which python` -',
+    'FOO=1 "$PY" -u -',
+  ]) {
+    const r = run(wt, c);
+    assert.ok(denied(r), c);
+    assert.match(r.stdout, /Do not run python on stdin/, c);
+  }
+});
+
 test('python with a script, -m or -c is allowed', () => {
   const { wt } = bypassSetup();
-  for (const c of ['python -m pytest', 'python -c "print(1)"', 'python script.py', 'python3 script.py -', 'echo "python -"', "echo 'python3 - x'", 'git commit -m "python -"']) {
+  for (const c of ['python -m pytest', 'python -c "print(1)"', 'python script.py', 'python3 script.py -', 'echo "python -"', "echo 'python3 - x'", 'git commit -m "python -"', '$PY -m pytest', '$PY script.py -', '"$PY" -c "print(1)"', 'echo "$PY -"', 'cat -', 'git diff -', '$EDITOR file', 'python -m pytest -', 'python3 -c "print(1)" -']) {
     assert.strictEqual(run(wt, c).stdout, '', c);
   }
 });

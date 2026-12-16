@@ -12,6 +12,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - The session brief now makes its `gh pr list` call also when no worktree needs it, if `origin` exists and the plan has an open box or a branch is idle. It is still at most one call within 4 seconds, and added about 1 second where no call was made before. If the call times out there, the brief prints `Missed-work check skipped (<reason>)`; if `gh` is missing or fails, it only leaves out the PLAN count.
 
 ### Fixed
+- The python stdin guard also denies python run through a variable (`$PY -`, `"$PY" -I -`), a command substitution or backticks, or ANSI-C quoting (`$'\x70'ython -`), and with options before the `-` (`python3 -u -`). `-c` and `-m` stay allowed.
 - The session brief no longer gets lost to the 15 s hook timeout in repos with many worktrees: the merged-worktree check is one batched `gh pr list` call (a worktree counts as merged only when its branch tip equals the merged PR's head) limited to 4 seconds, and when it is skipped the brief says so on one line.
 - `rmt land --cleanup` uses the same batched lookup, and when it cannot complete it removes only worktrees that git proves merged and says so.
 - The PLAN tick reminder finds subtasks listed flat after their parent and ids such as `T3d`, `T6b1` and `T25.2a`. A subtask with no PLAN line is reported as missing (`PLAN LINE MISSING`) instead of pointing at the parent, and a parent with open subtasks gets `PLAN OPEN` instead of "tick it now".
