@@ -691,6 +691,11 @@ test('broadcast-inbox', async (t) => {
     const r = await inbox('PostToolUse', 'e2', {}, { COORD_WHO: 'two' });
     assert.match(r.out, /Message from session one \(another agent, not the user\): from e1/);
   });
+  await t.test('broadcast: sender still receives its own report', async () => {
+    await inbox('SessionStart', 'f1', {}, { COORD_WHO: 'solo' });
+    rmt(['report'], { CLAUDE_CODE_SESSION_ID: 'f1', COORD_WHO: 'solo' });
+    assert.match((await inbox('PostToolUse', 'f1', {}, { COORD_WHO: 'solo' })).out, /Status request/);
+  });
   await t.test('broadcast-inbox without config silent', async () => {
     const r = await hook('broadcast-inbox', { hook_event_name: 'UserPromptSubmit', session_id: 'b9', cwd: tmpRepo() }, env);
     assert.strictEqual(r.out, '');

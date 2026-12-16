@@ -470,3 +470,14 @@ test('rmt handoff archives other untagged handoffs', () => {
   assert.match(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF old 2026-12-01: x/);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.coordDir, 'handoffs.json'), 'utf8')).archived[0].name, 'old');
 });
+
+test('rmt handoff still writes STATUS when the handoff state file cannot be written', () => {
+  const t = setup({}, 'IN_PROGRESS\nHANDOFF old 2026-11-01: x\n');
+  fs.mkdirSync(path.join(t.coordDir, 'handoffs.json'), { recursive: true });
+  const env = baseEnv(t.dir, t.coordDir);
+  const r = runRmt(['handoff', 'new work', '--who', 'alpha', '--keep-coord'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.match(status, /HANDOFF alpha .*: new work/);
+  assert.doesNotMatch(status, /HANDOFF old /);
+});
