@@ -628,7 +628,7 @@ test('broadcast-inbox', async (t) => {
   const repo = repoWithConfig();
   const T = tmpRoot();
   const env = { BROADCAST_DIR: path.join(T, 'bc'), BROADCAST_STATE: path.join(T, 'bcs'), BROADCAST_POLL_SECONDS: '1', COORD_DIR: path.join(T, 'coord') };
-  const inbox = (ev, sid, x = {}) => hook('broadcast-inbox', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, env);
+  const inbox = (ev, sid, x = {}, e = {}) => hook('broadcast-inbox', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, { ...env, ...e });
   const rmt = (args, extra = {}) => runRmt(['broadcast', ...args], { cwd: repo, env: { ...env, ...extra } });
   const lastId = () => fs.readdirSync(env.BROADCAST_DIR).filter((f) => /^\d+\.json$/.test(f)).map((f) => f.replace('.json', '')).pop();
 
@@ -675,6 +675,15 @@ test('broadcast-inbox', async (t) => {
   await t.test('broadcast: BROADCAST_STATE holds per-session seen state', async () => {
     assert.ok(fs.existsSync(path.join(env.BROADCAST_STATE, 'b1.seen')));
     assert.ok(lastId());
+  });
+  await t.test('broadcast: direct message reaches only the named session', async () => {
+    await inbox('SessionStart', 'd1', {}, { COORD_WHO: 'me' });
+    await inbox('SessionStart', 'd2', {}, { COORD_WHO: 'other' });
+    require('../lib/broadcast');
+    const id = Date.now();
+    fs.writeFileSync(path.join(env.BROADCAST_DIR, id + '.json'), JSON.stringify({ id, cmd: 'say', text: 'for you only', minutes: 0, created: '', expires: id + 3600000, to: 'me' }));
+    assert.strictEqual((await inbox('PostToolUse', 'd2', {}, { COORD_WHO: 'other' })).out, '');
+    assert.match((await inbox('PostToolUse', 'd1', {}, { COORD_WHO: 'me' })).out, /for you only/);
   });
   await t.test('broadcast-inbox without config silent', async () => {
     const r = await hook('broadcast-inbox', { hook_event_name: 'UserPromptSubmit', session_id: 'b9', cwd: tmpRepo() }, env);

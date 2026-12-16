@@ -117,3 +117,49 @@ test('say without text fails; unknown command prints usage', () => {
   assert.strictEqual(r.code, 1);
   assert.match(r.stdout, /usage: rmt broadcast/);
 });
+
+test('sendTo writes a targeted broadcast', () => {
+  const { env } = setup();
+  const prev = process.env.BROADCAST_DIR;
+  process.env.BROADCAST_DIR = env.BROADCAST_DIR;
+  try {
+    const bc = require('../lib/broadcast');
+    const id = bc.sendTo(process.cwd(), { to: 'a', cmd: 'ask', text: 'x', hours: 24 });
+    const b = JSON.parse(fs.readFileSync(path.join(env.BROADCAST_DIR, id + '.json'), 'utf8'));
+    assert.strictEqual(b.to, 'a');
+    assert.strictEqual(b.cmd, 'ask');
+    assert.strictEqual(b.id, id);
+    assert.strictEqual(b.expires - b.id, 24 * 3600000);
+  } finally {
+    if (prev === undefined) delete process.env.BROADCAST_DIR;
+    else process.env.BROADCAST_DIR = prev;
+  }
+});
+
+test('message for ask names the handoff and both answers', () => {
+  const { T } = setup();
+  const { message } = require('../lib/broadcast');
+  const m = message({ id: 7, cmd: 'ask', text: 'HANDOFF a 2026-12-01: parked', to: 'a' }, false, T);
+  assert.match(m, /^\[broadcast ask 7\] /);
+  assert.match(m, /HANDOFF a 2026-12-01: parked/);
+  assert.match(m, /rmt handoff --done/);
+  assert.match(m, /rmt broadcast ack 7 keep/);
+  assert.strictEqual(message({ id: 7, cmd: 'ask', text: 'x', to: 'a' }, true, T), null);
+});
+
+test('ackNote reads the ack note or null', () => {
+  const { env, coord } = setup();
+  const prev = process.env.BROADCAST_DIR;
+  process.env.BROADCAST_DIR = env.BROADCAST_DIR;
+  try {
+    const bc = require('../lib/broadcast');
+    assert.strictEqual(bc.ackNote(process.cwd(), 5, 'a'), null);
+    fs.mkdirSync(path.join(env.BROADCAST_DIR, '5.acks'), { recursive: true });
+    fs.writeFileSync(path.join(env.BROADCAST_DIR, '5.acks', 'a.txt'), 'keep\n');
+    assert.strictEqual(bc.ackNote(process.cwd(), 5, 'a'), 'keep');
+    assert.ok(coord);
+  } finally {
+    if (prev === undefined) delete process.env.BROADCAST_DIR;
+    else process.env.BROADCAST_DIR = prev;
+  }
+});

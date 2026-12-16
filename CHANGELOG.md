@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ### Added
 - `rmt handoff` and `rmt land` archive older untagged handoffs of sessions that are no longer live, in the same STATUS write, and record them in `<coord dir>/handoffs.json`. Tagged handoffs, the writer's own and those of live sessions stay. New key `state.supersedeHandoffs` (default `true`) turns it off.
+- A live session whose handoff is older than newer work is asked once (a direct broadcast, 24 h): `rmt handoff --done` if it is finished, `rmt broadcast ack <id> keep` if it is still open. A `keep` answer stops the archiving of that handoff; no answer and a session that has gone means it is archived.
 - `rmt status missed` reports work that was merged or left behind without being recorded: PLAN items with merged work that are not ticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (new key, default `7`, `0` turns it off), and merged worktrees that `rmt land --cleanup` keeps, with the files that block them. It only reads. Only the 200 most recent merged PRs are checked. The session brief adds one `Missed work: ...` line with the counts.
 - A PLAN line marked `(merged <date> PR #N; open: <what is left>)` is listed as waiting for a manual check, and `rmt land --cleanup` and `--run` no longer print `PLAN TICK MISSING` for it.
 
