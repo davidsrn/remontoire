@@ -138,7 +138,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `models.medium` | `"sonnet"` | Claude model alias for medium tasks. |
 | `models.high` | `"opus"` | Claude model alias for high tasks. |
 | `models.forceEffort` | `""` | `"low"`, `"medium"` or `"high"` forces every delegated task to that tier (`/rmt:effort` sets it; `RMT_FORCE_EFFORT` overrides it). On Claude Code the hook denies launches that pass another model; on Antigravity it rewrites the model. Use it to stretch a limited quota, or to force quality for a risky stretch. |
-| `models.antigravity.low` / `.medium` / `.high` | `"flash"` / `"inherit"` / `"pro"` | The same tiers for Antigravity. |
+| `models.antigravity.low` / `.medium` / `.high` | `"flash"` / `"inherit"` / `"pro"` | The same tiers for Antigravity. Valid values match Antigravity's `invoke_subagent` `Model` enum: `inherit`, `flash_lite`, `flash`, `pro`. |
 
 ## state
 
