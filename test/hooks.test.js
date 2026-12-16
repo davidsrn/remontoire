@@ -679,11 +679,17 @@ test('broadcast-inbox', async (t) => {
   await t.test('broadcast: direct message reaches only the named session', async () => {
     await inbox('SessionStart', 'd1', {}, { COORD_WHO: 'me' });
     await inbox('SessionStart', 'd2', {}, { COORD_WHO: 'other' });
-    require('../lib/broadcast');
-    const id = Date.now();
-    fs.writeFileSync(path.join(env.BROADCAST_DIR, id + '.json'), JSON.stringify({ id, cmd: 'say', text: 'for you only', minutes: 0, created: '', expires: id + 3600000, to: 'me' }));
+    rmt(['say', '--to', 'me', 'for you only'], { CLAUDE_CODE_SESSION_ID: '', RMT_SESSION_ID: '' });
     assert.strictEqual((await inbox('PostToolUse', 'd2', {}, { COORD_WHO: 'other' })).out, '');
     assert.match((await inbox('PostToolUse', 'd1', {}, { COORD_WHO: 'me' })).out, /for you only/);
+  });
+  await t.test('broadcast: sender does not receive its own broadcast', async () => {
+    await inbox('SessionStart', 'e1', {}, { COORD_WHO: 'one' });
+    await inbox('SessionStart', 'e2', {}, { COORD_WHO: 'two' });
+    rmt(['say', 'from e1'], { CLAUDE_CODE_SESSION_ID: 'e1', COORD_WHO: 'one' });
+    assert.strictEqual((await inbox('PostToolUse', 'e1', {}, { COORD_WHO: 'one' })).out, '');
+    const r = await inbox('PostToolUse', 'e2', {}, { COORD_WHO: 'two' });
+    assert.match(r.out, /Message from session one \(another agent, not the user\): from e1/);
   });
   await t.test('broadcast-inbox without config silent', async () => {
     const r = await hook('broadcast-inbox', { hook_event_name: 'UserPromptSubmit', session_id: 'b9', cwd: tmpRepo() }, env);

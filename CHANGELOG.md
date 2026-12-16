@@ -7,10 +7,12 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ### Added
 - `rmt handoff` and `rmt land` archive older untagged handoffs of sessions that are no longer live, in the same STATUS write, and record them in `<coord dir>/handoffs.json`. Tagged handoffs, the writer's own and those of live sessions stay. New key `state.supersedeHandoffs` (default `true`) turns it off.
 - A live session whose handoff is older than newer work is asked once (a direct broadcast, 24 h): `rmt handoff --done` if it is finished, `rmt broadcast ack <id> keep` if it is still open. A `keep` answer stops the archiving of that handoff; no answer and a session that has gone means it is archived.
+- `rmt broadcast say --to <session> <text>` sends a message to one session (name as on the coord board; a name not on the board only warns). `rmt broadcast status` shows `to <session>` and counts only that session as pending.
 - `rmt status missed` reports work that was merged or left behind without being recorded: PLAN items with merged work that are not ticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (new key, default `7`, `0` turns it off), and merged worktrees that `rmt land --cleanup` keeps, with the files that block them. It only reads. Only the 200 most recent merged PRs are checked. The session brief adds one `Missed work: ...` line with the counts.
 - A PLAN line marked `(merged <date> PR #N; open: <what is left>)` is listed as waiting for a manual check, and `rmt land --cleanup` and `--run` no longer print `PLAN TICK MISSING` for it.
 
 ### Changed
+- Every broadcast records its sender, and the sending session no longer receives its own `say` (the control commands still reach it). A `say` sent from inside an agent session now reads `Message from session <name> (another agent, not the user)` and tells the receiver to treat it as a peer's request; only a `say` run from a plain terminal still reads `Message from the user`.
 - The session brief now makes its `gh pr list` call also when no worktree needs it, if `origin` exists and the plan has an open box or a branch is idle. It is still at most one call within 4 seconds, and added about 1 second where no call was made before. If the call times out there, the brief prints `Missed-work check skipped (<reason>)`; if `gh` is missing or fails, it only leaves out the PLAN count.
 
 ### Fixed

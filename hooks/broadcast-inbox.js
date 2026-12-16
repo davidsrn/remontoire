@@ -66,6 +66,7 @@ readStdin((raw) => {
       wr(seenF, all[all.length - 1].id);
       let name = null;
       const l = all.filter((b) => {
+        if (b.cmd === 'say' && b.fromSid && b.fromSid === sid) return false;
         if (!b.to) return true;
         if (name === null) name = bc.who(cwd, { ...process.env, CLAUDE_CODE_SESSION_ID: sid });
         return b.to === name;

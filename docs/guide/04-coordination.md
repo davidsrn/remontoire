@@ -130,7 +130,7 @@ rmt broadcast say "use the new retry helper from now on"
 | `resume` | Carry on with what you paused. |
 | `report` | Acknowledge with `<task> \| <branch> \| <state> \| <blockers>`, then carry on. |
 | `sync` | `main` moved on origin: `git pull --ff-only` on it, merge it into your task branch, rerun the gate if the merge touched your files. |
-| `say <text>` | A free-form message from you. |
+| `say [--to <session>] <text>` | A free-form message. With `--to <session>` (the name on the coord board) only that session gets it; a name not on the board prints a warning and is still sent. |
 
 Delivery is by hook. A running session sees the message at its next tool call or prompt; an idle one is woken by the Stop hook. A session that starts after a broadcast does not receive it, but its session brief notes that a recent one exists. Broadcasts expire after 60 minutes, and a byebye after its minutes plus 30. Running workers (subagents) get a shorter version: stop at the next safe point, commit what you have, end with a report listing what is unfinished.
 
@@ -143,7 +143,11 @@ rmt broadcast status --wait
 
 `status` lists each session as `acked`, `pending` or `stale`. With `--wait` it blocks until every non-stale session on the coord board has acked, then prints `All sessions on the coord board have acked.` If a deadline passes first it names the missing sessions and exits 2. The deadline is the byebye minutes, or 300 seconds for other messages, or the number of seconds you pass.
 
-The sending session receives its own broadcast like all the others and follows it. After `report`, it waits about a minute and then runs `rmt broadcast status` to show you the acknowledgements.
+Every broadcast records who sent it. The sending session does not receive its own `say`; it still receives its own `byebye`, `pause`, `resume`, `report` and `sync` and follows them. A `say` sent from inside an agent session reaches the others as `Message from session <name> (another agent, not the user)`, which they treat as a peer's request and not as your instruction or approval; only a `say` run from a plain terminal reads `Message from the user`. `rmt broadcast status` shows a direct message as `to <session>` and counts only that session as pending.
+
+When `rmt handoff` or `rmt land` finds an older handoff of a session that is still live, it sends that session a direct broadcast once (it expires after 24 hours): finish it with `rmt handoff --done "<summary>"` or answer `rmt broadcast ack <id> keep`. A handoff that gets `keep` is not archived.
+
+After `report`, the sending session waits about a minute and then runs `rmt broadcast status` to show you the acknowledgements.
 
 ### The byebye flow, end to end
 
