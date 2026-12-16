@@ -177,6 +177,21 @@ test('session-goal --antigravity injects the goal line or returns {}', () => {
   const pre = runAgyHook('session-goal', input('PreInvocation'), env);
   assert.match(JSON.parse(pre.stdout).injectSteps[0].systemMessage.systemMessage, /^Session goal: fix login \(task: Task 3\)\./);
 
+  const pre0 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 0 }, env);
+  assert.match(JSON.parse(pre0.stdout).injectSteps[0].systemMessage.systemMessage, /^Session goal: fix login \(task: Task 3\)\./);
+
+  const pre1 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 1 }, env);
+  assert.strictEqual(pre1.code, 0);
+  assert.deepStrictEqual(JSON.parse(pre1.stdout), {});
+
+  fs.writeFileSync(path.join(dir, 'c1.goal.json'), JSON.stringify({ text: 'fix login', task: 'Task 3', setAt: 1, doneAt: '2026-12-16T00:00:00Z' }));
+  const done0 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 0 }, env);
+  assert.match(JSON.parse(done0.stdout).injectSteps[0].systemMessage.systemMessage, /^Session goal done: fix login\./);
+
+  const done2 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 2 }, env);
+  assert.strictEqual(done2.code, 0);
+  assert.deepStrictEqual(JSON.parse(done2.stdout), {});
+
   const bad = runAgyHook('session-goal', 'not-json', env);
   assert.deepStrictEqual(JSON.parse(bad.stdout), {});
 });
