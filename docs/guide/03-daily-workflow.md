@@ -202,6 +202,8 @@ Before ending a session or switching topics, the agent runs `rmt handoff "<summa
 
 The next session reads exactly this, and so does the session after a context compaction. Autopilot sessions write one at every task boundary.
 
+When a handoff or `rmt land` is written, handoffs of other sessions that carry no branch tag and whose session is no longer live (no fresh file under `<coord dir>/sessions/`, judged by `coord.staleHours`) are moved to `state.archive` in the same write, and the move is noted in `<coord dir>/handoffs.json`. Nothing is deleted. Tagged handoffs, the writing session's own and those of live sessions stay. Set `state.supersedeHandoffs` to `false` to turn this off.
+
 One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. `rmt handoff "<summary>"` (run by `/rmt:handoff`, with optional `--done`, `--takes-over <name>`, `--who <name>`, `--keep-coord`, `--no-commit`) automates the whole sequence: it acquires `status-md`, normalizes each of up to 5 lines to `HANDOFF <who> <YYYY-MM-DD> [<branch>]: ...` (the tag appears on a task branch), moves any earlier `HANDOFF <who>` lines, handoffs past `state.maxHandoffs` and dated lines past `state.maxDated` into `state.archive`, skips committing cleanly when `STATUS.md` is git-ignored/excluded or disallowed on a protected branch (otherwise staging only the modified state files and committing `docs(status): handoff <who>`), releases `status-md`, and runs `rmt coord bye` unless `--keep-coord` is passed.
 
 ```

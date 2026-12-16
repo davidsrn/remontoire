@@ -532,6 +532,16 @@ test('rmt land', async (t) => {
     assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF w 2026-12-01 \[feat\]: doing it/);
   });
 
+  await t.test('land supersedes untagged handoffs', () => {
+    const s = setup({ git: { mode: 'local' } });
+    statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF other 2026-12-01: stale\nHANDOFF w 2026-12-02 [feat]: doing it\n', true);
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.doesNotMatch(status, /HANDOFF other/);
+    assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF other 2026-12-01: stale/);
+  });
+
   await t.test('land --cleanup retires handoffs of merged branches only', () => {
     const s = setup({ git: { mode: 'local' } });
     const wt2 = path.join(s.repo, 'worktrees', 'other');
