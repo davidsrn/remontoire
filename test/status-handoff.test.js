@@ -536,3 +536,40 @@ test('rmt handoff --restore rejects --restore with text, --done or --takes-over'
     assert.match(r.stderr, /--restore cannot be combined/);
   }
 });
+
+test('rmt handoff --restore brings back only the newest of adjacent same-name blocks', () => {
+  const t = setup({}, 'IN_PROGRESS\n');
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), '# Status archive\n\nHANDOFF a 2026-12-01: old\nHANDOFF a 2026-12-03: newer\n');
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.match(status, /2026-12-03: newer/);
+  assert.doesNotMatch(status, /2026-12-01/);
+  const archive = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(archive, /2026-12-01: old/);
+  assert.doesNotMatch(archive, /2026-12-03/);
+});
+
+test('rmt handoff --restore refuses when STATUS is at the handoff cap and the restored one would drop out', () => {
+  const full = 'IN_PROGRESS\nHANDOFF p 2026-12-10: x\nHANDOFF q 2026-12-11: y\n';
+  const t = setup({ state: { maxHandoffs: 2 } }, full);
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  const arch = '# Status archive\n\nHANDOFF a 2026-12-01: old\n';
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), arch);
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stderr, /cannot restore a: STATUS.md is at its handoff cap \(state.maxHandoffs = 2\); close one with rmt handoff --done first/);
+  assert.strictEqual(fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8'), full);
+  assert.strictEqual(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), arch);
+});
+
+test('rmt handoff --restore reports a displaced current handoff', () => {
+  const t = setup({}, 'IN_PROGRESS\nHANDOFF a 2026-12-09: current\n');
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), '# Status archive\n\nHANDOFF a 2026-12-01: old\n');
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /archived current handoff for a[\s\S]*restored handoff for a/);
+  assert.match(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /2026-12-09: current/);
+});
