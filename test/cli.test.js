@@ -38,7 +38,7 @@ test('scripts/run-tests.js fails on Node warnings and passes when clean', () => 
   assert.strictEqual(r2.status, 1, r2.stdout + r2.stderr);
 });
 
-const HELP_COMMANDS = ['usage', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal', 'config', 'guard-commit', 'start', 'status', 'handoff', 'upgrade'];
+const HELP_COMMANDS = ['usage', 'autopilot', 'broadcast', 'land', 'init', 'doctor', 'statusline', 'budget', 'goal', 'config', 'guard-commit', 'start', 'status', 'handoff', 'plan', 'upgrade'];
 
 test('rmt <command> --help and -h print usage and exit 0 outside a repo', () => {
   const cwd = tmpRoot();

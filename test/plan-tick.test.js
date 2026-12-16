@@ -156,3 +156,44 @@ test('rmt plan tick refuses a parent with open subtasks and ticks it once they a
   assert.strictEqual(ok.code, 0, ok.stderr);
   assert.match(fs.readFileSync(done.plan, 'utf8'), /^- \[x\] M1 First$/m);
 });
+
+test('rmt plan tick with an explicit lowercase subtask id does not fall back to the parent', () => {
+  const plan = '- [ ] M1 First\n  - [x] T1 a\n';
+  const t = setup({}, plan);
+  const r = runRmt(['plan', 'tick', 'M1-t99'], { cwd: t.repo, env: t.env });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout + r.stderr, /no open PLAN line for M1-t99/);
+  assert.strictEqual(fs.readFileSync(t.plan, 'utf8'), plan);
+});
+
+test('rmt plan tick reports a failing commit in one line and exits 1', () => {
+  const t = setup();
+  const hook = path.join(t.repo, '.git', 'hooks', 'pre-commit');
+  fs.writeFileSync(hook, '#!/bin/sh\necho hook says no >&2\nexit 1\n', { mode: 0o755 });
+  const r = runRmt(['plan', 'tick', 'T30'], { cwd: t.repo, env: t.env });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stderr, /^PLAN ticked but not committed: .+$/m);
+  assert.doesNotMatch(r.stderr, /^\s+at /m);
+  assert.match(fs.readFileSync(t.plan, 'utf8'), /\[x\] T30/);
+});
+
+test('rmt plan tick keeps CRLF line endings and changes only the ticked line', () => {
+  const crlf = PLAN.replace(/\n/g, '\r\n');
+  const t = setup({}, crlf);
+  const r = runRmt(['plan', 'tick', 'T30', '--note', 'done'], { cwd: t.repo, env: t.env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const expected = crlf.replace('[ ] T30 [low] unique work\r\n', '[x] T30 [low] unique work (done)\r\n');
+  assert.notStrictEqual(expected, crlf);
+  assert.ok(Buffer.from(fs.readFileSync(t.plan)).equals(Buffer.from(expected)));
+});
+
+test('rmt plan tick from a linked worktree ticks the main checkout PLAN', () => {
+  const t = setup();
+  const wt = path.join(path.dirname(t.repo), 'linked');
+  execFileSync('git', ['-C', t.repo, 'worktree', 'add', '-q', '-b', 'feature/x', wt], { stdio: 'ignore' });
+  const r = runRmt(['plan', 'tick', 'T30'], { cwd: wt, env: t.env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(fs.readFileSync(t.plan, 'utf8'), /\[x\] T30/);
+  assert.doesNotMatch(fs.readFileSync(path.join(wt, 'PLAN.md'), 'utf8'), /\[x\] T30/);
+  assert.strictEqual(lastSubject(t.repo), 'docs(plan): tick T30');
+});
