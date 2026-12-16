@@ -14,6 +14,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ### Fixed
 - Antigravity subagent model routing (`models.antigravity.*`, `/workflow-init`, and `effort-override`) now uses and validates `invoke_subagent`'s tier enum (`inherit`, `flash_lite`, `flash`, `pro`) instead of raw `agy models` IDs, falling back to tier defaults for older configs.
 - On Antigravity, `session-goal` now injects on `PreInvocation` only at turn start (`invocationNum === 0`) instead of persisting duplicate system messages on every tool-call round.
+- On Windows, `guard-protected-commit` now uses PowerShell tokenization for Antigravity `run_command` hooks, blocking backtick-escaped flags and trailing-backslash quote bypasses.
 - The session brief no longer gets lost to the 15 s hook timeout in repos with many worktrees: the merged-worktree check is one batched `gh pr list` call (a worktree counts as merged only when its branch tip equals the merged PR's head) limited to 4 seconds, and when it is skipped the brief says so on one line.
 - `rmt land --cleanup` uses the same batched lookup, and when it cannot complete it removes only worktrees that git proves merged and says so.
 - The PLAN tick reminder finds subtasks listed flat after their parent and ids such as `T3d`, `T6b1` and `T25.2a`. A subtask with no PLAN line is reported as missing (`PLAN LINE MISSING`) instead of pointing at the parent, and a parent with open subtasks gets `PLAN OPEN` instead of "tick it now".
