@@ -428,7 +428,12 @@ test('python on stdin through a variable, substitution, ANSI-C quoting or option
 
 test('python with a script, -m or -c is allowed', () => {
   const { wt } = bypassSetup();
-  for (const c of ['python -m pytest', 'python -c "print(1)"', 'python script.py', 'python3 script.py -', 'echo "python -"', "echo 'python3 - x'", 'git commit -m "python -"', '$PY -m pytest', '$PY script.py -', '"$PY" -c "print(1)"', 'echo "$PY -"', 'cat -', 'git diff -', '$EDITOR file', 'python -m pytest -', 'python3 -c "print(1)" -']) {
+  for (const c of ['python -m pytest', 'python -c "print(1)"', 'python script.py', 'python3 script.py -', 'echo "python -"', "echo 'python3 - x'", 'git commit -m "python -"', '$PY -m pytest', '$PY script.py -', '"$PY" -c "print(1)"', 'echo "$PY -"', 'cat -', 'git diff -', '$EDITOR file', 'python -m pytest -', 'python3 -c "print(1)" -', "cat <<'EOF'\n`npm test` - runs tests\nEOF", "gh pr create --body-file - <<'EOF'\n$HOME - note\nEOF", "cat <<-EOF\n\t$HOME -\n\tEOF", '$(which node) a.js; foo\n-x -']) {
     assert.strictEqual(run(wt, c).stdout, '', c);
   }
+});
+
+test('PowerShell: a variable followed by a bare dash is not python on stdin', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('PowerShell', wt, '$x - 1').stdout, '');
 });
