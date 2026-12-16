@@ -579,6 +579,25 @@ test('rmt land', async (t) => {
     assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF a 2026-12-01 \[gone\]: one/);
   });
 
+  await t.test('land --cleanup keeps a handoff whose branch name only matches an old merged PR', () => {
+    const s = setup();
+    g(s.repo, 'branch', 'again', 'feat');
+    g(s.repo, 'branch', 'fresh', 'feat');
+    const tip = g(s.repo, 'rev-parse', 'fresh');
+    s.env.FAKE_GH_PRS = JSON.stringify([
+      { headRefName: 'again', headRefOid: 'a'.repeat(40), number: 3, mergedAt: '2026-11-01T00:00:00Z' },
+      { headRefName: 'fresh', headRefOid: tip, number: 4, mergedAt: '2026-11-01T00:00:00Z' },
+      { headRefName: 'gone', headRefOid: 'b'.repeat(40), number: 5, mergedAt: '2026-11-01T00:00:00Z' },
+    ]);
+    statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF a 2026-12-01 [again]: one\nHANDOFF b 2026-12-01 [fresh]: two\nHANDOFF c 2026-12-01 [gone]: three\n', true);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.match(status, /HANDOFF a 2026-12-01 \[again\]: one/);
+    assert.doesNotMatch(status, /HANDOFF b/);
+    assert.match(status, /HANDOFF c 2026-12-01 \[gone\]: three/);
+  });
+
   await t.test('land retires a legacy handoff whose who is the sanitised branch', () => {
     const s = setup({ git: { mode: 'local' }, branch: 'feature/x' });
     statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF feature-x 2026-12-01: legacy\n', true);
@@ -704,7 +723,7 @@ test('rmt land', async (t) => {
     assert.match(r.stdout, /removed feat/);
     assert.ok(!fs.existsSync(s.wt));
     assert.ok(fs.existsSync(w2));
-    assert.deepStrictEqual(s.calls(), ['pr list --state merged --limit 200 --json headRefName,headRefOid,number']);
+    assert.deepStrictEqual(s.calls(), ['pr list --state merged --limit 200 --json headRefName,headRefOid,number,mergedAt']);
   });
 
   await t.test('cleanup does not treat a reused branch name as merged', () => {

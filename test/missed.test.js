@@ -174,10 +174,39 @@ test('rmt status missed', async (t) => {
   await t.test('handoffs of merged PR branches show the PR', () => {
     const s = setup();
     fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: done\n');
-    s.prs([{ headRefName: 'feature/x', headRefOid: SHA('a'), number: 7 }]);
+    s.prs([{ headRefName: 'feature/x', headRefOid: SHA('a'), number: 7, mergedAt: '2026-12-02T10:00:00Z' }]);
     const r = s.run();
     assert.match(r.stdout, /^ {2}x {2}feature\/x \(PR #7\)$/m);
     assert.strictEqual(s.calls().length, 1);
+  });
+
+  await t.test('a reused branch name with an old merged PR is not listed', () => {
+    const s = setup();
+    const wt = addWt(s.repo, 'wx');
+    g(s.repo, 'branch', '-m', 'wx', 'feature/x');
+    assert.ok(wt);
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: going\n');
+    s.prs([{ headRefName: 'feature/x', headRefOid: SHA('a'), number: 3, mergedAt: '2026-11-01T00:00:00Z' }]);
+    const r = s.run();
+    assert.doesNotMatch(r.stdout, /Handoffs for merged branches/);
+  });
+
+  await t.test('a deleted branch whose PR merged before the handoff is not listed', () => {
+    const s = setup();
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: going\n');
+    s.prs([{ headRefName: 'feature/x', headRefOid: SHA('a'), number: 3, mergedAt: '2026-11-01T00:00:00Z' }]);
+    const r = s.run();
+    assert.doesNotMatch(r.stdout, /Handoffs for merged branches/);
+  });
+
+  await t.test('a branch at the tip of its merged PR is listed', () => {
+    const s = setup();
+    addWt(s.repo, 'wx');
+    g(s.repo, 'branch', '-m', 'wx', 'feature/x');
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: done\n');
+    s.prs([{ headRefName: 'feature/x', headRefOid: g(s.repo, 'rev-parse', 'feature/x'), number: 3, mergedAt: '2026-11-01T00:00:00Z' }]);
+    const r = s.run();
+    assert.match(r.stdout, /^ {2}x {2}feature\/x \(PR #3\)$/m);
   });
 
   await t.test('idle branches', () => {
