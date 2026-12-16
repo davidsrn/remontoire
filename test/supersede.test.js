@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { tmpRepo, tmpRoot } = require('./helpers');
 const sf = require('../lib/statusfile');
-const { pickStale, isLive, supersede, readState } = require('../lib/supersede');
+const { pickStale, isLive, supersede, readState, briefLines } = require('../lib/supersede');
 
 const keys = (items) => items.map((i) => i.key);
 
@@ -185,5 +185,54 @@ test('supersede does not ask when the opt-out is set and survives a failed send'
     const r = supersede(m, { mainRoot: s.repo, config: s.config, who: 'me' });
     assert.deepStrictEqual(r.archived, []);
     assert.strictEqual((readState(s.repo).asked || {})['a|2026-12-01'], undefined);
+  });
+});
+
+const DAY = 24 * 3600 * 1000;
+
+test('briefLines reports a recent archive', () => {
+  const repo = tmpRepo();
+  const coordDir = path.join(tmpRoot(), 'coord');
+  withEnv({ COORD_DIR: coordDir }, () => {
+    const config = { state: { supersedeHandoffs: true }, git: { idleBranchDays: 7 } };
+    const now = Date.parse('2026-12-16T10:00:00Z');
+    const m = model(['HANDOFF a 2026-12-01: x', 'HANDOFF b 2026-12-02: y', 'HANDOFF me 2026-12-03: z']);
+    supersede(m, { mainRoot: repo, config, who: 'me', now });
+    const empty = model(['HANDOFF me 2026-12-03: z']);
+    assert.deepStrictEqual(briefLines(repo, config, empty, now), ['Archived 2 old handoffs on 2026-12-16: b, a (bring one back with rmt handoff --restore <name>)']);
+    assert.deepStrictEqual(briefLines(repo, config, empty, now + 4 * DAY), []);
+    assert.deepStrictEqual(briefLines(repo, { state: { supersedeHandoffs: false }, git: { idleBranchDays: 7 } }, empty, now), []);
+  });
+});
+
+test('briefLines names both batches of two supersedes within the window', () => {
+  const repo = tmpRepo();
+  const coordDir = path.join(tmpRoot(), 'coord');
+  withEnv({ COORD_DIR: coordDir }, () => {
+    const config = { state: { supersedeHandoffs: true }, git: { idleBranchDays: 7 } };
+    const now = Date.parse('2026-12-16T10:00:00Z');
+    supersede(model(['HANDOFF a 2026-12-01: x', 'HANDOFF me 2026-12-03: z']), { mainRoot: repo, config, who: 'me', now });
+    supersede(model(['HANDOFF b 2026-12-02: y', 'HANDOFF me 2026-12-03: z']), { mainRoot: repo, config, who: 'me', now: now + DAY });
+    const st = readState(repo);
+    assert.deepStrictEqual(st.archived.map((a) => a.name), ['a', 'b']);
+    assert.strictEqual(st.at, new Date(now + DAY).toISOString());
+    const lines = briefLines(repo, config, model(['HANDOFF me 2026-12-03: z']), now + DAY);
+    assert.match(lines[0], /^Archived 2 old handoffs on 2026-12-17: a, b /);
+    supersede(model(['HANDOFF c 2026-12-02: y', 'HANDOFF me 2026-12-03: z']), { mainRoot: repo, config, who: 'me', now: now + 6 * DAY });
+    assert.deepStrictEqual(readState(repo).archived.map((a) => a.name), ['c']);
+  });
+});
+
+test('briefLines lists old handoffs of live sessions', () => {
+  const s = askSetup();
+  withEnv(s.env, () => {
+    const now = Date.now();
+    const old = new Date(now - 10 * DAY).toISOString().slice(0, 10);
+    const m = model(['HANDOFF a ' + old + ': parked', 'HANDOFF me ' + new Date(now).toISOString().slice(0, 10) + ': z']);
+    const config = { state: { supersedeHandoffs: true }, git: { idleBranchDays: 7 } };
+    assert.deepStrictEqual(briefLines(s.repo, config, m, now), ['Handoffs older than 7 days from live sessions: a']);
+    supersede(m, { mainRoot: s.repo, config, who: 'me', now });
+    assert.deepStrictEqual(briefLines(s.repo, config, m, now), ['Handoffs older than 7 days from live sessions: a (asked)']);
+    assert.deepStrictEqual(briefLines(s.repo, { ...config, git: { idleBranchDays: 0 } }, m, now), []);
   });
 });

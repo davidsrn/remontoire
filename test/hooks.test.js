@@ -726,6 +726,17 @@ test('session-brief', async (t) => {
   await t.test('session-brief: latest handoff', async () => {
     assert.match((await brief(repo)).out, /brief me/);
   });
+  await t.test('session-brief: archived handoffs line after the latest handoffs', async () => {
+    const r9 = repoWithConfig();
+    fs.writeFileSync(path.join(r9, 'STATUS.md'), 'IN_PROGRESS\nHANDOFF me 2026-12-03: kept\n');
+    fs.mkdirSync(path.join(r9, '.coord'), { recursive: true });
+    fs.writeFileSync(path.join(r9, '.coord', 'handoffs.json'), JSON.stringify({ archived: [{ name: 'a', date: '2026-12-01' }], at: new Date().toISOString() }));
+    const out = (await brief(r9)).out;
+    assert.match(out, /Archived 1 old handoff on \d{4}-\d{2}-\d{2}: a \(bring one back with rmt handoff --restore <name>\)/);
+    assert.ok(out.indexOf('Latest handoffs') < out.indexOf('Archived 1 old handoff'));
+    fs.writeFileSync(path.join(r9, '.claude', 'remontoire.json'), JSON.stringify({ state: { supersedeHandoffs: false } }));
+    assert.doesNotMatch((await brief(r9)).out, /Archived/);
+  });
   await t.test('session-brief shows legacy - HANDOFF lines', async () => {
     const r7 = repoWithConfig();
     fs.writeFileSync(path.join(r7, 'STATUS.md'), 'IN_PROGRESS\n- HANDOFF 2026-12-09 (x): legacy form\n');
