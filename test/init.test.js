@@ -131,11 +131,11 @@ test('local mode writes docs allow list', () => {
 });
 
 test('antigravity model answers write models.antigravity and AGENTS.md line', () => {
-  const { repo, file } = setup({ agyHigh: 'gemini-4-neon-high', agyMedium: 'inherit', agyLow: 'gemini-3.8-flash-low' });
+  const { repo, file } = setup({ agyHigh: 'pro', agyMedium: 'inherit', agyLow: 'flash_lite' });
   apply(repo, file);
   const cfg = readJson(path.join(repo, '.remontoire.json'));
-  assert.deepStrictEqual(cfg.models.antigravity, { low: 'gemini-3.8-flash-low', medium: 'inherit', high: 'gemini-4-neon-high' });
-  assert.ok(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('Antigravity tiers: high `gemini-4-neon-high`, medium `inherit`, low `gemini-3.8-flash-low`'));
+  assert.deepStrictEqual(cfg.models.antigravity, { low: 'flash_lite', medium: 'inherit', high: 'pro' });
+  assert.ok(fs.readFileSync(path.join(repo, 'AGENTS.md'), 'utf8').includes('Antigravity tiers: high `pro`, medium `inherit`, low `flash_lite`'));
 });
 
 test('no antigravity model answers leaves models.antigravity unset', () => {

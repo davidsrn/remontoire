@@ -144,6 +144,16 @@ test('effort-override --antigravity rewrites Model when forceEffort is set and a
   assert.strictEqual(ov.code, 0);
   assert.deepStrictEqual(JSON.parse(ov.stdout), { decision: 'allow', overwrite: { Model: 'flash' } });
 
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'high', antigravity: { high: 'gemini-4-neon-high' } } }));
+  const fallback = runAgyHook('effort-override', {
+    hookEventName: 'PreToolUse',
+    conversationId: 'c1',
+    cwd: repo,
+    toolCall: { name: 'invoke_subagent', args: { Model: 'flash', TypeName: 'research' } },
+  });
+  assert.strictEqual(fallback.code, 0);
+  assert.deepStrictEqual(JSON.parse(fallback.stdout), { decision: 'allow', overwrite: { Model: 'pro' } });
+
   const bad = runAgyHook('effort-override', 'not-json');
   assert.strictEqual(bad.code, 0);
   assert.deepStrictEqual(JSON.parse(bad.stdout), { decision: 'allow' });

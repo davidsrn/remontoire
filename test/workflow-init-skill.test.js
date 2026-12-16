@@ -101,3 +101,10 @@ test('host question names every host and the detection dirs', () => {
     assert.ok(SKILL.includes(s), `SKILL.md lacks: ${s}`);
   }
 });
+
+test('antigravity models use invoke_subagent tier enum rather than agy models IDs', () => {
+  for (const s of ['inherit', 'flash_lite', 'flash', 'pro']) {
+    assert.ok(SKILL.includes(s), `SKILL.md lacks Antigravity tier: ${s}`);
+  }
+  assert.ok(!SKILL.includes('run `agy models`'));
+});
