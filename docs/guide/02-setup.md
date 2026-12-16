@@ -130,7 +130,7 @@ What each answer changes:
 | `coordination` | Include the Coordination section in AGENTS.md. Say yes if you run several sessions in this repo. |
 | `multiRepo` | Share device locks and allow `--all` broadcasts with other opted-in repos. See [Coordination](04-coordination.md#multi-repo-mode). |
 | `plannerModel`, `workerModel`, `lowModel` | Claude models for the high, medium and low tiers. Written to `models` in the config and into the agent files. |
-| `agyHigh`, `agyMedium`, `agyLow` | The same for Antigravity, taken from `agy models`. |
+| `agyHigh`, `agyMedium`, `agyLow` | The same for Antigravity, chosen from `invoke_subagent` tiers (`inherit`, `flash_lite`, `flash`, `pro`). |
 | `reReviewer` | Also scaffold the cheaper `re-reviewer` agent. |
 | `ci` | Write `.github/workflows/ci.yml`, which runs the test command on pull requests. It sets up the toolchain for `stack` first: Node from `.nvmrc` (else the latest LTS), Python 3, or Java 17 (plus Gradle setup when the test command mentions gradle or the repo has `gradlew`). |
 | `docsOnProtected` | Allow docs-only commits directly on the protected branch. Always on in `local` mode. |
@@ -141,7 +141,7 @@ What each answer changes:
 Details the table leaves out:
 
 - The base branch is checked first; if it does not exist the skill offers to create it. A `dev` or `develop` branch is read as `gitflow`, which protects `main` as well.
-- `plannerModel`, `workerModel` and `lowModel` are offered from the session's own model list in alias form; the recommended planner is the `model` in your Claude settings. `agyMedium` recommends `inherit`.
+- `plannerModel`, `workerModel` and `lowModel` are offered from the session's own model list in alias form; the recommended planner is the `model` in your Claude settings. For Antigravity, `agyHigh` recommends `pro`, `agyMedium` recommends `inherit`, and `agyLow` recommends `flash`.
 - `multiRepo` can be switched later with `rmt coord multirepo on|off`.
 - `sessionUsd` is the per-session spend limit in USD under API billing, an estimate (default 5, `0` = off), written to `usage.sessionUsd`. `sessionPct` is the limit as a percent of the 5h window, an estimate (default 0 = no budget), written to `usage.sessionPct`.
 - `statusLine` is asked on Claude hosts when `sessionUsd` is above 0: `set`, `wrap` (recommended when a status line already exists) or `skip`, written to `.claude/settings.json`. `set` and `wrap` are offered only when `rmt` is linked (`npm ls -g remontoire`); otherwise the manual steps say to run `npm link` and set it.

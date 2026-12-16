@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { tmpRepo } = require('./helpers');
-const { loadConfig, CONFIG_VERSION, EFFORT_TIERS, forcedEffort, resolveEffort, resolveModel, HOSTS, hostList, hasModelTable, DEFAULTS } =require('../lib/config');
+const { loadConfig, CONFIG_VERSION, EFFORT_TIERS, AGY_SUBAGENT_MODELS, forcedEffort, resolveEffort, resolveModel, HOSTS, hostList, hasModelTable, DEFAULTS } =require('../lib/config');
 
 function writeCfg(dir, text) {
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
@@ -126,6 +126,7 @@ test('invalid host normalizes to both', () => {
 
 test('effort routing helpers resolve tiers and forceEffort overrides', () => {
   assert.deepStrictEqual(EFFORT_TIERS, ['low', 'medium', 'high']);
+  assert.deepStrictEqual(AGY_SUBAGENT_MODELS, ['inherit', 'flash_lite', 'flash', 'pro']);
   const repo = tmpRepo();
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({
     models: { low: 'haiku', medium: 'sonnet', high: 'opus', antigravity: { low: 'flash_lite', medium: 'flash', high: 'pro' } },
@@ -136,6 +137,14 @@ test('effort routing helpers resolve tiers and forceEffort overrides', () => {
   assert.strictEqual(resolveEffort(config, 'bogus'), 'medium');
   assert.strictEqual(resolveModel(config, 'low', 'claude'), 'haiku');
   assert.strictEqual(resolveModel(config, 'high', 'antigravity'), 'pro');
+
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({
+    models: { antigravity: { low: 'gemini-4-hydrogen-low', medium: 'gemini-4-neon-medium', high: 'gemini-4-neon-high' } },
+  }));
+  const rawIdsCfg = loadConfig(repo).config;
+  assert.strictEqual(resolveModel(rawIdsCfg, 'low', 'antigravity'), 'flash');
+  assert.strictEqual(resolveModel(rawIdsCfg, 'medium', 'antigravity'), 'inherit');
+  assert.strictEqual(resolveModel(rawIdsCfg, 'high', 'antigravity'), 'pro');
 
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
   const c2 = loadConfig(repo).config;
@@ -226,6 +235,11 @@ test('rmt config', async (t) => {
     assert.ok(!fs.existsSync(path.join(repo, '.remontoire.json')));
     assert.strictEqual(rmt(repo, 'set', 'models.forceEffort', 'high').code, 0);
     assert.strictEqual(rmt(repo, 'set', 'models.forceEffort', '').code, 0);
+    const badAgy = rmt(repo, 'set', 'models.antigravity.high', 'gemini-4-neon-high');
+    assert.strictEqual(badAgy.code, 2);
+    assert.match(badAgy.stderr, /inherit, flash_lite, flash, pro/);
+    assert.strictEqual(rmt(repo, 'set', 'models.antigravity.low', 'flash_lite').code, 0);
+    assert.strictEqual(rd(repo).models.antigravity.low, 'flash_lite');
     assert.strictEqual(rmt(repo, 'set', 'host', 'claude').code, 0);
     assert.strictEqual(rmt(repo, 'set', 'git.base', '123').code, 0);
     assert.strictEqual(rd(repo).git.base, '123');
