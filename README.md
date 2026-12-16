@@ -95,6 +95,7 @@ Run `rmt help` for the list. Details, flags and exit codes are in the [command r
 | [`rmt status`](docs/guide/09-reference.md#rmt-status) | One view of usage, budget, board, goal and autopilot; `--catchup` for a recap; `add` and `tidy` keep `STATUS.md` in shape |
 | [`rmt goal`](docs/guide/09-reference.md#rmt-goal) | Set, show, finish or clear the session goal |
 | [`rmt handoff`](docs/guide/09-reference.md#rmt-handoff) | Write or close the session handoff in `STATUS.md` |
+| [`rmt plan`](docs/guide/09-reference.md#rmt-plan) | `rmt plan tick <id>` ticks one open `PLAN.md` line, matched on milestone plus task, and refuses when the id is ambiguous |
 | [`rmt land`](docs/guide/09-reference.md#rmt-land) | Open the pull request (or print the local merge steps); `--cleanup` removes merged worktrees |
 | [`rmt coord`](docs/guide/09-reference.md#rmt-coord) | Sessions, locks and queues across parallel sessions |
 | [`rmt broadcast`](docs/guide/09-reference.md#rmt-broadcast) | Send `byebye`, `pause`, `resume` and other messages to every session |

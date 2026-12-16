@@ -5,6 +5,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- `rmt plan tick <id> [--note "<text>"] [--no-commit]` ticks exactly one open PLAN line, matched on milestone plus task, and refuses (listing the candidates with line numbers) when the id is ambiguous or the line is a parent with open subtasks, for example `T14` in two milestones. It runs under the `plan-md` lock and commits `docs(plan): tick <id>` under the same rules as `STATUS.md`. The `PLAN TICK MISSING` messages and the AGENTS.md template step 5 now point at it.
 - `rmt status missed` reports work that was merged or left behind without being recorded: PLAN items with merged work that are not ticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (new key, default `7`, `0` turns it off), and merged worktrees that `rmt land --cleanup` keeps, with the files that block them. It only reads. Only the 200 most recent merged PRs are checked. The session brief adds one `Missed work: ...` line with the counts.
 - A PLAN line marked `(merged <date> PR #N; open: <what is left>)` is listed as waiting for a manual check, and `rmt land --cleanup` and `--run` no longer print `PLAN TICK MISSING` for it.
 

@@ -49,8 +49,8 @@ Whoever adds or moves a spec or plan updates this table.
    lint output; warnings count as FAIL. `testCommand` may chain commands (`a && b && c`, run through bash), so put the
    whole gate (tests, type check, lint, format check) in it. When the session goal has a `--check`, `rmt goal done` runs it and keeps the exit code. Make warnings fail
    through tool flags (`-W error`, `--strict`, `--max-warnings 0`); never pipe gate output through `tail` or `grep`, a pipe hides the exit code.
-5. Land the branch: run `rmt land` and follow it. Record the task as done only once its merge is on `{{base}}`: tick the box in PLAN.md
-   and add a dated one-sentence line with `rmt status add "<sentence>"`. `rmt land` retires the task's handoff.
+5. Land the branch: run `rmt land` and follow it. Record the task as done only once its merge is on `{{base}}`: tick the box with `rmt plan tick <id>`
+   (never by hand; pass the milestone, e.g. `M2-T14`, when the task id repeats) and add a dated one-sentence line with `rmt status add "<sentence>"`. `rmt land` retires the task's handoff.
    Never write done, merged or landed for work that is not on `{{base}}` yet.
 6. When the picked tasks are done, report and wait. Before ending a session or switching topics, run `rmt handoff "<summary>"` while work stays open,
    or `rmt handoff --done "<summary>"` when it is finished (add `--takes-over <name>` when continuing another session's handoff), and end.
