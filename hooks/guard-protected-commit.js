@@ -291,7 +291,7 @@ readStdin((raw) => {
     const input = JSON.parse(raw);
     const cmd = commandOf(input);
     const cwd = winPath(cwdOf(input));
-    const statements = tokenize(cmd, input.tool_name === 'PowerShell');
+    const statements = tokenize(cmd, input.tool_name === 'PowerShell' || (io.isAgy && process.platform === 'win32'));
     if (bypassed(statements, cwd)) return deny(BYPASS);
     const ps = input.tool_name === 'PowerShell';
     if (pythonStdin(statements, ps, false) || pythonStdin(tokenize(heredocFree(cmd, ps), ps), ps, true)) return deny(PYTHON_STDIN);

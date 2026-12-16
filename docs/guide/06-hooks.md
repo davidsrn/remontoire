@@ -110,7 +110,7 @@ Registered in the root `hooks.json` of the plugin; each command passes `--antigr
 
 - `guard-protected-commit` works as on Claude Code. A denial is `{"decision":"deny","reason":...}`; anything else is `{"decision":"allow"}`.
 - `effort-override` does not deny. When `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set, it rewrites the `Model` argument of a subagent launch to the Antigravity model for that tier (`models.antigravity.*`), so the session cannot pick a different one.
-- `session-brief` and `session-goal` print the same text as on Claude Code, injected as a system message. The brief does not record a pct-budget baseline.
+- `session-brief` and `session-goal` print the same text as on Claude Code, injected as a system message. The brief does not record a pct-budget baseline. On `PreInvocation`, `session-goal` injects only on the first model call of a turn (`invocationNum === 0`).
 - `broadcast-inbox` delivers messages at `PreInvocation` (before each model call). At `Stop` it runs synchronously: if a message is waiting, it answers `continue` with the message as the reason, so the session does not end. It does not poll for later arrivals, so an idle Antigravity session gets a message at its next invocation, not before.
 - `stop-notify` runs on `Stop` synchronously as well: it checks `input.fullyIdle !== false` for background-work gating and triggers local `onNotify` / `onStop` on `goal`, `blocked`, and `all_done` (skipping Claude-only `budget` and `weekly`).
 

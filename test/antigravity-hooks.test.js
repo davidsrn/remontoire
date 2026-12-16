@@ -75,6 +75,34 @@ test('guard-protected-commit --antigravity emits allow/deny JSON and fails open'
   assert.deepStrictEqual(JSON.parse(bad.stdout), { decision: 'allow' });
 });
 
+test('guard-protected-commit --antigravity uses PowerShell quoting on Windows', { skip: process.platform !== 'win32' }, () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { mode: 'pr', protected: ['main'], allowOnProtected: [] } }));
+  execFileSync('git', ['-C', repo, 'add', '.remontoire.json'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'cfg'], { stdio: 'ignore' });
+  const wt = path.join(path.dirname(repo), 'wt-ps');
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', wt, '-b', 'feat', 'HEAD'], { stdio: 'ignore' });
+  const run = (CommandLine) => runAgyHook('guard-protected-commit', {
+    hookEventName: 'PreToolUse',
+    conversationId: 'c1',
+    cwd: wt,
+    toolCall: { name: 'run_command', args: { CommandLine } },
+  });
+
+  for (const cmd of ['git commit `--no-verify -m x', 'cd "C:\\x\\"; git commit -n -m x']) {
+    const r = run(cmd);
+    assert.strictEqual(r.code, 0, cmd);
+    const out = JSON.parse(r.stdout);
+    assert.strictEqual(out.decision, 'deny', cmd);
+    assert.match(out.reason, /must not be bypassed/, cmd);
+  }
+  for (const cmd of ['git commit -m "it`"s -n"', "git commit -m 'it''s -n'"]) {
+    const r = run(cmd);
+    assert.strictEqual(r.code, 0, cmd);
+    assert.deepStrictEqual(JSON.parse(r.stdout), { decision: 'allow' }, cmd);
+  }
+});
+
 test('session-brief --antigravity injects systemMessage or returns {}', () => {
   const repo = tmpRepo();
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { mode: 'local' } }));
@@ -144,6 +172,16 @@ test('effort-override --antigravity rewrites Model when forceEffort is set and a
   assert.strictEqual(ov.code, 0);
   assert.deepStrictEqual(JSON.parse(ov.stdout), { decision: 'allow', overwrite: { Model: 'flash' } });
 
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'high', antigravity: { high: 'gemini-4-neon-high' } } }));
+  const fallback = runAgyHook('effort-override', {
+    hookEventName: 'PreToolUse',
+    conversationId: 'c1',
+    cwd: repo,
+    toolCall: { name: 'invoke_subagent', args: { Model: 'flash', TypeName: 'research' } },
+  });
+  assert.strictEqual(fallback.code, 0);
+  assert.deepStrictEqual(JSON.parse(fallback.stdout), { decision: 'allow', overwrite: { Model: 'pro' } });
+
   const bad = runAgyHook('effort-override', 'not-json');
   assert.strictEqual(bad.code, 0);
   assert.deepStrictEqual(JSON.parse(bad.stdout), { decision: 'allow' });
@@ -166,6 +204,21 @@ test('session-goal --antigravity injects the goal line or returns {}', () => {
   fs.writeFileSync(path.join(dir, 'c1.goal.json'), JSON.stringify({ text: 'fix login', task: 'Task 3', setAt: 1 }));
   const pre = runAgyHook('session-goal', input('PreInvocation'), env);
   assert.match(JSON.parse(pre.stdout).injectSteps[0].systemMessage.systemMessage, /^Session goal: fix login \(task: Task 3\)\./);
+
+  const pre0 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 0 }, env);
+  assert.match(JSON.parse(pre0.stdout).injectSteps[0].systemMessage.systemMessage, /^Session goal: fix login \(task: Task 3\)\./);
+
+  const pre1 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 1 }, env);
+  assert.strictEqual(pre1.code, 0);
+  assert.deepStrictEqual(JSON.parse(pre1.stdout), {});
+
+  fs.writeFileSync(path.join(dir, 'c1.goal.json'), JSON.stringify({ text: 'fix login', task: 'Task 3', setAt: 1, doneAt: '2026-12-16T00:00:00Z' }));
+  const done0 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 0 }, env);
+  assert.match(JSON.parse(done0.stdout).injectSteps[0].systemMessage.systemMessage, /^Session goal done: fix login\./);
+
+  const done2 = runAgyHook('session-goal', { ...input('PreInvocation'), invocationNum: 2 }, env);
+  assert.strictEqual(done2.code, 0);
+  assert.deepStrictEqual(JSON.parse(done2.stdout), {});
 
   const bad = runAgyHook('session-goal', 'not-json', env);
   assert.deepStrictEqual(JSON.parse(bad.stdout), {});
