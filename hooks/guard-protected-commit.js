@@ -184,22 +184,30 @@ function pythonLike(t) {
   return PYTHON.test(t) || /^(?:\$|`)/.test(t) || PYTHON.test(ansiC(t));
 }
 
+function stdinArgs(stmt, k) {
+  while (k < stmt.length && stmt[k].t.startsWith('-') && (stmt[k].t !== '-' || stmt[k].q)) {
+    if (!stmt[k].q && (stmt[k].t === '-c' || stmt[k].t === '-m')) return false;
+    k++;
+  }
+  return k < stmt.length && stmt[k].t === '-' && !stmt[k].q;
+}
+
 function pythonStdin(statements) {
-  return statements.some((stmt) => {
+  return statements.some((stmt, n) => {
     const texts = stmt.map((x) => x.t);
     const i = commandIndex(texts);
     if (texts[i] === undefined || !pythonLike(texts[i])) return false;
+    if (texts[i] === '$' && !stmt[i].q && i === stmt.length - 1) {
+      const next = statements.slice(n + 1).find((s) => s[0].t.startsWith('-'));
+      return next !== undefined && stdinArgs(next, 0);
+    }
     let k = i + 1;
     if (texts[i].startsWith('`') && !stmt[i].q) {
       let j = i;
       while (j < stmt.length && !(texts[j].endsWith('`') && (j > i || texts[j].length > 1))) j++;
       k = j + 1;
     }
-    while (k < stmt.length && texts[k].startsWith('-') && (texts[k] !== '-' || stmt[k].q)) {
-      if (!stmt[k].q && (texts[k] === '-c' || texts[k] === '-m')) return false;
-      k++;
-    }
-    return k < stmt.length && texts[k] === '-' && !stmt[k].q;
+    return stdinArgs(stmt, k);
   });
 }
 

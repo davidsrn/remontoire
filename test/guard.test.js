@@ -416,6 +416,8 @@ test('python on stdin through a variable, substitution, ANSI-C quoting or option
     'python3 -u -',
     'python -I -',
     '`which python` -',
+    "$(source env.sh; echo $PY) -I - <<'P'\nprint(1)\nP",
+    '`echo python` -',
     'FOO=1 "$PY" -u -',
   ]) {
     const r = run(wt, c);
