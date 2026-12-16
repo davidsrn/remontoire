@@ -75,6 +75,34 @@ test('guard-protected-commit --antigravity emits allow/deny JSON and fails open'
   assert.deepStrictEqual(JSON.parse(bad.stdout), { decision: 'allow' });
 });
 
+test('guard-protected-commit --antigravity uses PowerShell quoting on Windows', { skip: process.platform !== 'win32' }, () => {
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { mode: 'pr', protected: ['main'], allowOnProtected: [] } }));
+  execFileSync('git', ['-C', repo, 'add', '.remontoire.json'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', repo, 'commit', '-m', 'cfg'], { stdio: 'ignore' });
+  const wt = path.join(path.dirname(repo), 'wt-ps');
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', wt, '-b', 'feat', 'HEAD'], { stdio: 'ignore' });
+  const run = (CommandLine) => runAgyHook('guard-protected-commit', {
+    hookEventName: 'PreToolUse',
+    conversationId: 'c1',
+    cwd: wt,
+    toolCall: { name: 'run_command', args: { CommandLine } },
+  });
+
+  for (const cmd of ['git commit `--no-verify -m x', 'cd "C:\\x\\"; git commit -n -m x']) {
+    const r = run(cmd);
+    assert.strictEqual(r.code, 0, cmd);
+    const out = JSON.parse(r.stdout);
+    assert.strictEqual(out.decision, 'deny', cmd);
+    assert.match(out.reason, /must not be bypassed/, cmd);
+  }
+  for (const cmd of ['git commit -m "it`"s -n"', "git commit -m 'it''s -n'"]) {
+    const r = run(cmd);
+    assert.strictEqual(r.code, 0, cmd);
+    assert.deepStrictEqual(JSON.parse(r.stdout), { decision: 'allow' }, cmd);
+  }
+});
+
 test('session-brief --antigravity injects systemMessage or returns {}', () => {
   const repo = tmpRepo();
   fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { mode: 'local' } }));
