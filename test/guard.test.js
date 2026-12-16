@@ -421,6 +421,9 @@ test('python on stdin through a variable, substitution, ANSI-C quoting or option
     'FOO=1 "$PY" -u -',
     "echo \"<<X\"\npython - <<'EOF'\nprint(1)\nEOF",
     "echo '<<X'\n$PY -",
+    'echo hi # <<EOF\n$PY -',
+    'x=$((1<<n))\n$PY -',
+    '[[ a<<b ]]\npython -\nb',
   ]) {
     const r = run(wt, c);
     assert.ok(denied(r), c);
