@@ -223,6 +223,19 @@ test('briefLines names both batches of two supersedes within the window', () => 
   });
 });
 
+test('briefLines prints a repeated name once', () => {
+  const repo = tmpRepo();
+  const coordDir = path.join(tmpRoot(), 'coord');
+  withEnv({ COORD_DIR: coordDir }, () => {
+    const config = { state: { supersedeHandoffs: true }, git: { idleBranchDays: 7 } };
+    const now = Date.parse('2026-12-16T10:00:00Z');
+    supersede(model(['HANDOFF a 2026-12-01: x', 'HANDOFF me 2026-12-03: z']), { mainRoot: repo, config, who: 'me', now });
+    supersede(model(['HANDOFF a 2026-12-02: x', 'HANDOFF me 2026-12-03: z']), { mainRoot: repo, config, who: 'me', now: now + DAY });
+    const lines = briefLines(repo, config, model(['HANDOFF me 2026-12-03: z']), now + DAY);
+    assert.match(lines[0], /^Archived 1 old handoff on 2026-12-17: a \(/);
+  });
+});
+
 test('briefLines lists old handoffs of live sessions', () => {
   const s = askSetup();
   withEnv(s.env, () => {

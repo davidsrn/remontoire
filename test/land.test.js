@@ -560,6 +560,25 @@ test('rmt land', async (t) => {
     assert.doesNotMatch(status, /other landed/);
   });
 
+  await t.test('land --cleanup retires the handoff of a merged branch with no worktree', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const gw = path.join(s.repo, 'worktrees', 'gone');
+    g(s.repo, 'worktree', 'add', '-b', 'gone', gw);
+    fs.writeFileSync(path.join(gw, 'g.txt'), 'g\n');
+    g(gw, 'add', '-A');
+    g(gw, 'commit', '-m', 'gone work');
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge gone', 'gone');
+    g(s.repo, 'worktree', 'remove', gw);
+    statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF a 2026-12-01 [gone]: one\nHANDOFF b 2026-12-01 [feat]: two\n', true);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.doesNotMatch(status, /HANDOFF a/);
+    assert.match(status, /HANDOFF b 2026-12-01 \[feat\]: two/);
+    assert.match(status, /: gone landed$/m);
+    assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF a 2026-12-01 \[gone\]: one/);
+  });
+
   await t.test('land retires a legacy handoff whose who is the sanitised branch', () => {
     const s = setup({ git: { mode: 'local' }, branch: 'feature/x' });
     statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF feature-x 2026-12-01: legacy\n', true);

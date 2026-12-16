@@ -156,6 +156,30 @@ test('rmt status missed', async (t) => {
     assert.match(r.stdout, /^Only the 200 most recent merged PRs were checked\.$/m);
   });
 
+  await t.test('handoffs of merged tagged branches are listed', () => {
+    const s = setup({ git: { mode: 'local' } });
+    addWt(s.repo, 'wx');
+    addWt(s.repo, 'wy');
+    g(s.repo, 'branch', '-m', 'wx', 'feature/x');
+    g(s.repo, 'branch', '-m', 'wy', 'feature/y');
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge', 'feature/x');
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: done\nHANDOFF y 2026-12-01 [feature/y]: going\nHANDOFF z 2026-12-01: untagged\n');
+    const r = s.run();
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^Handoffs for merged branches \(1\)$/m);
+    assert.match(r.stdout, /^ {2}x {2}feature\/x$/m);
+    assert.doesNotMatch(r.stdout, /feature\/y|nothing missed/);
+  });
+
+  await t.test('handoffs of merged PR branches show the PR', () => {
+    const s = setup();
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: done\n');
+    s.prs([{ headRefName: 'feature/x', headRefOid: SHA('a'), number: 7 }]);
+    const r = s.run();
+    assert.match(r.stdout, /^ {2}x {2}feature\/x \(PR #7\)$/m);
+    assert.strictEqual(s.calls().length, 1);
+  });
+
   await t.test('idle branches', () => {
     const s = setup({ git: { protected: ['main', 'develop'] }, plan: PLAN });
     branchAt(s.repo, 'old-one', 30);

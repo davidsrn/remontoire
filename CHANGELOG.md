@@ -13,7 +13,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 - `rmt handoff --restore <name>` moves the newest archived handoff block of that session from `state.archive` back into STATUS.md (it cannot be combined with text, `--done` or `--takes-over`; it does not run the archiving).
 
-- The session brief adds one line for 3 days after handoffs were archived (`Archived N old handoffs on <date>: <names>`, with the `--restore` hint; several archivings within the 3 days are listed together) and one line for handoffs older than `git.idleBranchDays` days that belong to live sessions (`(asked)` marks those already asked). Both only read, and `state.supersedeHandoffs: false` turns them off.
+- The session brief adds one line for 3 days after handoffs were archived (`Archived N old handoffs on <date>: <names>`, each name once, with the `--restore` hint; several archivings within the 3 days are listed together) and one line for handoffs older than `git.idleBranchDays` days that belong to live sessions (`(asked)` marks those already asked). Both only read, and `state.supersedeHandoffs: false` turns them off.
+- `rmt status missed` also lists handoffs tagged with a merged branch (`Handoffs for merged branches`), and `rmt land --cleanup` retires them even when the branch has no worktree left.
 
 ### Changed
 - Every broadcast records its sender, and the sending session no longer receives its own `say` (the control commands still reach it). A `say` sent from inside an agent session now reads `Message from session <name> (another agent, not the user)` and tells the receiver to treat it as a peer's request; only a `say` run from a plain terminal still reads `Message from the user`.
