@@ -50,15 +50,13 @@ Recommended: also install the superpowers plugin. remontoire does not bundle or 
 
 ### Antigravity
 
-Clone the repository and link it into Antigravity's plugins directory as `rmt` (the folder name must match the plugin name):
+With `rmt` installed globally (or `npm link` inside a checkout), copy the plugin into Antigravity's plugins directory as a real folder:
 
 ```sh
-git clone https://github.com/davidsrn/remontoire.git
-mkdir -p ~/.gemini/config/plugins
-ln -s /path/to/remontoire ~/.gemini/config/plugins/rmt
+rmt agy install
 ```
 
-The Windows (PowerShell) junction command and the `.agents/plugins.json` alternative are in the [setup guide](docs/guide/02-setup.md#install-on-antigravity).
+Do not symlink or junction `~/.gemini/config/plugins/rmt`: Antigravity silently skips `hooks.json` behind a link even while `agy plugin list` shows the plugin enabled. Re-run `rmt agy install` to refresh the copy after updates. Details and the `.agents/plugins.json` alternative are in the [setup guide](docs/guide/02-setup.md#install-on-antigravity).
 
 ### Codex, Cursor and Copilot CLI (experimental)
 
@@ -107,6 +105,7 @@ Run `rmt help` for the list. Details, flags and exit codes are in the [command r
 | [`rmt config`](docs/guide/09-reference.md#rmt-config) | Show and edit `.remontoire.json` |
 | [`rmt upgrade`](docs/guide/09-reference.md#rmt-upgrade) | Bring a repo's remontoire files up to the current templates, on a branch; `/rmt:upgrade` also opens the PR |
 | [`rmt doctor`](docs/guide/09-reference.md#rmt-doctor) | Check the setup |
+| [`rmt agy`](docs/guide/09-reference.md#rmt-agy) | Install or refresh the Antigravity plugin as a real folder |
 | [`rmt guard-commit`](docs/guide/09-reference.md#rmt-guard-commit) | The check the `commit-msg` git hook runs |
 
 ### Slash commands

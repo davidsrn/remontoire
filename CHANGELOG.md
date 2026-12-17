@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- `rmt agy install` copies the plugin's runtime files (`plugin.json`, `hooks.json`, `package.json`, `hooks/`, `lib/`, `bin/`, `skills/`, `assets/`) into `~/.gemini/config/plugins/rmt` as a real folder (staged and renamed atomically), removing any existing symlink or directory junction without touching its target, and re-running refreshes the copy. Antigravity silently skips `hooks.json` behind a symlink or junction even while `agy plugin list` shows the plugin enabled; the setup and troubleshooting guides now explain the symptom and instruct using `rmt agy install`.
+- `rmt doctor` adds an `antigravity plugin` check (skipped when `antigravity` is not in `hosts` or `~/.gemini/config/plugins/rmt` is absent) that fails when the installed folder is a symlink/junction or its version differs from `rmt`'s own, pointing to `rmt agy install`.
+- The Antigravity rules template (`.agents/rules/antigravity.md`) has a broadcast bullet: the agent runs `rmt broadcast status` at the start of each turn, at task boundaries and while waiting on subagents, and follows, acks and answers messages itself, so broadcasts still arrive when the host does not run the plugin hooks.
+- `rmt doctor` prints a `WARN session hooks: <session>: no remontoire hook has run in this session ...` line (exit code unchanged) for each session on the coord board whose pins under `<coord dir>/sids/` all lack a `.seen`, `.base` or `.seq` file in the broadcast state dir, meaning its harness is not loading the plugin hooks (no brief, broadcasts or commit guard). When every board session has run a hook, one `OK   session hooks` line says so.
+
 ## [1.7.1] - 2026-12-17
 
 ### Fixed
