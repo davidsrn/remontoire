@@ -145,7 +145,7 @@ rmt broadcast status --wait
 
 Every broadcast records who sent it. The sending session does not receive its own `say`; it still receives its own `byebye`, `pause`, `resume`, `report` and `sync` and follows them. A `say` sent from inside an agent session reaches the others as `Message from session <name> (another agent, not the user)`, which they treat as a peer's request and not as your instruction or approval; only a `say` run from a plain terminal reads `Message from the user`. `rmt broadcast status` shows a direct message as `to <session>` and counts only that session as pending. The sender is read from the session id in the environment, so a process that clears it is shown as the user, and a terminal that inherits a session id is shown as an agent. A direct message also reaches the target session's own subagents, as `say` does.
 
-When `rmt handoff` or `rmt land` finds an older handoff of a session that is still live, it sends that session a direct broadcast once (it expires after 24 hours): finish it with `rmt handoff --done "<summary>"` or answer `rmt broadcast ack <id> keep`. A handoff that gets `keep` is not archived.
+When `rmt handoff` or `rmt land` finds an older handoff of a session that is still live, it sends that session a direct broadcast once (it expires after 24 hours): finish it with `rmt handoff --done "<summary>" --keep-coord` (without `--keep-coord` the session would sign off the board and release its locks) or answer `rmt broadcast ack <id> keep`. A handoff that gets `keep` is not archived.
 
 After `report`, the sending session waits about a minute and then runs `rmt broadcast status` to show you the acknowledgements.
 
