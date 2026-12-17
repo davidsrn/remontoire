@@ -662,7 +662,7 @@ test('rmt land', async (t) => {
     fs.writeFileSync(path.join(s.repo, 'PLAN.md'), '- [ ] M21.62 Build\n  - [ ] T1 [medium] going train\n');
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 0, r.stderr);
-    assert.match(r.stdout, /PLAN TICK MISSING: PLAN\.md \(not tracked\) still has "M21\.62 T1 \[medium\] going train".*in place in the main checkout/);
+    assert.match(r.stdout, /PLAN TICK MISSING: PLAN\.md \(not tracked\) still has "M21\.62 T1 \[medium\] going train".*rmt plan tick M21.62-T1/);
   });
 
   await t.test('cleanup removes a squash-merged worktree found by one batched gh lookup', () => {
