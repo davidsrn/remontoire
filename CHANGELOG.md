@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-17
+
 ### Fixed
 - Usage is now shown on plain chat prompts: the `usage-context` hook adds the usage line once each time 5-hour usage reaches `usage.contextAt[1]`, `usage.contextAt[2]` and `usage.wrapUpAt` (80, 90 and 95 by default) per session and 5-hour window, and stays silent below the first. Before, a session that mostly talked with you could pass 90 % without a line. Hand-back prompts and autopilot sessions are unchanged.
 - `SendMessage` now goes through the `usage-context` hook, so resuming a finished worker shows the usage line and rules. It is never denied (the hook cannot tell a finished worker from a running one): what would deny an `Agent` launch is added as context instead, `models.forceEffort` is not checked, and messages to other sessions (`local_...`) get nothing.
@@ -238,7 +240,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/davidsrn/remontoire/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/davidsrn/remontoire/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/davidsrn/remontoire/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/davidsrn/remontoire/compare/v1.4.0...v1.5.0
