@@ -17,7 +17,7 @@ function setup() {
   const A = mk('repoa', true);
   const B = mk('repob', true);
   const C = mk('repoc', false);
-  const env = { RMT_SHARED_DIR: sharedDir, BROADCAST_STATE: state, BROADCAST_POLL_SECONDS: '1', COORD_POLL: '1' };
+  const env = { RMT_SHARED_DIR: sharedDir, BROADCAST_STATE: state, BROADCAST_POLL_SECONDS: '1', COORD_POLL: '1', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: '' };
   const rmt = (cwd, args, extra = {}) => runRmt(['broadcast', ...args], { cwd, env: { ...env, ...extra } });
   const inbox = (cwd, ev, sid) => runHook('broadcast-inbox', { hook_event_name: ev, session_id: sid, cwd }, env).stdout;
   const register = (cwd, who) => {

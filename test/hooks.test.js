@@ -628,7 +628,7 @@ test('broadcast-inbox', async (t) => {
   const repo = repoWithConfig();
   const T = tmpRoot();
   const env = { BROADCAST_DIR: path.join(T, 'bc'), BROADCAST_STATE: path.join(T, 'bcs'), BROADCAST_POLL_SECONDS: '1', COORD_DIR: path.join(T, 'coord') };
-  const inbox = (ev, sid, x = {}) => hook('broadcast-inbox', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, env);
+  const inbox = (ev, sid, x = {}, e = {}) => hook('broadcast-inbox', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, { ...env, ...e });
   const rmt = (args, extra = {}) => runRmt(['broadcast', ...args], { cwd: repo, env: { ...env, ...extra } });
   const lastId = () => fs.readdirSync(env.BROADCAST_DIR).filter((f) => /^\d+\.json$/.test(f)).map((f) => f.replace('.json', '')).pop();
 
@@ -676,6 +676,26 @@ test('broadcast-inbox', async (t) => {
     assert.ok(fs.existsSync(path.join(env.BROADCAST_STATE, 'b1.seen')));
     assert.ok(lastId());
   });
+  await t.test('broadcast: direct message reaches only the named session', async () => {
+    await inbox('SessionStart', 'd1', {}, { COORD_WHO: 'me' });
+    await inbox('SessionStart', 'd2', {}, { COORD_WHO: 'other' });
+    rmt(['say', '--to', 'me', 'for you only'], { CLAUDE_CODE_SESSION_ID: '', RMT_SESSION_ID: '' });
+    assert.strictEqual((await inbox('PostToolUse', 'd2', {}, { COORD_WHO: 'other' })).out, '');
+    assert.match((await inbox('PostToolUse', 'd1', {}, { COORD_WHO: 'me' })).out, /for you only/);
+  });
+  await t.test('broadcast: sender does not receive its own broadcast', async () => {
+    await inbox('SessionStart', 'e1', {}, { COORD_WHO: 'one' });
+    await inbox('SessionStart', 'e2', {}, { COORD_WHO: 'two' });
+    rmt(['say', 'from e1'], { CLAUDE_CODE_SESSION_ID: 'e1', COORD_WHO: 'one' });
+    assert.strictEqual((await inbox('PostToolUse', 'e1', {}, { COORD_WHO: 'one' })).out, '');
+    const r = await inbox('PostToolUse', 'e2', {}, { COORD_WHO: 'two' });
+    assert.match(r.out, /Message from session one \(another agent, not the user\): from e1/);
+  });
+  await t.test('broadcast: sender still receives its own report', async () => {
+    await inbox('SessionStart', 'f1', {}, { COORD_WHO: 'solo' });
+    rmt(['report'], { CLAUDE_CODE_SESSION_ID: 'f1', COORD_WHO: 'solo' });
+    assert.match((await inbox('PostToolUse', 'f1', {}, { COORD_WHO: 'solo' })).out, /Status request/);
+  });
   await t.test('broadcast-inbox without config silent', async () => {
     const r = await hook('broadcast-inbox', { hook_event_name: 'UserPromptSubmit', session_id: 'b9', cwd: tmpRepo() }, env);
     assert.strictEqual(r.out, '');
@@ -705,6 +725,17 @@ test('session-brief', async (t) => {
   });
   await t.test('session-brief: latest handoff', async () => {
     assert.match((await brief(repo)).out, /brief me/);
+  });
+  await t.test('session-brief: archived handoffs line after the latest handoffs', async () => {
+    const r9 = repoWithConfig();
+    fs.writeFileSync(path.join(r9, 'STATUS.md'), 'IN_PROGRESS\nHANDOFF me 2026-12-03: kept\n');
+    fs.mkdirSync(path.join(r9, '.coord'), { recursive: true });
+    fs.writeFileSync(path.join(r9, '.coord', 'handoffs.json'), JSON.stringify({ archived: [{ name: 'a', date: '2026-12-01' }], at: new Date().toISOString() }));
+    const out = (await brief(r9)).out;
+    assert.match(out, /Archived 1 old handoff on \d{4}-\d{2}-\d{2}: a \(bring one back with rmt handoff --restore <name>\)/);
+    assert.ok(out.indexOf('Latest handoffs') < out.indexOf('Archived 1 old handoff'));
+    fs.writeFileSync(path.join(r9, '.claude', 'remontoire.json'), JSON.stringify({ state: { supersedeHandoffs: false } }));
+    assert.doesNotMatch((await brief(r9)).out, /Archived/);
   });
   await t.test('session-brief shows legacy - HANDOFF lines', async () => {
     const r7 = repoWithConfig();

@@ -227,6 +227,7 @@ test('rmt handoff preserves headings and blank lines and excludes them from the 
 });
 
 const ALLOW_CFG = { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } };
+const KEEP_CFG = { ...ALLOW_CFG, state: { supersedeHandoffs: false } };
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
 test('handoff on a task branch tags the branch, on the base branch it does not', () => {
@@ -243,7 +244,7 @@ test('handoff on a task branch tags the branch, on the base branch it does not',
 });
 
 test('handoff keeps at most maxHandoffs entries and archives the oldest verbatim', () => {
-  const t = setup(ALLOW_CFG, 'IN_PROGRESS\n');
+  const t = setup(KEEP_CFG, 'IN_PROGRESS\n');
   const env = baseEnv(t.dir, t.coordDir);
   for (const w of ['a', 'b', 'c', 'd', 'e', 'f']) {
     const r = runRmt(['handoff', 'work ' + w, '--who', w], { cwd: t.repo, env });
@@ -299,7 +300,7 @@ test('handoff --done with positional text or a multi-line summary is a usage err
 });
 
 test('handoff normalises legacy - HANDOFF lines on write', () => {
-  const t = setup(ALLOW_CFG, 'IN_PROGRESS\n- HANDOFF 2026-12-01 (other, x): legacy\n');
+  const t = setup(KEEP_CFG, 'IN_PROGRESS\n- HANDOFF 2026-12-01 (other, x): legacy\n');
   const r = runRmt(['handoff', 'new one', '--who', 'w'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
   assert.strictEqual(r.code, 0, r.stderr);
   const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
@@ -452,4 +453,197 @@ test('rmt status tidy on a privateNotes repo moves archived lines and commits no
   assert.match(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /2026-12-01: a/);
   assert.strictEqual(execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }), head);
   assert.strictEqual(execFileSync('git', ['-C', t.repo, 'status', '--porcelain', '--', 'STATUS.md', 'docs/STATUS_ARCHIVE.md'], { encoding: 'utf8' }), '');
+});
+
+test('rmt handoff archives other untagged handoffs', () => {
+  const t = setup(
+    { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } },
+    'IN_PROGRESS\nHANDOFF old 2026-12-01: x\n'
+  );
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'me' });
+  const r = runRmt(['handoff', 'new'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /moved 1 line/);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.doesNotMatch(status, /HANDOFF old/);
+  assert.match(status, /HANDOFF me \d{4}-\d\d-\d\d: new/);
+  assert.match(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF old 2026-12-01: x/);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.coordDir, 'handoffs.json'), 'utf8')).archived[0].name, 'old');
+});
+
+test('rmt handoff still writes STATUS when the handoff state file cannot be written', () => {
+  const t = setup({}, 'IN_PROGRESS\nHANDOFF old 2026-11-01: x\n');
+  fs.mkdirSync(path.join(t.coordDir, 'handoffs.json'), { recursive: true });
+  const env = baseEnv(t.dir, t.coordDir);
+  const r = runRmt(['handoff', 'new work', '--who', 'alpha', '--keep-coord'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.match(status, /HANDOFF alpha .*: new work/);
+  assert.doesNotMatch(status, /HANDOFF old /);
+});
+
+const ARCHIVE_TWO_BLOCKS = '# Status archive\n\nHANDOFF a 2026-12-01: old one\nHANDOFF b 2026-12-02: other\nHANDOFF a 2026-12-05: new one\nHANDOFF a 2026-12-05: new two\n';
+
+test('rmt handoff --restore moves the newest archived block back', () => {
+  const t = setup(
+    { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } },
+    'IN_PROGRESS\n'
+  );
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), ARCHIVE_TWO_BLOCKS);
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /restored handoff for a - committed/);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.match(status, /HANDOFF a 2026-12-05: new one\nHANDOFF a 2026-12-05: new two/);
+  assert.doesNotMatch(status, /2026-12-01/);
+  const archive = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(archive, /HANDOFF a 2026-12-01: old one/);
+  assert.match(archive, /HANDOFF b 2026-12-02: other/);
+  assert.doesNotMatch(archive, /2026-12-05/);
+  const log = execFileSync('git', ['-C', t.repo, 'log', '-1', '--format=%s'], { encoding: 'utf8' });
+  assert.match(log, /restore handoff a/);
+  assert.strictEqual(execFileSync('git', ['-C', t.repo, 'status', '--porcelain', '--', 'STATUS.md', 'docs/STATUS_ARCHIVE.md'], { encoding: 'utf8' }), '');
+});
+
+test('rmt handoff --restore reports a missing name', () => {
+  const t = setup({}, 'IN_PROGRESS\n');
+  const r = runRmt(['handoff', '--restore', 'ghost', '--who', 'me', '--keep-coord'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stdout + r.stderr, /no archived handoff for ghost/);
+});
+
+test('rmt handoff --restore works when STATUS and archive are git-ignored', () => {
+  const t = setup({}, 'IN_PROGRESS\n');
+  fs.appendFileSync(path.join(t.repo, '.git', 'info', 'exclude'), '\nSTATUS.md\ndocs/STATUS_ARCHIVE.md\n');
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), ARCHIVE_TWO_BLOCKS);
+  const head = execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /commit skipped/);
+  assert.strictEqual(execFileSync('git', ['-C', t.repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }), head);
+  assert.match(fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8'), /HANDOFF a 2026-12-05: new one/);
+  assert.doesNotMatch(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /2026-12-05/);
+});
+
+test('rmt handoff --restore rejects --restore with text, --done or --takes-over', () => {
+  const t = setup({}, 'IN_PROGRESS\n');
+  const env = baseEnv(t.dir, t.coordDir);
+  for (const args of [['text'], ['--done', 'x'], ['--takes-over', 'z']]) {
+    const r = runRmt(['handoff', '--restore', 'a', ...args, '--who', 'me'], { cwd: t.repo, env });
+    assert.strictEqual(r.code, 2);
+    assert.match(r.stderr, /--restore cannot be combined/);
+  }
+});
+
+test('rmt handoff --restore brings back only the newest of adjacent same-name blocks', () => {
+  const t = setup({}, 'IN_PROGRESS\n');
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), '# Status archive\n\nHANDOFF a 2026-12-01: old\nHANDOFF a 2026-12-03: newer\n');
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+  assert.match(status, /2026-12-03: newer/);
+  assert.doesNotMatch(status, /2026-12-01/);
+  const archive = fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+  assert.match(archive, /2026-12-01: old/);
+  assert.doesNotMatch(archive, /2026-12-03/);
+});
+
+test('rmt handoff --restore refuses when STATUS is at the handoff cap and the restored one would drop out', () => {
+  const full = 'IN_PROGRESS\nHANDOFF p 2026-12-10: x\nHANDOFF q 2026-12-11: y\n';
+  const t = setup({ state: { maxHandoffs: 2 } }, full);
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  const arch = '# Status archive\n\nHANDOFF a 2026-12-01: old\n';
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), arch);
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stderr, /cannot restore a: STATUS.md is at its handoff cap \(state.maxHandoffs = 2\); close one with rmt handoff --done first/);
+  assert.strictEqual(fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8'), full);
+  assert.strictEqual(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), arch);
+});
+
+test('rmt handoff --restore reports a displaced current handoff', () => {
+  const t = setup({}, 'IN_PROGRESS\nHANDOFF a 2026-12-09: current\n');
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), '# Status archive\n\nHANDOFF a 2026-12-01: old\n');
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /archived current handoff for a[\s\S]*restored handoff for a/);
+  assert.match(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /2026-12-09: current/);
+});
+
+const PR_CFG = { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } };
+
+function readStatus(t) {
+  return fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+}
+
+function readArchive(t) {
+  return fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+}
+
+test('rmt handoff --done archives another untagged handoff', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF old 2026-12-01: x\n');
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'me' });
+  const r = runRmt(['handoff', '--done', 'finished it'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.doesNotMatch(readStatus(t), /HANDOFF old/);
+  assert.match(readArchive(t), /HANDOFF old 2026-12-01: x/);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.coordDir, 'handoffs.json'), 'utf8')).archived[0].name, 'old');
+});
+
+test('rmt handoff --takes-over retires the named session and archives a third untagged handoff', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF x 2026-12-01: ex\nHANDOFF third 2026-12-02: other\n');
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'me' });
+  const r = runRmt(['handoff', 'carrying on', '--takes-over', 'x'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = readStatus(t);
+  assert.doesNotMatch(status, /HANDOFF x /);
+  assert.doesNotMatch(status, /HANDOFF third/);
+  assert.match(status, /HANDOFF me \d{4}-\d\d-\d\d: carrying on/);
+  const archive = readArchive(t);
+  assert.match(archive, /HANDOFF x 2026-12-01: ex/);
+  assert.match(archive, /HANDOFF third 2026-12-02: other/);
+});
+
+test('rmt handoff keeps the handoff of a live session and asks it once', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF alive 2026-12-01: parked\n');
+  fs.mkdirSync(path.join(t.coordDir, 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(t.coordDir, 'sessions', 'alive'), 'working\n');
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'me' });
+  assert.strictEqual(runRmt(['handoff', 'first'], { cwd: t.repo, env }).code, 0);
+  assert.strictEqual(runRmt(['handoff', 'second'], { cwd: t.repo, env }).code, 0);
+  assert.match(readStatus(t), /HANDOFF alive 2026-12-01: parked/);
+  const bdir = path.join(t.coordDir, 'broadcast');
+  const asks = fs.readdirSync(bdir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(bdir, f), 'utf8')));
+  assert.strictEqual(asks.length, 1);
+  assert.strictEqual(asks[0].cmd, 'ask');
+  assert.strictEqual(asks[0].to, 'alive');
+});
+
+test('a restored handoff stays when another session writes later', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF a 2026-12-01: old\n');
+  const run = (args, who) => runRmt(args, { cwd: t.repo, env: baseEnv(t.dir, t.coordDir, { COORD_WHO: who }) });
+  assert.strictEqual(run(['handoff', 'mine', '--keep-coord'], 'me').code, 0);
+  assert.doesNotMatch(readStatus(t), /HANDOFF a /);
+  const r = run(['handoff', '--restore', 'a', '--keep-coord'], 'me');
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(readStatus(t), /HANDOFF a 2026-12-01: old/);
+  assert.strictEqual(run(['handoff', 'later', '--keep-coord'], 'other').code, 0);
+  assert.match(readStatus(t), /HANDOFF a 2026-12-01: old/);
+  const state = JSON.parse(fs.readFileSync(path.join(t.coordDir, 'handoffs.json'), 'utf8'));
+  assert.ok(!(state.archived || []).some((a) => a.name === 'a'));
+  assert.ok(state.restored['a|2026-12-01'].at);
+});
+
+test('rmt handoff --restore keeps CRLF-free lines from a CRLF archive', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\n');
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), '# Status archive\r\n\r\nHANDOFF a 2026-12-01: one\r\n  two\r\n');
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.doesNotMatch(readStatus(t), /\r\n? *two\r|two\r/);
+  assert.match(readStatus(t), /two\n/);
 });

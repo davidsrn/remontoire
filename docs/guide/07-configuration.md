@@ -147,6 +147,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `state.status` | `"STATUS.md"` | The handoff file read by the session brief and compaction hook. |
 | `state.questions` | `"QUESTIONS.md"` | The escalation file. |
 | `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal, and `rmt land --cleanup`, local `rmt land --run`, and `rmt goal done` warn when a task's line is still unticked. |
+| `state.supersedeHandoffs` | `true` | When `rmt handoff` or `rmt land` writes, it moves older handoffs without a branch tag, from sessions that are no longer live on the coord board, to `state.archive` and records them in `<coord dir>/handoffs.json`. The writing session's own handoff, tagged handoffs and handoffs of live sessions stay. Bring one back with `rmt handoff --restore <name>`. `false` turns this off. |
 | `state.maxHandoffs` | `5` | Most handoffs kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.maxDated` | `30` | Most dated lines kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where rmt moves retired handoffs and the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |

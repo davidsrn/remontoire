@@ -61,9 +61,16 @@ readStdin((raw) => {
         if (rd(sharedBaseF) < 0) initSharedBase();
         sharedBase = Math.max(0, rd(sharedBaseF));
       }
-      const l = bc.liveAll(cwd).filter((b) => b.id > seen && !(b.global && b.id <= sharedBase));
-      if (!l.length) return null;
-      wr(seenF, l[l.length - 1].id);
+      const all = bc.liveAll(cwd).filter((b) => b.id > seen && !(b.global && b.id <= sharedBase));
+      if (!all.length) return null;
+      wr(seenF, all[all.length - 1].id);
+      let name = null;
+      const l = all.filter((b) => {
+        if (b.cmd === 'say' && b.fromSid && b.fromSid === sid) return false;
+        if (!b.to) return true;
+        if (name === null) name = bc.who(cwd, { ...process.env, CLAUDE_CODE_SESSION_ID: sid });
+        return b.to === name;
+      });
       const msgs = l.map((b) => bc.message(b, sub, cwd)).filter(Boolean);
       return msgs.length ? msgs.join('\n') : null;
     };

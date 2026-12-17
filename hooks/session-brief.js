@@ -75,6 +75,9 @@ readStdin(async (raw) => {
     if (forced) out.push('OVERRIDE active: forceEffort=' + forced + ' (all delegated tasks use ' + resolveModel(config, null, hostKey) + ')');
     const h = sf.handoffItems(model).slice(0, sf.caps(config).maxHandoffs).map((i) => i.lines[0].replace(/^-\s+/, ''));
     if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
+    try {
+      out.push(...require('../lib/supersede').briefLines(root, config, model));
+    } catch (e) {}
     const tidy = sf.findings(model, sf.caps(config));
     if (tidy.length) out.push('STATUS.md needs tidying (' + tidy.join('; ') + '): run rmt status tidy');
     try {
