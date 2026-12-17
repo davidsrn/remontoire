@@ -144,7 +144,7 @@ test('message for ask names the handoff and both answers', () => {
   const m = message({ id: 7, cmd: 'ask', text: 'HANDOFF a 2026-12-01: parked', to: 'a' }, false, T);
   assert.match(m, /^\[broadcast ask 7\] /);
   assert.match(m, /HANDOFF a 2026-12-01: parked/);
-  assert.match(m, /rmt handoff --done/);
+  assert.match(m, /rmt handoff --done "<summary>" --keep-coord/);
   assert.match(m, /rmt broadcast ack 7 keep/);
   assert.strictEqual(message({ id: 7, cmd: 'ask', text: 'x', to: 'a' }, true, T), null);
 });

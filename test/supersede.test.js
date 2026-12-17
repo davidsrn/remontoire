@@ -249,3 +249,18 @@ test('briefLines lists old handoffs of live sessions', () => {
     assert.deepStrictEqual(briefLines(s.repo, { ...config, git: { idleBranchDays: 0 } }, m, now), []);
   });
 });
+
+test('supersede accepts a keep ack in any case with trailing words', () => {
+  const s = askSetup();
+  withEnv(s.env, () => {
+    const m = model(['HANDOFF a 2026-12-01: x', 'HANDOFF me 2026-12-03: z']);
+    supersede(m, { mainRoot: s.repo, config: s.config, who: 'me' });
+    const id = readState(s.repo).asked['a|2026-12-01'].id;
+    fs.mkdirSync(path.join(s.bc, id + '.acks'), { recursive: true });
+    fs.writeFileSync(path.join(s.bc, id + '.acks', 'a.txt'), 'Keep - still on it\n');
+    fs.rmSync(path.join(s.coordDir, 'sessions', 'a'));
+    const r = supersede(m, { mainRoot: s.repo, config: s.config, who: 'me' });
+    assert.deepStrictEqual(r.archived, []);
+    assert.match(sf.serialize(m), /HANDOFF a /);
+  });
+});
