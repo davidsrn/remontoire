@@ -489,7 +489,13 @@ test('session with a pin and hook state raises no warning', () => {
 test('session with a pin and no hook state warns without failing', () => {
   const r = hookStateCase({ s1: 'alpha' }, [], ['alpha']);
   assert.strictEqual(r.code, 0, r.stdout);
-  assert.match(r.stdout, /^WARN alpha: no remontoire hook has run in this session; its harness is not loading the plugin hooks/m);
+  assert.match(r.stdout, /^WARN session hooks: alpha: no remontoire hook has run in this session; its harness is not loading the plugin hooks/m);
+});
+
+test('a name with a stale pin and a hooked pin raises no warning', () => {
+  const r = hookStateCase({ s0: 'alpha', s1: 'alpha' }, ['s1.seq'], ['alpha']);
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /^WARN /m);
 });
 
 test('pin for a session not on the board is ignored', () => {
