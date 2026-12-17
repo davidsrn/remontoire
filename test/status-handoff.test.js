@@ -573,3 +573,77 @@ test('rmt handoff --restore reports a displaced current handoff', () => {
   assert.match(r.stdout, /archived current handoff for a[\s\S]*restored handoff for a/);
   assert.match(fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /2026-12-09: current/);
 });
+
+const PR_CFG = { git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } };
+
+function readStatus(t) {
+  return fs.readFileSync(path.join(t.repo, 'STATUS.md'), 'utf8');
+}
+
+function readArchive(t) {
+  return fs.readFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8');
+}
+
+test('rmt handoff --done archives another untagged handoff', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF old 2026-12-01: x\n');
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'me' });
+  const r = runRmt(['handoff', '--done', 'finished it'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.doesNotMatch(readStatus(t), /HANDOFF old/);
+  assert.match(readArchive(t), /HANDOFF old 2026-12-01: x/);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(t.coordDir, 'handoffs.json'), 'utf8')).archived[0].name, 'old');
+});
+
+test('rmt handoff --takes-over retires the named session and archives a third untagged handoff', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF x 2026-12-01: ex\nHANDOFF third 2026-12-02: other\n');
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'me' });
+  const r = runRmt(['handoff', 'carrying on', '--takes-over', 'x'], { cwd: t.repo, env });
+  assert.strictEqual(r.code, 0, r.stderr);
+  const status = readStatus(t);
+  assert.doesNotMatch(status, /HANDOFF x /);
+  assert.doesNotMatch(status, /HANDOFF third/);
+  assert.match(status, /HANDOFF me \d{4}-\d\d-\d\d: carrying on/);
+  const archive = readArchive(t);
+  assert.match(archive, /HANDOFF x 2026-12-01: ex/);
+  assert.match(archive, /HANDOFF third 2026-12-02: other/);
+});
+
+test('rmt handoff keeps the handoff of a live session and asks it once', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF alive 2026-12-01: parked\n');
+  fs.mkdirSync(path.join(t.coordDir, 'sessions'), { recursive: true });
+  fs.writeFileSync(path.join(t.coordDir, 'sessions', 'alive'), 'working\n');
+  const env = baseEnv(t.dir, t.coordDir, { COORD_WHO: 'me' });
+  assert.strictEqual(runRmt(['handoff', 'first'], { cwd: t.repo, env }).code, 0);
+  assert.strictEqual(runRmt(['handoff', 'second'], { cwd: t.repo, env }).code, 0);
+  assert.match(readStatus(t), /HANDOFF alive 2026-12-01: parked/);
+  const bdir = path.join(t.coordDir, 'broadcast');
+  const asks = fs.readdirSync(bdir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(bdir, f), 'utf8')));
+  assert.strictEqual(asks.length, 1);
+  assert.strictEqual(asks[0].cmd, 'ask');
+  assert.strictEqual(asks[0].to, 'alive');
+});
+
+test('a restored handoff stays when another session writes later', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\nHANDOFF a 2026-12-01: old\n');
+  const run = (args, who) => runRmt(args, { cwd: t.repo, env: baseEnv(t.dir, t.coordDir, { COORD_WHO: who }) });
+  assert.strictEqual(run(['handoff', 'mine', '--keep-coord'], 'me').code, 0);
+  assert.doesNotMatch(readStatus(t), /HANDOFF a /);
+  const r = run(['handoff', '--restore', 'a', '--keep-coord'], 'me');
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(readStatus(t), /HANDOFF a 2026-12-01: old/);
+  assert.strictEqual(run(['handoff', 'later', '--keep-coord'], 'other').code, 0);
+  assert.match(readStatus(t), /HANDOFF a 2026-12-01: old/);
+  const state = JSON.parse(fs.readFileSync(path.join(t.coordDir, 'handoffs.json'), 'utf8'));
+  assert.ok(!(state.archived || []).some((a) => a.name === 'a'));
+  assert.ok(state.restored['a|2026-12-01'].at);
+});
+
+test('rmt handoff --restore keeps CRLF-free lines from a CRLF archive', () => {
+  const t = setup(PR_CFG, 'IN_PROGRESS\n');
+  fs.mkdirSync(path.join(t.repo, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(t.repo, 'docs', 'STATUS_ARCHIVE.md'), '# Status archive\r\n\r\nHANDOFF a 2026-12-01: one\r\n  two\r\n');
+  const r = runRmt(['handoff', '--restore', 'a', '--who', 'me', '--keep-coord', '--no-commit'], { cwd: t.repo, env: baseEnv(t.dir, t.coordDir) });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.doesNotMatch(readStatus(t), /\r\n? *two\r|two\r/);
+  assert.match(readStatus(t), /two\n/);
+});
