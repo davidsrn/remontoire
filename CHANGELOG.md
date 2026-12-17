@@ -17,6 +17,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt status missed` also lists handoffs tagged with a merged branch (`Handoffs for merged branches`), and `rmt land --cleanup` retires them even when the branch has no worktree left.
 
 ### Changed
+- The dated line that `rmt land` and `rmt land --cleanup` write now says what landed: `<branch> landed: <summary>` (the merged PR title, else the branch's last commit subject, cut to 120 characters), or one `Landed: a (summary), b (summary)` line when one call lands several branches. A branch already named by a dated line still gets no new line.
 - Every broadcast records its sender, and the sending session no longer receives its own `say` (the control commands still reach it). A `say` sent from inside an agent session now reads `Message from session <name> (another agent, not the user)` and tells the receiver to treat it as a peer's request; only a `say` run from a plain terminal still reads `Message from the user`.
 - The session brief now makes its `gh pr list` call also when no worktree needs it, if `origin` exists and the plan has an open box or a branch is idle. It is still at most one call within 4 seconds, and added about 1 second where no call was made before. If the call times out there, the brief prints `Missed-work check skipped (<reason>)`; if `gh` is missing or fails, it only leaves out the PLAN count.
 

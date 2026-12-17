@@ -528,8 +528,52 @@ test('rmt land', async (t) => {
     assert.match(r.stdout, /Task landed: its STATUS handoff was retired and a dated line added/);
     const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
     assert.doesNotMatch(status, /HANDOFF w/);
-    assert.match(status, /^- \d{4}-\d\d-\d\d: feat landed$/m);
+    assert.match(status, /^- \d{4}-\d\d-\d\d: feat landed: feat work$/m);
     assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF w 2026-12-01 \[feat\]: doing it/);
+  });
+
+  await t.test('land --run writes the tip commit subject in the dated line', () => {
+    const s = setup({ git: { mode: 'local' }, branch: 'feature/x' });
+    statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF w 2026-12-01 [feature/x]: doing it\n', true);
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8'), /^- \d{4}-\d\d-\d\d: feature\/x landed: feat work$/m);
+  });
+
+  await t.test('land --cleanup writes one Landed line naming every merged worktree', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const wt2 = addWt(s.repo, 'other');
+    assert.ok(wt2);
+    statusFiles(s.repo, 'IN_PROGRESS\n\n- 2026-12-01: older note\n', true);
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge feat', 'feat');
+    g(s.repo, 'merge', '--no-ff', '-m', 'merge other', 'other');
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.match(status, /^- \d{4}-\d\d-\d\d: Landed: (feat \(feat work\), other \(other work\)|other \(other work\), feat \(feat work\))$/m);
+    assert.strictEqual(status.split('\n').filter((l) => /landed/i.test(l)).length, 1);
+  });
+
+  await t.test('land --cleanup uses the merged PR title and cuts it to 120 characters', () => {
+    const s = setup();
+    const tip = g(s.repo, 'rev-parse', 'feat');
+    const title = 'x'.repeat(150);
+    s.env.FAKE_GH_PRS = JSON.stringify([{ headRefName: 'feat', headRefOid: tip, number: 4, mergedAt: '2026-11-01T00:00:00Z', title }]);
+    statusFiles(s.repo, 'IN_PROGRESS\n', true);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.match(status, /: feat landed: x{120}$/m);
+    assert.ok(s.calls().some((c) => /headRefName,headRefOid,number,mergedAt,title/.test(c)));
+  });
+
+  await t.test('a branch already named by a dated line gets no new landed line', () => {
+    const s = setup({ git: { mode: 'local' } });
+    statusFiles(s.repo, 'IN_PROGRESS\n\n- 2026-12-01: feat landed: earlier\n', true);
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.strictEqual(status.split('\n').filter((l) => /feat landed/.test(l)).length, 1);
   });
 
   await t.test('land supersedes untagged handoffs', () => {
@@ -556,7 +600,7 @@ test('rmt land', async (t) => {
     const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
     assert.doesNotMatch(status, /HANDOFF a/);
     assert.match(status, /HANDOFF b 2026-12-01 \[other\]: two/);
-    assert.match(status, /: feat landed$/m);
+    assert.match(status, /: feat landed: feat work$/m);
     assert.doesNotMatch(status, /other landed/);
   });
 
@@ -605,7 +649,7 @@ test('rmt land', async (t) => {
     assert.strictEqual(r.code, 0, r.stderr);
     const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
     assert.doesNotMatch(status, /HANDOFF feature-x/);
-    assert.match(status, /: feature\/x landed$/m);
+    assert.match(status, /: feature\/x landed: feat work$/m);
   });
 
   await t.test('land on protected base with tracked STATUS.md leaves the checkout clean and prints the hint', () => {
@@ -673,7 +717,7 @@ test('rmt land', async (t) => {
     statusFiles(s.repo, 'IN_PROGRESS\n\n- 2026-12-01: task-10 landed\n', true);
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 0, r.stderr);
-    assert.match(fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8'), /: task-1 landed$/m);
+    assert.match(fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8'), /: task-1 landed: feat work$/m);
   });
 
   await t.test('land --run says nothing was retired when STATUS.md does not exist', () => {
@@ -699,7 +743,7 @@ test('rmt land', async (t) => {
     assert.strictEqual(r.code, 0, r.stderr);
     assert.match(r.stdout, /Task landed: its STATUS handoff was retired and a dated line added/);
     assert.doesNotMatch(g(s.repo, 'log', 'main', '--format=%s'), /retire landed handoffs/);
-    assert.match(fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8'), /: feat landed$/m);
+    assert.match(fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8'), /: feat landed: feat work$/m);
     assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF w 2026-12-01 \[feat\]: doing it/);
     assert.strictEqual(g(s.repo, 'ls-files', 'STATUS.md', 'docs/STATUS_ARCHIVE.md'), '');
   });
@@ -723,7 +767,7 @@ test('rmt land', async (t) => {
     assert.match(r.stdout, /removed feat/);
     assert.ok(!fs.existsSync(s.wt));
     assert.ok(fs.existsSync(w2));
-    assert.deepStrictEqual(s.calls(), ['pr list --state merged --limit 200 --json headRefName,headRefOid,number,mergedAt']);
+    assert.deepStrictEqual(s.calls(), ['pr list --state merged --limit 200 --json headRefName,headRefOid,number,mergedAt,title']);
   });
 
   await t.test('cleanup does not treat a reused branch name as merged', () => {
