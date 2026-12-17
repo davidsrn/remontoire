@@ -1280,3 +1280,101 @@ test('autopilot pause record', async (t) => {
     assert.ok(w.cancelledAt && w.reason && !w.firedAt);
   });
 });
+
+test('usage-context: thresholds on ordinary prompts', async (t) => {
+  const repo = repoWithConfig();
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  const env = (u) => ({ ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: u, AUTOPILOT: '' });
+  const prompt = (sid, u, cwd = repo, p = 'hi') => hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: sid, cwd, prompt: p }, env(u));
+
+  await t.test('silent below the hand-off threshold', async () => {
+    assert.strictEqual((await prompt('t1', use(79, 10, 3600))).out, '');
+  });
+  await t.test('one line per threshold crossed', async () => {
+    assert.match((await prompt('t2', use(82, 10, 3600))).out, /^Session usage 5h: 82%/);
+    assert.strictEqual((await prompt('t2', use(85, 10, 3600))).out, '');
+    assert.match((await prompt('t2', use(91, 10, 3600))).out, /^Session usage 5h: 91%/);
+    assert.strictEqual((await prompt('t2', use(93, 10, 3600))).out, '');
+    assert.match((await prompt('t2', use(96, 10, 3600))).out, /^Session usage 5h: 96%/);
+    assert.strictEqual((await prompt('t2', use(97, 10, 3600))).out, '');
+  });
+  await t.test('a jump past several thresholds prints once', async () => {
+    assert.match((await prompt('t3', use(92, 10, 3600))).out, /^Session usage 5h: 92%/);
+    assert.strictEqual((await prompt('t3', use(93, 10, 3600))).out, '');
+  });
+  await t.test('a new 5h window starts again', async () => {
+    assert.match((await prompt('t4', use(85, 10, -60))).out, /^Session usage 5h: 85%/);
+    assert.match((await prompt('t4', use(85, 10, 3600))).out, /^Session usage 5h: 85%/);
+  });
+  await t.test('thresholds come from config', async () => {
+    const r = repoWithConfig({ usage: { contextAt: [50, 70, 85] } });
+    assert.match((await prompt('t5', use(72, 10, 3600), r)).out, /^Session usage 5h: 72%/);
+    assert.strictEqual((await prompt('t5', use(80, 10, 3600), r)).out, '');
+  });
+  await t.test('sessions are tracked apart', async () => {
+    assert.match((await prompt('t6', use(85, 10, 3600))).out, /^Session usage 5h: 85%/);
+    assert.match((await prompt('t7', use(85, 10, 3600))).out, /^Session usage 5h: 85%/);
+  });
+  await t.test('no usage reading stays silent', async () => {
+    const home = tmpRoot();
+    const r = await hook('usage-context', { hook_event_name: 'UserPromptSubmit', session_id: 't8', cwd: repo, prompt: 'hi' }, { ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home });
+    assert.strictEqual(r.out, '');
+  });
+  await t.test('hand-back still prints every time', async () => {
+    assert.match((await prompt('t9', use(30, 10, 3600), repo, '<task-notification>')).out, /^Session usage 5h: 30%/);
+    assert.match((await prompt('t9', use(30, 10, 3600), repo, '<task-notification>')).out, /^Session usage 5h: 30%/);
+  });
+  await t.test('autopilot prints on every prompt', async () => {
+    fs.writeFileSync(path.join(dir, 't10'), '');
+    assert.match((await prompt('t10', use(30, 10, 3600))).out, /^Session usage 5h: 30%/);
+    assert.match((await prompt('t10', use(30, 10, 3600))).out, /^Session usage 5h: 30%/);
+  });
+});
+
+test('usage-context: SendMessage', async (t) => {
+  const repo = repoWithConfig();
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  const env = (u) => ({ ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: u, AUTOPILOT: '' });
+  const send = (sid, e, cwd = repo, to = 'a1b2c3') =>
+    hook('usage-context', { hook_event_name: 'PreToolUse', session_id: sid, cwd, tool_name: 'SendMessage', tool_input: { to, message: 'continue' } }, e);
+  const out = (r) => JSON.parse(r.out).hookSpecificOutput;
+
+  await t.test('warns at 95% and never denies', async () => {
+    const o = out(await send('s1', env(use(95, 10))));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /^Session usage 5h: 95%/);
+  });
+  await t.test('autopilot limit warns instead of denying', async () => {
+    fs.writeFileSync(path.join(dir, 's2'), '');
+    const o = out(await send('s2', env(use(85, 10))));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /pause/);
+  });
+  await t.test('forceEffort is not checked', async () => {
+    const rLow = tmpRepo();
+    fs.writeFileSync(path.join(rLow, '.remontoire.json'), JSON.stringify({ models: { forceEffort: 'low' } }));
+    const o = out(await send('s3', env(use(20, 10)), rLow));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /^Session usage 5h: 20%/);
+  });
+  await t.test('spent budget warns instead of denying', async () => {
+    const usd = repoWithConfig({ usage: { sessionUsd: 5 } });
+    fs.writeFileSync(path.join(dir, 's4.cost'), '5.2');
+    const api = { ...BLANK, AUTOPILOT_DIR: dir, AUTOPILOT: '', ANTHROPIC_API_KEY: 'x', RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', RMT_NO_KEYCHAIN: '1' };
+    const o = out(await send('s4', api, usd));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /^Session budget spent/);
+  });
+  await t.test('autopilot without usage warns instead of denying', async () => {
+    const home = tmpRoot();
+    fs.writeFileSync(path.join(dir, 's5'), '');
+    const o = out(await send('s5', { ...BLANK, AUTOPILOT_DIR: dir, RMT_USAGE_JSON: '', AUTOPILOT_USAGE_JSON: '', AUTOPILOT: '', RMT_NO_KEYCHAIN: '1', HOME: home, USERPROFILE: home }));
+    assert.strictEqual(o.permissionDecision, undefined);
+    assert.match(o.additionalContext, /usage unavailable/);
+  });
+  await t.test('messages to other sessions stay silent', async () => {
+    assert.strictEqual((await send('s6', env(use(95, 10)), repo, 'local_3be8ff60-a1fb')).out, '');
+  });
+});

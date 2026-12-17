@@ -91,7 +91,7 @@ All of these are in `.remontoire.json` ([07-configuration.md](07-configuration.m
 
 | Setting | Default | Effect |
 |---|---|---|
-| `usage.contextAt` | `[50, 80, 90]` | The second and third values are quoted in the usage text the session sees: above the second, hand off only short tasks; at or above the third, launch nothing new. With autopilot off, usage above the second value and below `usage.wrapUpAt` also adds a line telling the session to suggest a new session now (commit and push in-flight branches, STATUS handoff, continuation prompt). Nothing else is triggered. |
+| `usage.contextAt` | `[50, 80, 90]` | The second and third values are quoted in the usage text the session sees: above the second, hand off only short tasks; at or above the third, launch nothing new. With autopilot off, usage above the second value and below `usage.wrapUpAt` also adds a line telling the session to suggest a new session now (commit and push in-flight branches, STATUS handoff, continuation prompt). The second and third values, with `usage.wrapUpAt`, are also the points where a plain chat prompt gets the usage line once per 5-hour window. Nothing else is triggered. |
 | `usage.denyAgentAt` | `90` | Autopilot off: `Agent` launches are denied at or above this percentage. |
 | `usage.wrapUpAt` | `95` | Quoted as the "wrap up" level (commit, STATUS handoff, continuation prompt). Text only. |
 | `autopilot.pause5h` | `80` | Autopilot on: replaces `denyAgentAt`. Launches are denied at or above it, the session is told to pause, and the Stop hook waits for the reset. |
@@ -100,7 +100,7 @@ All of these are in `.remontoire.json` ([07-configuration.md](07-configuration.m
 
 Every one of these takes any number. `100` means run to the limit.
 
-What the session sees: on every `Agent` launch, and on prompts that carry a subagent hand-back, the `usage-context` hook adds a line like `Session usage 5h: 62% (resets 11-27 16:00).` plus the rules text. Past a deny threshold, the launch is refused with that text as the reason. Plain chat prompts are not interrupted by usage text.
+What the session sees: on every `Agent` launch and `SendMessage`, and on prompts that carry a subagent hand-back, the `usage-context` hook adds a line like `Session usage 5h: 62% (resets 11-27 16:00).` plus the rules text. Past a deny threshold, an `Agent` launch is refused with that text as the reason; a `SendMessage` only gets the text, because the hook cannot tell a finished worker from a running one. Plain chat prompts get the line once each time 5-hour usage reaches `usage.contextAt[1]`, `usage.contextAt[2]` and `usage.wrapUpAt` (80, 90 and 95 by default) within a 5-hour window, and nothing below the first.
 
 ## Session budget
 
