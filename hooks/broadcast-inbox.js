@@ -10,13 +10,12 @@ readStdin((raw) => {
     if (io.host !== 'claude' && !isAgy) return noop();
     if (io.disabled(raw)) return;
     const fs = require('fs');
-    const os = require('os');
     const path = require('path');
     const bc = require('../lib/broadcast');
     const { loadConfig } = require('../lib/config');
     const { winPath } = require('../lib/git');
     const { multiRepoOn } = require('../lib/shared');
-    const STATE = process.env.BROADCAST_STATE || path.join(os.tmpdir(), 'claude-broadcast');
+    const STATE = bc.stateDir();
     const POLL_MS = Number(process.env.BROADCAST_POLL_SECONDS || 5) * 1000;
     const rd = (f) => {
       try { return Number(fs.readFileSync(f, 'utf8')) || 0; } catch (e) { return -1; }
