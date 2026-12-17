@@ -61,3 +61,8 @@ test('autopilot-compact is registered on PreCompact and SessionStart with timeou
   }
   assert.ok(!fs.readFileSync(path.join(ROOT, 'hooks.json'), 'utf8').includes('autopilot-compact'));
 });
+
+test('usage-context runs before Agent and SendMessage', () => {
+  const e = entries.find((x) => x.ev === 'PreToolUse' && /hooks\/usage-context\.js"$/.test(x.command));
+  assert.deepStrictEqual(e.matcher.split('|').sort(), ['Agent', 'SendMessage']);
+});

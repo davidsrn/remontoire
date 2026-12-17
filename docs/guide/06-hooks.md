@@ -6,7 +6,7 @@ Three properties hold for every hook:
 
 - They fail open. Any error, bad input or missing file makes the hook do nothing: exit 0 with no output on Claude Code, an "allow" or `{}` reply on Antigravity. A broken hook never blocks your work.
 - Most are silent in a repo without a `.remontoire.json` (see [below](#a-repo-without-remontoirejson)).
-- Only two things can be denied: a `git commit` on a protected branch (by the agent-side hook, or by the git hook), and an `Agent` launch (Claude Code) when usage, a lockout, the budget or `models.forceEffort` says no. Everything else adds context or wakes the session.
+- Only two things can be denied: a `git commit` on a protected branch (by the agent-side hook, or by the git hook), and an `Agent` launch (Claude Code, never a `SendMessage`) when usage, a lockout, the budget or `models.forceEffort` says no. Everything else adds context or wakes the session.
 
 ## What "session sees" means
 
@@ -21,7 +21,7 @@ Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
 | Event | Matcher | Hooks (in order) |
 |---|---|---|
 | `PreToolUse` | `Bash\|PowerShell` | `guard-protected-commit` |
-| `PreToolUse` | `Agent` | `usage-context` |
+| `PreToolUse` | `Agent`, `SendMessage` | `usage-context` |
 | `UserPromptSubmit` | | `usage-context`, `cache-keepalive`, `autopilot-resume`, `broadcast-inbox`, `session-goal` |
 | `Stop` | | `cache-keepalive`, `autopilot-resume`, `broadcast-inbox` (background, can wake the session), `stop-notify` (synchronous) |
 | `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal`, `autopilot-compact` |
@@ -48,14 +48,16 @@ A merge in progress (a `MERGE_HEAD` exists) is always allowed, so resolving a me
 
 ### usage-context
 
-Fires before an `Agent` (subagent) launch, and on a prompt only when that prompt carries a `<task-notification>` or `Subagent hand-back` (that is, a worker reporting back). The `web-fetch` agent is skipped. What it does, in order:
+Fires before an `Agent` (subagent) launch, before a `SendMessage`, and on every prompt. The `web-fetch` agent is skipped. What it does, in order:
 
 1. If `models.forceEffort` (or `RMT_FORCE_EFFORT`) is set, denies the launch unless it passes the model for that tier, and tells the session which model to pass.
 2. Reads usage ([05-usage-and-autopilot.md](05-usage-and-autopilot.md)) and adds `Session usage 5h: ...`, plus the usage rules text when a config exists.
 3. Applies the lockout ladder, the session budget warning or stop, and the context checkpoint message.
 4. Denies the launch if 5-hour usage is at or above `usage.denyAgentAt` (or `autopilot.pause5h` while autopilot is on), if a lockout has lasted over 5 minutes, if the budget is spent, or if autopilot is on and usage is permanently unreadable.
 
-On a prompt the same text is only added, never denied.
+On a prompt the same text is only added, never denied. A prompt that carries a `<task-notification>` or `Subagent hand-back` (a worker reporting back), any prompt while autopilot is on, and a prompt in a session with a pause record get the full text every time. Any other prompt gets only the usage line, and only the first time 5-hour usage reaches each of `usage.contextAt[1]`, `usage.contextAt[2]` and `usage.wrapUpAt` (80, 90 and 95 by default) in the current 5-hour window; below the first it stays silent. The thresholds already shown are kept in `<session>.usage-shown` in the autopilot directory.
+
+`SendMessage` to a subagent can resume a finished worker, which costs as much as a launch, so it gets the same text. The hook cannot tell a finished worker from a running one, and a correction or stop message to a running worker must always get through, so a `SendMessage` is never denied: what would deny an `Agent` launch is only added as context, and `models.forceEffort` is not checked. A `SendMessage` to another session (`to` starting with `local_`) starts no worker here and gets nothing.
 
 ### cache-keepalive
 
@@ -154,7 +156,7 @@ The config file is how a repo opts in. Without it (or with a file that is not va
 | `effort-override` | Does nothing |
 | `stop-notify` | Does nothing |
 | `session-end` | Still says `bye` for a session that pinned its name with `rmt coord hello` |
-| `usage-context` | Still adds the plain `Session usage 5h: ...` line on `Agent` launches. No rules text, no `forceEffort`, no budget, no lockout ladder, no checkpoint, no denies from thresholds. If usage cannot be read, it stays silent. |
+| `usage-context` | Still adds the plain `Session usage 5h: ...` line on `Agent` launches and `SendMessage`, and on prompts as described above. No rules text, no `forceEffort`, no budget, no lockout ladder, no checkpoint, no denies from thresholds. If usage cannot be read, it stays silent. |
 | `cache-keepalive` | Still runs, with the default interval (quiet under API billing unless `KEEPALIVE_SECONDS` is set) |
 
 So installing the plugin does not change how other repos behave, apart from the usage line and the keepalive. To opt a repo in, run `/workflow-init` ([02-setup.md](02-setup.md)).
