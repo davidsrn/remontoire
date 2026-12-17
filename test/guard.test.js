@@ -404,9 +404,41 @@ test('python reading the script from stdin is denied', () => {
   }
 });
 
+test('python on stdin through a variable, substitution, ANSI-C quoting or options is denied', () => {
+  const { wt } = bypassSetup();
+  for (const c of [
+    "$PY - <<'EOF'\nprint(1)\nEOF",
+    "${PY} - <<'EOF'\nprint(1)\nEOF",
+    "\"$PY\" -I - <<'P'\nprint(1)\nP",
+    "\"$(source env.sh; echo $PY)\" -I - <<'P'\nprint(1)\nP",
+    "$'\\x70'ython -",
+    "$PY - <<'EOF' || python - <<'EOF2'\nprint(1)\nEOF\nprint(2)\nEOF2",
+    'python3 -u -',
+    'python -I -',
+    '`which python` -',
+    "$(source env.sh; echo $PY) -I - <<'P'\nprint(1)\nP",
+    '`echo python` -',
+    'FOO=1 "$PY" -u -',
+    "echo \"<<X\"\npython - <<'EOF'\nprint(1)\nEOF",
+    "echo '<<X'\n$PY -",
+    'echo hi # <<EOF\n$PY -',
+    'x=$((1<<n))\n$PY -',
+    '[[ a<<b ]]\npython -\nb',
+  ]) {
+    const r = run(wt, c);
+    assert.ok(denied(r), c);
+    assert.match(r.stdout, /Do not run python on stdin/, c);
+  }
+});
+
 test('python with a script, -m or -c is allowed', () => {
   const { wt } = bypassSetup();
-  for (const c of ['python -m pytest', 'python -c "print(1)"', 'python script.py', 'python3 script.py -', 'echo "python -"', "echo 'python3 - x'", 'git commit -m "python -"']) {
+  for (const c of ['python -m pytest', 'python -c "print(1)"', 'python script.py', 'python3 script.py -', 'echo "python -"', "echo 'python3 - x'", 'git commit -m "python -"', '$PY -m pytest', '$PY script.py -', '"$PY" -c "print(1)"', 'echo "$PY -"', 'cat -', 'git diff -', '$EDITOR file', 'python -m pytest -', 'python3 -c "print(1)" -', "cat <<'EOF'\n`npm test` - runs tests\nEOF", "gh pr create --body-file - <<'EOF'\n$HOME - note\nEOF", "cat <<-EOF\n\t$HOME -\n\tEOF", '$(which node) a.js; foo\n-x -']) {
     assert.strictEqual(run(wt, c).stdout, '', c);
   }
+});
+
+test('PowerShell: a variable followed by a bare dash is not python on stdin', () => {
+  const { wt } = bypassSetup();
+  assert.strictEqual(runAs('PowerShell', wt, '$x - 1').stdout, '');
 });

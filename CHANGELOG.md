@@ -20,6 +20,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - The session brief now makes its `gh pr list` call also when no worktree needs it, if `origin` exists and the plan has an open box or a branch is idle. It is still at most one call within 4 seconds, and added about 1 second where no call was made before. If the call times out there, the brief prints `Missed-work check skipped (<reason>)`; if `gh` is missing or fails, it only leaves out the PLAN count.
 
 ### Fixed
+- The python stdin guard also denies python run through a variable (`$PY -`, `"$PY" -I -`), a command substitution or backticks, or ANSI-C quoting (`$'\x70'ython -`), and with options before the `-` (`python3 -u -`). `-c` and `-m` stay allowed. Lines inside heredoc bodies that start with a variable or backtick are not checked. Limits: any variable followed by a bare `-` is denied (`$EDITOR -`), and `$(a; b) x -` is not caught.
 - Antigravity subagent model routing (`models.antigravity.*`, `/workflow-init`, and `effort-override`) now uses and validates `invoke_subagent`'s tier enum (`inherit`, `flash_lite`, `flash`, `pro`) instead of raw `agy models` IDs, falling back to tier defaults for older configs.
 - On Antigravity, `session-goal` now injects on `PreInvocation` only at turn start (`invocationNum === 0`) instead of persisting duplicate system messages on every tool-call round.
 - On Windows, `guard-protected-commit` now uses PowerShell tokenization for Antigravity `run_command` hooks, blocking backtick-escaped flags and trailing-backslash quote bypasses.
