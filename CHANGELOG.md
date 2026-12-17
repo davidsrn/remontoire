@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-17
+
 ### Added
 - `rmt handoff` and `rmt land` archive older untagged handoffs of sessions that are no longer live, in the same STATUS write, and record them in `<coord dir>/handoffs.json`. Tagged handoffs, the writer's own and those of live sessions stay. New key `state.supersedeHandoffs` (default `true`) turns it off.
 - A live session whose handoff is older than newer work is asked once (a direct broadcast, 24 h): `rmt handoff --done "<summary>" --keep-coord` if it is finished, `rmt broadcast ack <id> keep` if it is still open. A `keep` answer (any case, with or without trailing words) stops the archiving of that handoff; no answer and a session that has gone means it is archived.
@@ -232,7 +234,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/davidsrn/remontoire/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/davidsrn/remontoire/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/davidsrn/remontoire/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/davidsrn/remontoire/compare/v1.3.0...v1.4.0
