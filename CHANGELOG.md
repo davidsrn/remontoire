@@ -14,7 +14,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt handoff --restore <name>` moves the newest archived handoff block of that session from `state.archive` back into STATUS.md (it cannot be combined with text, `--done` or `--takes-over`; it does not run the archiving).
 
 - The session brief adds one line for 3 days after handoffs were archived (`Archived N old handoffs on <date>: <names>`, each name once, with the `--restore` hint; several archivings within the 3 days are listed together) and one line for handoffs older than `git.idleBranchDays` days that belong to live sessions (`(asked)` marks those already asked). Both only read, and `state.supersedeHandoffs: false` turns them off.
-- `rmt status missed` also lists handoffs tagged with a merged branch (`Handoffs for merged branches`), and `rmt land --cleanup` retires them even when the branch has no worktree left.
+- `rmt status missed` also lists handoffs tagged with a merged branch (`Handoffs for merged branches`), and `rmt land --cleanup` retires them even when the branch has no worktree left. A merged PR counts for a tagged handoff when the local branch tip equals the PR head or is its ancestor, or, when the branch is gone, when the PR merged on or after the handoff's date.
 
 ### Changed
 - The dated line that `rmt land` and `rmt land --cleanup` write now says what landed: `<branch> landed: <summary>` (the merged PR title, else the branch's last commit subject, cut to 120 characters), or one `Landed: a (summary), b (summary)` line when one call lands several branches. A branch already named by a dated line still gets no new line.

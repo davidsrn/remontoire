@@ -623,6 +623,32 @@ test('rmt land', async (t) => {
     assert.match(fs.readFileSync(path.join(s.repo, 'docs', 'STATUS_ARCHIVE.md'), 'utf8'), /HANDOFF a 2026-12-01 \[gone\]: one/);
   });
 
+  await t.test('land --cleanup retires the handoff of a branch behind the tip of its merged PR', () => {
+    const s = setup();
+    const tip = g(s.repo, 'rev-parse', 'feat');
+    const head = g(s.repo, 'commit-tree', 'feat^{tree}', '-p', tip, '-m', 'later');
+    s.env.FAKE_GH_PRS = JSON.stringify([{ headRefName: 'feat', headRefOid: head, number: 5, mergedAt: '2026-11-01T00:00:00Z', title: 'Ship feat' }]);
+    statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF a 2026-12-01 [feat]: one\n', true);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.doesNotMatch(status, /HANDOFF a/);
+    assert.match(status, /: feat landed: Ship feat$/m);
+  });
+
+  await t.test('land --cleanup retires the handoff of a deleted branch whose PR merged after the handoff date', () => {
+    const s = setup();
+    g(s.repo, 'worktree', 'remove', '--force', s.wt);
+    g(s.repo, 'branch', '-D', 'feat');
+    s.env.FAKE_GH_PRS = JSON.stringify([{ headRefName: 'feat', headRefOid: 'a'.repeat(40), number: 5, mergedAt: '2026-12-02T00:00:00Z', title: 'Ship feat' }]);
+    statusFiles(s.repo, 'IN_PROGRESS\n\nHANDOFF a 2026-12-01 [feat]: one\n', true);
+    const r = runRmt(['land', '--cleanup'], { cwd: s.repo, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    const status = fs.readFileSync(path.join(s.repo, 'STATUS.md'), 'utf8');
+    assert.doesNotMatch(status, /HANDOFF a/);
+    assert.match(status, /: feat landed: Ship feat$/m);
+  });
+
   await t.test('land --cleanup keeps a handoff whose branch name only matches an old merged PR', () => {
     const s = setup();
     g(s.repo, 'branch', 'again', 'feat');

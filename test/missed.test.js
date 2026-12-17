@@ -209,6 +209,38 @@ test('rmt status missed', async (t) => {
     assert.match(r.stdout, /^ {2}x {2}feature\/x \(PR #3\)$/m);
   });
 
+  await t.test('a branch behind the tip of its merged PR is listed', () => {
+    const s = setup();
+    addWt(s.repo, 'wx');
+    g(s.repo, 'branch', '-m', 'wx', 'feature/x');
+    const tip = g(s.repo, 'rev-parse', 'feature/x');
+    const head = g(s.repo, 'commit-tree', 'feature/x^{tree}', '-p', tip, '-m', 'later');
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: done\n');
+    s.prs([{ headRefName: 'feature/x', headRefOid: head, number: 3, mergedAt: '2026-11-01T00:00:00Z' }]);
+    const r = s.run();
+    assert.match(r.stdout, /^ {2}x {2}feature\/x \(PR #3\)$/m);
+  });
+
+  await t.test('a branch ahead of its merged PR head is not listed', () => {
+    const s = setup();
+    addWt(s.repo, 'wx');
+    g(s.repo, 'branch', '-m', 'wx', 'feature/x');
+    const tip = g(s.repo, 'rev-parse', 'feature/x');
+    const behind = g(s.repo, 'rev-parse', tip + '^');
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: going\n');
+    s.prs([{ headRefName: 'feature/x', headRefOid: behind, number: 3, mergedAt: '2026-12-02T00:00:00Z' }]);
+    const r = s.run();
+    assert.doesNotMatch(r.stdout, /Handoffs for merged branches/);
+  });
+
+  await t.test('a deleted branch whose PR merged on or after the handoff date is listed', () => {
+    const s = setup();
+    fs.writeFileSync(path.join(s.repo, 'STATUS.md'), 'IN_PROGRESS\n\nHANDOFF x 2026-12-01 [feature/x]: done\n');
+    s.prs([{ headRefName: 'feature/x', headRefOid: SHA('a'), number: 3, mergedAt: '2026-12-01T09:00:00Z' }]);
+    const r = s.run();
+    assert.match(r.stdout, /^ {2}x {2}feature\/x \(PR #3\)$/m);
+  });
+
   await t.test('idle branches', () => {
     const s = setup({ git: { protected: ['main', 'develop'] }, plan: PLAN });
     branchAt(s.repo, 'old-one', 30);
