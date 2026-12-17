@@ -5,13 +5,17 @@ function cut(s, n) { return s.length > n ? s.slice(0, n - 3) + '...' : s; }
 
 // The usage read is capped so a slow endpoint never costs the brief (SessionStart has 15 s).
 const USAGE_WAIT_MS = 3000;
-let usageTimedOut = false;
+const MERGED_WAIT_MS = 4000;
+let timedOut = false;
+
+function skippedLine(reason) { return 'Merged-worktree check skipped (' + reason + '); run rmt land --cleanup to check again'; }
+function missedSkippedLine(reason) { return 'Missed-work check skipped (' + reason + '); run rmt status missed to check'; }
 
 function within(p, ms) {
   let t;
   const late = new Promise((res) => {
     t = setTimeout(() => {
-      usageTimedOut = true;
+      timedOut = true;
       res(null);
     }, ms);
   });
@@ -20,14 +24,14 @@ function within(p, ms) {
 
 // A timed-out usage request still holds the event loop: exit once stdout is flushed.
 function write(text) {
-  if (usageTimedOut) process.stdout.write(text, () => process.exit(0));
+  if (timedOut) process.stdout.write(text, () => process.exit(0));
   else process.stdout.write(text);
 }
 
 const noop = () => {
   const out = io.noop('SessionStart');
   if (out) write(out);
-  else if (usageTimedOut) process.exit(0);
+  else if (timedOut) process.exit(0);
 };
 
 readStdin(async (raw) => {
@@ -71,6 +75,9 @@ readStdin(async (raw) => {
     if (forced) out.push('OVERRIDE active: forceEffort=' + forced + ' (all delegated tasks use ' + resolveModel(config, null, hostKey) + ')');
     const h = sf.handoffItems(model).slice(0, sf.caps(config).maxHandoffs).map((i) => i.lines[0].replace(/^-\s+/, ''));
     if (h.length) out.push('Latest handoffs:', ...h.map((l) => '- ' + cut(l, 220)));
+    try {
+      out.push(...require('../lib/supersede').briefLines(root, config, model));
+    } catch (e) {}
     const tidy = sf.findings(model, sf.caps(config));
     if (tidy.length) out.push('STATUS.md needs tidying (' + tidy.join('; ') + '): run rmt status tidy');
     try {
@@ -92,14 +99,42 @@ readStdin(async (raw) => {
       const b = l[l.length - 1];
       if (b && Date.now() < b.expires) out.push('Last broadcast: ' + b.cmd + ' ' + Math.round((Date.now() - b.id) / 60000) + ' min ago (sent before this session started; it is not addressed to you).');
     } catch (e) {}
+    let missed = null;
+    const t0 = Date.now();
+    try {
+      missed = require('../lib/missed');
+      missed = { briefLine: missed.briefLine, prep: missed.prepare(root, config) };
+    } catch (e) {
+      missed = null;
+    }
+    const missedLine = (prs) => {
+      try {
+        if (missed) {
+          const l = missed.briefLine(missed.prep, prs);
+          if (l) out.push(l);
+        }
+      } catch (e) {}
+    };
     if (config.git.mode === 'pr' || config.git.mode === 'gitflow') {
       try {
         const land = require('../lib/land');
         if (typeof land.mergedWorktrees === 'function') {
-          const m = await land.mergedWorktrees(root);
-          if (Array.isArray(m) && m.length) out.push('Merged PRs with worktrees: ' + m.join(', ') + '; run rmt land --cleanup');
+          const wantPrs = !!(missed && (missed.prep.plan || missed.prep.idle.length));
+          const m = await land.mergedWorktrees(root, Math.max(MERGED_WAIT_MS - (Date.now() - t0), 1), wantPrs, MERGED_WAIT_MS);
+          if (m.branches.length) out.push('Merged PRs with worktrees: ' + m.branches.join(', ') + '; run rmt land --cleanup');
+          if (m.skipped) {
+            const late = /timed out/.test(m.skipped);
+            if (late) timedOut = true;
+            if (m.checked) out.push(skippedLine(m.skipped));
+            else if (late) out.push(missedSkippedLine(m.skipped));
+          }
+          missedLine(m.prs);
         }
-      } catch (e) {}
+      } catch (e) {
+        out.push(skippedLine('check failed: ' + cut(String((e && e.message) || e).split('\n')[0], 80)));
+      }
+    } else {
+      missedLine(null);
     }
     if (out.length > 1) {
       const text = out.join('\n');

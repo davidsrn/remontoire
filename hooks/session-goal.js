@@ -10,6 +10,8 @@ readStdin((raw) => {
     if (io.disabled(raw)) return;
     const input = JSON.parse(raw);
     if (input.agent_id) return noop();
+    const ev = eventName(input);
+    if (io.isAgy && ev === 'PreInvocation' && typeof input.invocationNum === 'number' && input.invocationNum > 0) return noop();
     const { loadConfig } = require('../lib/config');
     const { winPath } = require('../lib/git');
     const cwd = winPath(cwdOf(input));
@@ -27,12 +29,12 @@ readStdin((raw) => {
     } else if (g) {
       line = 'Session goal: ' + one(g.text) + (g.task ? ' (task: ' + one(g.task) + ')' : '') + (g.check ? ' (check: ' + one(g.check) + ')' : '') +
         '. Stay on it; for unrelated requests, suggest a new session.';
-    } else if (/^sessionstart$/i.test(eventName(input))) {
+    } else if (/^sessionstart$/i.test(ev)) {
       line = 'No session goal set. Set one with rmt goal set "<text>" [--task ...] [--check ...] once the task is picked.';
     } else {
       return noop();
     }
-    process.stdout.write(io.inject(line, eventName(input)));
+    process.stdout.write(io.inject(line, ev));
   } catch (e) {
     noop();
   }

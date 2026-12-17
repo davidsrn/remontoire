@@ -4,6 +4,34 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-17
+
+### Added
+- `rmt handoff` and `rmt land` archive older untagged handoffs of sessions that are no longer live, in the same STATUS write, and record them in `<coord dir>/handoffs.json`. Tagged handoffs, the writer's own and those of live sessions stay. New key `state.supersedeHandoffs` (default `true`) turns it off.
+- A live session whose handoff is older than newer work is asked once (a direct broadcast, 24 h): `rmt handoff --done "<summary>" --keep-coord` if it is finished, `rmt broadcast ack <id> keep` if it is still open. A `keep` answer (any case, with or without trailing words) stops the archiving of that handoff; no answer and a session that has gone means it is archived.
+- `rmt broadcast say --to <session> <text>` sends a message to one session (name as on the coord board; a name not on the board only warns). `rmt broadcast status` shows `to <session>` and counts only that session as pending.
+- `rmt plan tick <id> [--note "<text>"] [--no-commit]` ticks exactly one open PLAN line, matched on milestone plus task, and refuses (listing the candidates with line numbers) when the id is ambiguous or the line is a parent with open subtasks, for example `T14` in two milestones. It runs under the `plan-md` lock and commits `docs(plan): tick <id>` under the same rules as `STATUS.md`. The `PLAN TICK MISSING` messages and the AGENTS.md template step 5 now point at it.
+- `rmt status missed` reports work that was merged or left behind without being recorded: PLAN items with merged work that are not ticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (new key, default `7`, `0` turns it off), and merged worktrees that `rmt land --cleanup` keeps, with the files that block them. It only reads. Only the 200 most recent merged PRs are checked. The session brief adds one `Missed work: ...` line with the counts.
+- A PLAN line marked `(merged <date> PR #N; open: <what is left>)` is listed as waiting for a manual check, and `rmt land --cleanup` and `--run` no longer print `PLAN TICK MISSING` for it.
+- `rmt handoff --restore <name>` moves the newest archived handoff block of that session from `state.archive` back into STATUS.md (it cannot be combined with text, `--done` or `--takes-over`; it does not run the archiving). A restored handoff is recorded in the `restored` map of `<coord dir>/handoffs.json` (key `<name>|<date>`) and later writes do not archive it again; it leaves the brief's `Archived` line.
+- The session brief adds one line for 3 days after handoffs were archived (`Archived N old handoffs on <date>: <names>`, each name once, with the `--restore` hint; several archivings within the 3 days are listed together) and one line for handoffs older than `git.idleBranchDays` days that belong to live sessions (`(asked)` marks those already asked). Both only read, and `state.supersedeHandoffs: false` turns them off.
+- `rmt status missed` also lists handoffs tagged with a merged branch (`Handoffs for merged branches`), and `rmt land --cleanup` retires them even when the branch has no worktree left. A merged PR counts for a tagged handoff when the local branch tip equals the PR head or is its ancestor, or, when the branch is gone, when the PR merged on or after the handoff's date.
+
+### Changed
+- The dated line that `rmt land` and `rmt land --cleanup` write now says what landed: `<branch> landed: <summary>` (the merged PR title, else the branch's last commit subject, cut to 120 characters), or one `Landed: a (summary), b (summary)` line when one call lands several branches. A branch already named by a dated line still gets no new line.
+- Every broadcast records its sender, and the sending session no longer receives its own `say` (the control commands still reach it). A `say` sent from inside an agent session now reads `Message from session <name> (another agent, not the user)` and tells the receiver to treat it as a peer's request; only a `say` run from a plain terminal still reads `Message from the user`.
+- The session brief now makes its `gh pr list` call also when no worktree needs it, if `origin` exists and the plan has an open box or a branch is idle. It is still at most one call within 4 seconds, and added about 1 second where no call was made before. If the call times out there, the brief prints `Missed-work check skipped (<reason>)`; if `gh` is missing or fails, it only leaves out the PLAN count.
+
+### Fixed
+- The python stdin guard also denies python run through a variable (`$PY -`, `"$PY" -I -`), a command substitution or backticks, or ANSI-C quoting (`$'\x70'ython -`), and with options before the `-` (`python3 -u -`). `-c` and `-m` stay allowed. Lines inside heredoc bodies that start with a variable or backtick are not checked. Limits: any variable followed by a bare `-` is denied (`$EDITOR -`), and `$(a; b) x -` is not caught.
+- Antigravity subagent model routing (`models.antigravity.*`, `/workflow-init`, and `effort-override`) now uses and validates `invoke_subagent`'s tier enum (`inherit`, `flash_lite`, `flash`, `pro`) instead of raw `agy models` IDs, falling back to tier defaults for older configs.
+- On Antigravity, `session-goal` now injects on `PreInvocation` only at turn start (`invocationNum === 0`) instead of persisting duplicate system messages on every tool-call round.
+- On Windows, `guard-protected-commit` now uses PowerShell tokenization for Antigravity `run_command` hooks, blocking backtick-escaped flags and trailing-backslash quote bypasses.
+- The session brief no longer gets lost to the 15 s hook timeout in repos with many worktrees: the merged-worktree check is one batched `gh pr list` call (a worktree counts as merged only when its branch tip equals the merged PR's head) limited to 4 seconds, and when it is skipped the brief says so on one line.
+- `rmt land --cleanup` uses the same batched lookup, and when it cannot complete it removes only worktrees that git proves merged and says so.
+- The PLAN tick reminder finds subtasks listed flat after their parent and ids such as `T3d`, `T6b1` and `T25.2a`. A subtask with no PLAN line is reported as missing (`PLAN LINE MISSING`) instead of pointing at the parent, and a parent with open subtasks gets `PLAN OPEN` instead of "tick it now".
+- Branches and `rmt start` ids with suffixed subtasks such as `M1-T3d` now use their own lock name (`task-M1-T3d`) instead of the parent's.
+
 ## [1.6.0] - 2026-12-15
 
 ### Added
@@ -206,7 +234,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt doctor` base-branch check.
 - Zero-warning test runner (`scripts/run-tests.js`) used by `npm test` and CI.
 
-[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/davidsrn/remontoire/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/davidsrn/remontoire/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/davidsrn/remontoire/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/davidsrn/remontoire/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/davidsrn/remontoire/compare/v1.3.0...v1.4.0

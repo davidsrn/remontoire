@@ -25,9 +25,15 @@ function tokenize(cmd, ps) {
     if (tok) stmt.push(tok);
     tok = null;
   };
-  const end = () => {
+  const end = (c) => {
     push();
-    if (stmt.length) statements.push(stmt);
+    const last = statements[statements.length - 1];
+    if (stmt.length) {
+      stmt.opens = c === '(' ? 1 : 0;
+      stmt.closes = c === ')' ? 1 : 0;
+      statements.push(stmt);
+    } else if (last && c === '(') last.opens++;
+    else if (last && c === ')') last.closes++;
     stmt = [];
   };
   const add = (c, quoted) => {
@@ -58,7 +64,7 @@ function tokenize(cmd, ps) {
         if (ps && cmd[i] === "'") i++;
         tok.t += cmd[i];
       }
-    } else if (/[;&|()\n]/.test(c)) end();
+    } else if (/[;&|()\n]/.test(c)) end(c);
     else if (/\s/.test(c)) push();
     else add(c, false);
   }
@@ -172,11 +178,93 @@ function envOverride(stmt) {
   return false;
 }
 
-function pythonStdin(statements) {
-  return statements.some((stmt) => {
+const PYTHON = /^(?:.*[\\/])?python3?(?:\.exe)?$/i;
+
+function ansiC(t) {
+  return t
+    .replace(/\\x([0-9a-f]{1,2})|\\u([0-9a-f]{1,4})|\\([0-7]{1,3})/gi, (m, x, u, o) => String.fromCharCode(parseInt(x || u || o, x || u ? 16 : 8)))
+    .replace(/\$/g, '');
+}
+
+function pythonLike(t, ps, loose) {
+  return PYTHON.test(t) || (loose && !ps && /^(?:\$|`)/.test(t)) || PYTHON.test(ansiC(t));
+}
+
+function heredocFree(cmd, ps) {
+  if (ps) return cmd;
+  const out = [];
+  const pending = [];
+  let q = '';
+  let arith = 0;
+  let test = 0;
+  for (const line of cmd.split('\n')) {
+    if (pending.length) {
+      const text = line.replace(/\r$/, '');
+      if ((pending[0].dash ? text.replace(/^\t+/, '') : text) === pending[0].word) pending.shift();
+      continue;
+    }
+    out.push(line);
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q === "'") {
+        if (c === "'") q = '';
+      } else if (c === '\\') i++;
+      else if (q === '"') {
+        if (c === '"') q = '';
+      } else if (c === '"' || c === "'") q = c;
+      else if (c === '#' && (i === 0 || /[\s;&|(]/.test(line[i - 1]))) break;
+      else if (c === '(' && line[i + 1] === '(') {
+        arith++;
+        i++;
+      } else if (c === ')' && line[i + 1] === ')' && arith > 0) {
+        arith--;
+        i++;
+      } else if (c === '[' && line[i + 1] === '[') {
+        test++;
+        i++;
+      } else if (c === ']' && line[i + 1] === ']' && test > 0) {
+        test--;
+        i++;
+      } else if (!arith && !test && c === '<' && line[i + 1] === '<' && line[i + 2] !== '<' && line[i - 1] !== '<') {
+        const m = /^<<(-?)\s*(['"]?)([A-Za-z_]\w*)\2/.exec(line.slice(i));
+        if (m) {
+          pending.push({ word: m[3], dash: m[1] === '-' });
+          i += m[0].length - 1;
+        } else i++;
+      }
+    }
+  }
+  return out.join('\n');
+}
+
+function stdinArgs(stmt, k) {
+  while (k < stmt.length && stmt[k].t.startsWith('-') && (stmt[k].t !== '-' || stmt[k].q)) {
+    if (!stmt[k].q && (stmt[k].t === '-c' || stmt[k].t === '-m')) return false;
+    k++;
+  }
+  return k < stmt.length && stmt[k].t === '-' && !stmt[k].q;
+}
+
+function pythonStdin(statements, ps, loose) {
+  return statements.some((stmt, n) => {
     const texts = stmt.map((x) => x.t);
     const i = commandIndex(texts);
-    return /^(?:.*[\\/])?python3?(?:\.exe)?$/i.test(texts[i] || '') && texts[i + 1] === '-' && !stmt[i + 1].q;
+    if (texts[i] === undefined || !pythonLike(texts[i], ps, loose)) return false;
+    if (texts[i] === '$' && !stmt[i].q && i === stmt.length - 1) {
+      let depth = stmt.opens;
+      for (let j = n + 1; j < statements.length && depth > 0; j++) {
+        depth += statements[j].opens - statements[j].closes;
+        if (depth <= 0) return j + 1 < statements.length && stdinArgs(statements[j + 1], 0);
+      }
+      return false;
+    }
+    let k = i + 1;
+    if (texts[i].startsWith('`') && !stmt[i].q) {
+      let j = i;
+      while (j < stmt.length && !(texts[j].endsWith('`') && (j > i || texts[j].length > 1))) j++;
+      k = j + 1;
+    }
+    return stdinArgs(stmt, k);
   });
 }
 
@@ -203,9 +291,10 @@ readStdin((raw) => {
     const input = JSON.parse(raw);
     const cmd = commandOf(input);
     const cwd = winPath(cwdOf(input));
-    const statements = tokenize(cmd, input.tool_name === 'PowerShell');
+    const ps = input.tool_name === 'PowerShell' || (io.isAgy && process.platform === 'win32');
+    const statements = tokenize(cmd, ps);
     if (bypassed(statements, cwd)) return deny(BYPASS);
-    if (pythonStdin(statements)) return deny(PYTHON_STDIN);
+    if (pythonStdin(statements, ps, false) || pythonStdin(tokenize(heredocFree(cmd, ps), ps), ps, true)) return deny(PYTHON_STDIN);
     for (const stmt of statements) {
       const g = gitOf(stmt, cwd);
       if (!g || g.sub !== 'commit') continue;

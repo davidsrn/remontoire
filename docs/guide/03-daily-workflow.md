@@ -146,7 +146,7 @@ git -C <main checkout> merge --no-ff <branch>
 git -C <main checkout> worktree remove <worktree>
 ```
 
-`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`). The main checkout must be on the base branch first, or it refuses.
+`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses.
 
 ### Cleaning up
 
@@ -154,7 +154,25 @@ git -C <main checkout> worktree remove <worktree>
 rmt land --cleanup
 ```
 
-removes worktrees and branches whose work is already on `git.base`: in `pr` and `gitflow` modes via strict git ancestry first and `gh pr view` as fallback for squash/remote merges (so offline cleanup still works), and in `local` mode via strict git ancestry (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). It also runs `git worktree prune`, removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories, and prints `PLAN TICK MISSING: ...` (exit 0) for any merged task still unticked in `state.plan` on `git.base` / `origin/<base>`. The session brief reminds you when there are merged worktrees to clean up in `pr` and `gitflow` modes.
+removes worktrees and branches whose work is already on `git.base`: in `pr` and `gitflow` modes via strict git ancestry first, then one `gh pr list --state merged` lookup (the 200 most recent merged PRs) for squash/remote merges: a worktree counts only when its branch tip equals the merged PR's head, so a reused branch name is not enough. If that lookup fails or times out (20 s), it prints `GitHub check skipped (...)` and removes only the worktrees git proves merged, so offline cleanup still works. In `local` mode it uses strict git ancestry only (requiring real commits or cherry-picks in the branch reflog, skipping 0-commit and fast-forward-only branches). It also runs `git worktree prune`, removes empty or dead-pointer orphan directories under `git.worktreeDir` while preserving non-empty unregistered directories, and prints `PLAN TICK MISSING: ...` (exit 0) for any merged task still unticked in `state.plan` on `git.base` / `origin/<base>` (or `PLAN OPEN: ...` / `PLAN LINE MISSING: ...`, see the reference). The session brief reminds you when there are merged worktrees to clean up in `pr` and `gitflow` modes; it gives that check 4 seconds and, if it is skipped, adds a `Merged-worktree check skipped (...)` line.
+
+### Finding missed work
+
+```
+rmt status missed
+```
+
+The PLAN reminder only runs while a worktree is landed or cleaned up. If you miss it, or remove the worktree by hand, nothing reports it again. `rmt status missed` lists merged branches whose PLAN line is still unticked, merged branches with no PLAN line, unmerged branches idle for `git.idleBranchDays` days (default 7), handoffs tagged with a merged branch (`rmt land --cleanup` retires them, also when the worktree is gone), and merged worktrees that cleanup keeps, with the files that block them. It only reads. A merged PR counts for a tagged handoff when the local branch tip equals the PR head or is its ancestor, or, when the branch is gone, when the PR merged on or after the handoff's date. The session brief shows a one-line count when there is something to report, for example `Missed work: 7 PLAN items with merged work, not ticked, 19 branches idle 7+ days; run rmt status missed`. In `local` mode the brief shows only the idle count.
+
+A listed PLAN item is not always forgotten: a task with several parts stays unticked until its last branch is merged, and the report cannot tell when its parts are not boxes of their own in the plan.
+
+If a task is merged but still needs a manual check, or has parts left, leave the box unticked and add a marker to the line:
+
+```
+- [ ] T2 (merged 2026-12-02 PR #12; open: check on a real device) Pairing screen
+```
+
+The line is then listed under `Waiting for a manual check`, is not counted in the brief, and `rmt land --cleanup` no longer prints `PLAN TICK MISSING` for it. Tick the box when the check is done. Only the 200 most recent merged PRs are checked. When GitHub cannot be reached the list is partial, and the idle section can include branches that were squash-merged. A task reopened after its merge is reported until its line has the marker or a new id.
 
 ## 7. Recording the result
 
@@ -184,7 +202,9 @@ Before ending a session or switching topics, the agent runs `rmt handoff "<summa
 
 The next session reads exactly this, and so does the session after a context compaction. Autopilot sessions write one at every task boundary.
 
-One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. `rmt handoff "<summary>"` (run by `/rmt:handoff`, with optional `--done`, `--takes-over <name>`, `--who <name>`, `--keep-coord`, `--no-commit`) automates the whole sequence: it acquires `status-md`, normalizes each of up to 5 lines to `HANDOFF <who> <YYYY-MM-DD> [<branch>]: ...` (the tag appears on a task branch), moves any earlier `HANDOFF <who>` lines, handoffs past `state.maxHandoffs` and dated lines past `state.maxDated` into `state.archive`, skips committing cleanly when `STATUS.md` is git-ignored/excluded or disallowed on a protected branch (otherwise staging only the modified state files and committing `docs(status): handoff <who>`), releases `status-md`, and runs `rmt coord bye` unless `--keep-coord` is passed.
+When a handoff or `rmt land` is written, handoffs of other sessions that carry no branch tag and whose session is no longer live (no fresh file under `<coord dir>/sessions/`, judged by `coord.staleHours`) are moved to `state.archive` in the same write, and the move is noted in `<coord dir>/handoffs.json`. Nothing is deleted. Tagged handoffs, the writing session's own and those of live sessions stay. Set `state.supersedeHandoffs` to `false` to turn this off.
+
+One detail worth knowing: the session brief and `/welcome` pick out handoff lines that begin with `HANDOFF`, and match a session to its handoff by its name. `rmt handoff "<summary>"` (run by `/rmt:handoff`, with optional `--done`, `--takes-over <name>`, `--restore <name>` (moves that session's newest archived handoff back into `STATUS.md`), `--who <name>`, `--keep-coord`, `--no-commit`) automates the whole sequence: it acquires `status-md`, normalizes each of up to 5 lines to `HANDOFF <who> <YYYY-MM-DD> [<branch>]: ...` (the tag appears on a task branch), moves any earlier `HANDOFF <who>` lines, handoffs past `state.maxHandoffs` and dated lines past `state.maxDated` into `state.archive`, skips committing cleanly when `STATUS.md` is git-ignored/excluded or disallowed on a protected branch (otherwise staging only the modified state files and committing `docs(status): handoff <who>`), releases `status-md`, and runs `rmt coord bye` unless `--keep-coord` is passed.
 
 ```
 IN_PROGRESS

@@ -53,6 +53,7 @@ rmt config unset usage.sessionUsd
 | `git.worktreeDir` | `"worktrees"` | Where task worktrees live, relative to the main checkout. | The name collides with something in your repo. |
 | `git.branchPrefix` | `""` | Prefix prepended by `rmt start` when naming task branches. When empty, `rmt start` uses `"feature/"` in `gitflow` mode and `"feat/"` in `pr` / `local` modes. | Your repo uses another branch convention (or none). |
 | `git.releaseFiles` | `[]` | Globs allowed in a `chore(release)` commit on a protected branch (for a version bump file and changelog). | You cut releases from the protected branch. |
+| `git.idleBranchDays` | `7` | Days without a commit after which an unmerged local branch is listed as idle by `rmt status missed` and counted in the session brief. `0` turns the idle section and its count off. | You want a longer or shorter limit, or no idle report. |
 
 ## guard
 
@@ -137,7 +138,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `models.medium` | `"sonnet"` | Claude model alias for medium tasks. |
 | `models.high` | `"opus"` | Claude model alias for high tasks. |
 | `models.forceEffort` | `""` | `"low"`, `"medium"` or `"high"` forces every delegated task to that tier (`/rmt:effort` sets it; `RMT_FORCE_EFFORT` overrides it). On Claude Code the hook denies launches that pass another model; on Antigravity it rewrites the model. Use it to stretch a limited quota, or to force quality for a risky stretch. |
-| `models.antigravity.low` / `.medium` / `.high` | `"flash"` / `"inherit"` / `"pro"` | The same tiers for Antigravity. |
+| `models.antigravity.low` / `.medium` / `.high` | `"flash"` / `"inherit"` / `"pro"` | The same tiers for Antigravity. Valid values match Antigravity's `invoke_subagent` `Model` enum: `inherit`, `flash_lite`, `flash`, `pro`. |
 
 ## state
 
@@ -146,6 +147,7 @@ Three-tier routing: the session classifies delegated tasks as `low`, `medium` or
 | `state.status` | `"STATUS.md"` | The handoff file read by the session brief and compaction hook. |
 | `state.questions` | `"QUESTIONS.md"` | The escalation file. |
 | `state.plan` | `"PLAN.md"` | The task checklist; `rmt goal done` reads it to suggest the next goal, and `rmt land --cleanup`, local `rmt land --run`, and `rmt goal done` warn when a task's line is still unticked. |
+| `state.supersedeHandoffs` | `true` | When `rmt handoff` or `rmt land` writes, it moves older handoffs without a branch tag, from sessions that are no longer live on the coord board, to `state.archive` and records them in `<coord dir>/handoffs.json`. The writing session's own handoff, tagged handoffs and handoffs of live sessions stay. Bring one back with `rmt handoff --restore <name>`. `false` turns this off. |
 | `state.maxHandoffs` | `5` | Most handoffs kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.maxDated` | `30` | Most dated lines kept in `STATUS.md`; the oldest go to `state.archive`. |
 | `state.archive` | `"docs/STATUS_ARCHIVE.md"` | Where rmt moves retired handoffs and the oldest dated STATUS lines. `rmt init` always writes it: the path of an existing `STATUS_ARCHIVE.md` found outside `docs/`, else the default. |
