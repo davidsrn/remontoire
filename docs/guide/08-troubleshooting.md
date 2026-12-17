@@ -106,7 +106,7 @@ The installed hook does nothing when `rmt` is not on the PATH of the shell git r
 
 ## Antigravity hooks do nothing
 
-Symptoms: `agy plugin list` reports `rmt` as enabled with hooks, yet no session brief, broadcast delivery, commit guard or session goal hook runs (and `rmt doctor` may print `WARN <session>: no remontoire hook has run in this session`). Antigravity silently skips `hooks.json` when `~/.gemini/config/plugins/rmt` is a symlink or Windows directory junction instead of a real folder.
+Symptoms: `agy plugin list` reports `rmt` as enabled with hooks, yet no session brief, broadcast delivery, commit guard or session goal hook runs (and `rmt doctor` may print `WARN session hooks: <session>: no remontoire hook has run in this session`). Antigravity silently skips `hooks.json` when `~/.gemini/config/plugins/rmt` is a symlink or Windows directory junction instead of a real folder.
 
 Fix: install or refresh `~/.gemini/config/plugins/rmt` as a real folder with `rmt agy install` (safe when replacing an existing junction or symlink: it removes only the link and leaves the target intact), then run `rmt doctor` to verify `OK   antigravity plugin: <version>`.
 
