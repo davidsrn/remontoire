@@ -34,25 +34,20 @@ Claude Code adds an installed plugin's `bin/` directory to the PATH of its Bash 
 
 ## Install on Antigravity
 
-Clone the repository and link it into Antigravity's plugins directory (`~/.gemini/config/plugins/rmt`; the folder must be named `rmt`), or register it in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries.
+Install `rmt` first (globally or via `npm link` from a checkout), then install the plugin into Antigravity's plugins directory (`~/.gemini/config/plugins/rmt`) as a real folder:
 
 ```sh
-git clone https://github.com/davidsrn/remontoire.git
-mkdir -p ~/.gemini/config/plugins
-ln -s /path/to/remontoire ~/.gemini/config/plugins/rmt
+npm install -g remontoire
+rmt agy install
 ```
 
-On Windows (PowerShell):
+Do **not** symlink (`ln -s`) or junction (`New-Item -ItemType Junction`) `~/.gemini/config/plugins/rmt`. Antigravity silently skips `hooks.json` when the plugin folder is behind a symlink or directory junction, even while `agy plugin list` still reports the plugin as enabled with hooks — so none of the hooks (session brief, broadcast inbox, commit guard, session goal) run.
 
-```powershell
-git clone https://github.com/davidsrn/remontoire.git
-New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\config\plugins" | Out-Null
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.gemini\config\plugins\rmt" -Target "C:\path\to\remontoire"
-```
+`rmt agy install` stages the plugin's runtime files (`plugin.json`, `hooks.json`, `package.json`, `hooks/`, `lib/`, `bin/`, `skills/`, `assets/`) from the running `rmt` package root and installs them atomically into `~/.gemini/config/plugins/rmt` as a real folder. If `~/.gemini/config/plugins/rmt` is already a symlink or junction, it removes only the link without touching its target. Re-run `rmt agy install` to refresh the copy after updating `rmt` (`rmt doctor` flags links and version mismatches).
 
-The folder name must match the plugin name, `rmt`: Antigravity skips a linked folder with another name. Upgrading from 1.2.1 or earlier, where the Antigravity plugin was named `remontoire`: run `agy plugin uninstall remontoire` (or remove the old `plugins/remontoire` link), then link the checkout as `plugins/rmt`. The session-goal skill moves from `/remontoire:goal` to `/rmt:goal`.
+The folder name must match the plugin name, `rmt`: Antigravity skips a folder with another name. Upgrading from 1.2.1 or earlier, where the Antigravity plugin was named `remontoire`: run `agy plugin uninstall remontoire` (or remove the old `plugins/remontoire` link), then run `rmt agy install`. The session-goal skill moves from `/remontoire:goal` to `/rmt:goal`. You can also register a local checkout in `.agents/plugins.json`. Root `plugin.json`, `hooks.json`, `assets/logo.svg` and `skills/` are the native Antigravity entries.
 
-Agent-invoked skills fall back to `node "<plugin-root>/bin/rmt"` automatically when `rmt` is not on `PATH`. Run `npm install -g remontoire` (or `npm install -g github:davidsrn/remontoire` to install straight from GitHub, or `npm link` once inside a checkout) to put `rmt` on your shell `PATH` for terminals and git `commit-msg` hooks, verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository.
+`rmt` is already on your shell `PATH` for terminals and git `commit-msg` hooks; verify with `rmt coord status` (or `where.exe rmt` / `which rmt`), then run `/workflow-init` inside a repository.
 
 ## Install on Codex, Cursor and Copilot CLI (experimental)
 
@@ -213,7 +208,7 @@ The skill prints what it cannot do for you: enable branch protection for the bas
 rmt doctor
 ```
 
-It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode, plugin version, plugin id and git hook, plus `onNotify` / `onStop` lines when configured locally. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
+It prints one `OK` or `FAIL` line per check: node version, git repo, config, base branch, usage readability, session budget, `gh` auth (in `pr` and `gitflow` modes), coordination directory, multi-repo mode, plugin version, plugin id, Antigravity plugin (when present) and git hook, plus `onNotify` / `onStop` lines when configured locally. It exits 1 if any check fails. A fresh Claude Code setup on API billing will show a `usage` failure; that is expected, because usage limits and autopilot only apply to subscription accounts. [Troubleshooting](08-troubleshooting.md) explains each line.
 
 ## A first session
 

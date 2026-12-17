@@ -79,6 +79,14 @@ Prints the plugin version. In Claude Code the hooks run from a cached copy of th
 
 `OK plugin id: rmt`. Fails when `enabledPlugins` or permission rules in the user or repo Claude Code settings, or `installed_plugins.json`, still name the old `remontoire@` id or `remontoire:` commands. Run `/plugin uninstall remontoire@remontoire`, then `/plugin install rmt@remontoire`, and rename `remontoire:` permission rules to `rmt:`. Skipped when `claude` is not in `hosts`.
 
+### antigravity plugin
+
+Checks `~/.gemini/config/plugins/rmt`. Skipped when `antigravity` is not in `hosts` or when that path is absent.
+
+- `OK antigravity plugin: <version>`: installed as a real directory matching `rmt`'s own version.
+- `FAIL antigravity plugin: Antigravity skips hooks behind a link; run rmt agy install`: `~/.gemini/config/plugins/rmt` is a symlink or Windows directory junction. Run `rmt agy install` to replace the link with a real folder copy without touching its target.
+- `FAIL antigravity plugin: installed <v1>, rmt <v2>; run rmt agy install`: the installed copy is out of date relative to `rmt`. Re-run `rmt agy install` to refresh it.
+
 ### git hook
 
 `OK git hook: <path>` when the repo has a `commit-msg` hook that calls `rmt guard-commit`.
@@ -95,6 +103,12 @@ The installed hook does nothing when `rmt` is not on the PATH of the shell git r
 ### onNotify and onStop
 
 `local hooks` fails when `.remontoire.local.json` is tracked in git, missing from `.gitignore`/`.git/info/exclude`, or invalid JSON; untracked and git-ignored copies stay silent here for clarity. `onNotify` and `onStop` lines appear only when configured (`OK   onNotify: configured (<source>)`, `OK   onStop: configured (<source>)`). If `onStop` did not fire when expected, check the 4 gates: no active subagent, no pending background tasks or crons, no other active session (either on `.coord/sessions` or hook-tracked as busy / autopilot-on, unless `byebye` all-acked), and every existing worktree in `git worktree list` clean and pushed to `origin`.
+
+## Antigravity hooks do nothing
+
+Symptoms: `agy plugin list` reports `rmt` as enabled with hooks, yet no session brief, broadcast delivery, commit guard or session goal hook runs (and `rmt doctor` may print `WARN <session>: no remontoire hook has run in this session`). Antigravity silently skips `hooks.json` when `~/.gemini/config/plugins/rmt` is a symlink or Windows directory junction instead of a real folder.
+
+Fix: install or refresh `~/.gemini/config/plugins/rmt` as a real folder with `rmt agy install` (safe when replacing an existing junction or symlink: it removes only the link and leaves the target intact), then run `rmt doctor` to verify `OK   antigravity plugin: <version>`.
 
 ## Codex hooks do nothing
 
