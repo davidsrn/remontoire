@@ -463,3 +463,43 @@ test('doctor private notes: an unignored private path fails with the init hint',
   assert.match(r.stdout, /^FAIL private notes: QUESTIONS\.md.*docs\/specs\/.* not ignored, run rmt init$/m);
   assert.doesNotMatch(r.stdout.match(/^FAIL private notes: .*$/m)[0], /STATUS\.md,|\/PLAN/);
 });
+
+function hookStateCase(pins, stateFiles, board) {
+  const repo = hooked(tmpRepo());
+  configure(repo, 'pr');
+  const root = tmpRoot();
+  const coord = path.join(root, 'coord');
+  const state = path.join(root, 'state');
+  fs.mkdirSync(path.join(coord, 'sids'), { recursive: true });
+  fs.mkdirSync(path.join(coord, 'sessions'), { recursive: true });
+  fs.mkdirSync(state, { recursive: true });
+  for (const [sid, who] of Object.entries(pins)) fs.writeFileSync(path.join(coord, 'sids', sid), who + '\n');
+  for (const who of board) fs.writeFileSync(path.join(coord, 'sessions', who), who + ' | x | y | z\n');
+  for (const f of stateFiles) fs.writeFileSync(path.join(state, f), '1');
+  return runRmt(['doctor'], { cwd: repo, env: env({ RMT_GH: fakeGh(path.dirname(repo), 0), COORD_DIR: coord, BROADCAST_STATE: state }) });
+}
+
+test('session with a pin and hook state raises no warning', () => {
+  const r = hookStateCase({ s1: 'alpha' }, ['s1.seen'], ['alpha']);
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /^WARN /m);
+  assert.match(r.stdout, /^OK   session hooks: all 1 board sessions/m);
+});
+
+test('session with a pin and no hook state warns without failing', () => {
+  const r = hookStateCase({ s1: 'alpha' }, [], ['alpha']);
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^WARN session hooks: alpha: no remontoire hook has run in this session; its harness is not loading the plugin hooks/m);
+});
+
+test('a name with a stale pin and a hooked pin raises no warning', () => {
+  const r = hookStateCase({ s0: 'alpha', s1: 'alpha' }, ['s1.seq'], ['alpha']);
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /^WARN /m);
+});
+
+test('pin for a session not on the board is ignored', () => {
+  const r = hookStateCase({ s1: 'ghost' }, [], []);
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /ghost/);
+});
