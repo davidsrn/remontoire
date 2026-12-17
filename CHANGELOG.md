@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- The Antigravity rules template (`.agents/rules/antigravity.md`) has a broadcast bullet: the agent runs `rmt broadcast status` at the start of each turn, at task boundaries and while waiting on subagents, and follows, acks and answers messages itself, so broadcasts still arrive when the host does not run the plugin hooks.
+- `rmt doctor` prints a `WARN <session>: no remontoire hook has run in this session ...` line (exit code unchanged) for each session on the coord board that has a pin under `<coord dir>/sids/` but no `.seen`, `.base` or `.seq` file in the broadcast state dir, meaning its harness is not loading the plugin hooks (no brief, broadcasts or commit guard). When every board session has run a hook, one `OK   session hooks` line says so.
+
 ## [1.7.1] - 2026-12-17
 
 ### Fixed
