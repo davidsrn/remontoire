@@ -79,6 +79,10 @@ Merged branches come from one `gh pr list --state merged` call, so only the 200 
 - Superseding: in the same write, untagged handoffs of other sessions that are not live (no fresh file under `<coord dir>/sessions/`) move to `state.archive`; they are recorded in `<coord dir>/handoffs.json`, together with the handoffs that were restored. A live session's handoff stays and that session gets one `ask` broadcast. `state.supersedeHandoffs: false` turns this off.
 - Signs off with `rmt coord bye` unless `--keep-coord` is passed. Exit codes: `0` success, `2` usage / >5 lines / missing identity on protected branch / lock timeout, `3` outside git repo.
 
+### rmt plan
+
+`rmt plan tick <id> [--note "<text>"] [--no-commit]`: ticks exactly one open `- [ ]` line in `state.plan`. `<id>` is anything `rmt start` accepts (`F10.3`, `T30`, `M21.62-T30`, `M21.62 T30`, or a branch name such as `feature/M21.62-T30-slug`) and matches the same lines as the PLAN tick reminder. One open match: the box becomes `- [x]`, `--note` appends ` (<text>)`, and it prints `ticked <line>`. Only already-ticked matches: prints `already ticked: <line>` (exit 0). No match: `no open PLAN line for <id>` (exit 1). A parent that still has open subtasks: prints `PLAN OPEN: <id> has <n> open subtask(s); tick them first` with their line numbers and exits 1. More than one open match, for example `T14` in two milestones: lists each candidate with its line number, asks for the milestone (`rmt plan tick M21.62-T30`), exits 1 and changes nothing. The write runs under the `plan-md` coord lock and commits `docs(plan): tick <id>` on the main checkout, skipped (and said so) when `state.plan` is git-ignored, on a protected branch not in `git.allowOnProtected`, or with `--no-commit`.
+
 ### rmt guard-commit
 
 `rmt guard-commit --msg-file <file>`: the check the `commit-msg` git hook runs. Exit 2 with the reason on stderr when the commit is not allowed on a protected branch, otherwise 0; any error exits 0.
