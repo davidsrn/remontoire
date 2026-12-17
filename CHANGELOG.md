@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- Usage is now shown on plain chat prompts: the `usage-context` hook adds the usage line once each time 5-hour usage reaches `usage.contextAt[1]`, `usage.contextAt[2]` and `usage.wrapUpAt` (80, 90 and 95 by default) per session and 5-hour window, and stays silent below the first. Before, a session that mostly talked with you could pass 90 % without a line. Hand-back prompts and autopilot sessions are unchanged.
+- `SendMessage` now goes through the `usage-context` hook, so resuming a finished worker shows the usage line and rules. It is never denied (the hook cannot tell a finished worker from a running one): what would deny an `Agent` launch is added as context instead, `models.forceEffort` is not checked, and messages to other sessions (`local_...`) get nothing.
+
 ## [1.7.0] - 2026-12-17
 
 ### Added
