@@ -98,7 +98,25 @@ test('rmt land', async (t) => {
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 1);
     assert.match(r.stderr, /rmt land: failed: git merge/);
+    assert.match(r.stderr, /conflicts: f\.txt/);
+    assert.match(r.stderr, /The merge was aborted/);
+    assert.strictEqual(g(s.repo, 'status', '--porcelain', '--untracked-files=no'), '');
+    assert.ok(!fs.existsSync(path.join(s.repo, '.git', 'MERGE_HEAD')));
     assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('local --run leaves a merge someone else started alone', () => {
+    const s = setup({ git: { mode: 'local' } });
+    g(s.repo, 'checkout', '-b', 'other');
+    fs.writeFileSync(path.join(s.repo, 'o.txt'), 'o\n');
+    g(s.repo, 'add', '-A');
+    g(s.repo, 'commit', '-m', 'other');
+    g(s.repo, 'checkout', 'main');
+    g(s.repo, 'merge', '--no-ff', '--no-commit', 'other');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 1);
+    assert.ok(fs.existsSync(path.join(s.repo, '.git', 'MERGE_HEAD')));
+    assert.ok(fs.existsSync(path.join(s.repo, 'o.txt')));
   });
 
   await t.test('local --run never pushes to origin', () => {
