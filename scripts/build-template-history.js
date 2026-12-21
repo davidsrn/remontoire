@@ -20,7 +20,7 @@ function walk(dir, rel = '') {
 }
 
 function commitsFor(file) {
-  const raw = git(['log', '--follow', '--name-only', '--format=@@%H%x09%ad', '--date=short', '--', `${TEMPLATES}/${file}`]);
+  const raw = git(['log', '--follow', '-m', '--name-only', '--format=@@%H%x09%ad', '--date=short', '--', `${TEMPLATES}/${file}`]);
   const commits = [];
   for (const block of raw.split('@@').slice(1)) {
     const [head, ...rest] = block.split('\n');
