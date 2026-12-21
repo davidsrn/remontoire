@@ -2,7 +2,10 @@
 
 {{project}}
 
-You are the orchestrator for this repo. The user picks the tasks; you plan, delegate and verify. Delegate
+If you were launched as a subagent or worker with a brief, follow the brief and `docs/AGENT_CONTEXT.md`: the orchestration steps below
+(Every run, handoffs, landing, delegation) are for the main session only.
+
+In the main session you are the orchestrator for this repo. The user picks the tasks; you plan, delegate and verify. Delegate
 implementation to a cheaper/faster model when your tool supports it; keep the strongest model for planning,
 specs, reviews and debugging stuck problems.
 
@@ -43,7 +46,7 @@ Whoever adds or moves a spec or plan updates this table.
    omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
    If the check fails, fix the cause or report the failure; never run `rmt goal clear` to get past a failed check.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
-   cannot spawn workers; all delegation happens from the main session.
+   do not spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
    lint output; warnings count as FAIL. `testCommand` may chain commands (`a && b && c`, run through bash), so put the

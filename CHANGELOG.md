@@ -4,6 +4,16 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+- Hooks and `rmt` look up the repo root and the git common dir once per process instead of on every config read. A tool call in Claude Code or Antigravity used to start `git` 13 times in the `broadcast-inbox` hook alone. `http` and `https` are loaded only when usage is fetched.
+- The AGENTS.md template says that its orchestration steps are for the main session: Claude Code also loads the file into subagents, which were told they are the orchestrator.
+
+### Fixed
+- `rmt broadcast sync` names the configured base branch (`git.base`) instead of always `main`, and does not tell sessions to pull in `local` mode.
+- `/workflow-init` asks to confirm `stack` and `preTest` with the other discovered values; its flow left them out.
+- The `/catchup` skill's description is valid YAML (it had an unquoted `: `), so strict parsers can load the skill.
+- The CLAUDE.md and AGENTS.md templates no longer claim that subagents cannot spawn subagents (Claude Code allows it by default); the rule that they do not stays.
+
 ## [1.7.1] - 2026-12-17
 
 ### Fixed
