@@ -91,6 +91,8 @@ A tag in PLAN.md wins; otherwise the main session classifies without spawning a 
 
 A good brief is self-contained. It starts with "Read docs/AGENT_CONTEXT.md first", names the exact files and spec sections, gives the gate command, and asks for a report in the schema in AGENT_CONTEXT.md. The worker's report has a fixed shape: Status (`DONE`, `DONE_WITH_CONCERNS`, `BLOCKED` or `NEEDS_CONTEXT`), commits, the gate command and its one-line result, and concerns.
 
+Workers run only the tests for what they changed while they work, and the full test command once at the end. They list other work they notice under concerns instead of doing it.
+
 Do not take `DONE` at face value. The main session runs the gate itself. A gate passes only with 0 failures and 0 warnings in test, build and lint output; a warning counts as a failure. Then the `reviewer` reviews the diff in code-review mode and answers `PASS` or `FAIL` with findings, most serious first.
 
 If you enabled the optional `re-reviewer`, a small fix round (a diff under about 100 lines with no new files) goes to it instead. It marks each open finding `ADDRESSED` or `NOT ADDRESSED`. Larger or riskier fixes go back to the `reviewer`.
@@ -99,6 +101,7 @@ Limits that keep this from looping:
 
 - At most 3 fix rounds per gate. If the gate or review is still red after 3 rounds in a row, the session stops instead of trying another round or a new approach. It writes a blocking entry in QUESTIONS.md with the gate, the last findings, what each round tried and the approach it would try next, sets STATUS.md to `BLOCKED`, and ends the run.
 - Exception: a reviewer may end a FAIL report with `READY_AFTER_FIXES: <list>`, but only when every blocking finding is mechanical and its exact fix is fully specified. If round 3 is red with that line, the session applies exactly the listed fixes, re-runs the gate and, if it passes, treats the review as passed without a 4th review round, logging one line in DECISIONS.md. If the gate fails or any finding is not on the list, the rule above applies.
+- A review finding that is wrong can be dropped, but only with evidence and a line in DECISIONS.md; it then does not count as red. A failing gate can never be dropped, and with merge policy `auto` the reviewer must still give `PASS`.
 - If the same build or test error repeats twice, stop delegating and debug it in the main session.
 
 To save context, workers send build and test output to a file and bring back only the tail or the error lines.

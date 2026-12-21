@@ -19,6 +19,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - The AGENTS.md template says that its orchestration steps are for the main session: Claude Code also loads the file into subagents, which were told they are the orchestrator.
 - The Claude Code worker agents (`implementer`, `reviewer`, `re-reviewer`) set `omitClaudeMd: true`, so they no longer load `CLAUDE.md` and `AGENTS.md` (Claude Code 2.1.271 or later; older versions still load them). This also leaves out `~/.claude/CLAUDE.md`. If you added project rules to `AGENTS.md` that workers need, copy them to `docs/AGENT_CONTEXT.md`.
 - The reviewer agents have no 15-line reply limit any more: one line per finding, minor ones grouped.
+- Worker rules (`docs/AGENT_CONTEXT.md`): run only the tests for the change while working and the full test command once at the end, and list other work noticed instead of doing it.
+- The AGENTS.md template lets the main session drop a review finding that is wrong, with evidence and a line in DECISIONS.md, and says to re-run a passed gate only when the code has changed.
+- A subagent that gets a message from another session is told to carry on when the request is wrong or does not fit its brief.
 
 ### Fixed
 - `rmt broadcast sync` names the configured base branch (`git.base`) instead of always `main`, and does not tell sessions to pull in `local` mode.
