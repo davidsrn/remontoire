@@ -127,6 +127,15 @@ Those docs commits follow a fixed order so the base branch never claims more tha
 
 Run `rmt land` (or `/rmt:land`) from the task branch worktree and follow what it prints. It behaves by `git.mode`. The [command reference](09-reference.md#rmt-land) has the details.
 
+Before it pushes or merges anything, it checks the branch:
+
+- **Secrets.** If any commit on the branch adds something that looks like a key, landing stops, even if a later commit removes it: the old commit would still be pushed or merged. See `guard.secrets` in [Configuration](07-configuration.md#guard).
+- **Conflicts.** It asks git which files would conflict with the base, without touching a checkout (git 2.38 or later). In `local` mode it stops; in `pr` and `gitflow` modes it prints `CONFLICTS: ...` and still pushes.
+- **A base that moved on.** `BEHIND BASE: ...` means two green branches could still break each other: merge the base in and run the checks again.
+- **Tests that went away.** `TESTS SKIPPED: ...` and `FEWER TESTS: ...` point at new skip or only markers and at branches that remove more tests than they add. They are heuristics and never stop a landing.
+
+`rmt status --catchup` lists task branches that conflict with the base or with each other (`conflicts:`), so you can see it before landing.
+
 ### pr
 
 `rmt land` pushes the branch and runs `gh pr create --base <base> --fill`, or reports the existing PR. It needs an `origin` remote and an authenticated `gh`; without them it prints the manual commands.
@@ -146,7 +155,7 @@ git -C <main checkout> merge --no-ff <branch>
 git -C <main checkout> worktree remove <worktree>
 ```
 
-`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses. If the merge conflicts, it lists the files and aborts the merge, so the main checkout is left as it was: merge the base into the task branch, fix the conflict there and run it again.
+`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses. If the branch conflicts, it lists the files and merges nothing: merge the base into the task branch, fix the conflict there and run it again. A merge that fails for another reason (a hook, for example) is aborted, so the main checkout is left as it was. When the coordination board is in use, `--run` holds the `land` lock, so two sessions never merge at the same time.
 
 ### Cleaning up
 
