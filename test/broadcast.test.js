@@ -219,6 +219,7 @@ test('say wording: agent-sent is attributed, terminal-sent is the user', () => {
   assert.doesNotMatch(agent, /Message from the user/);
   const sub = message({ id: 1, cmd: 'say', text: 'do x', from: 'peer', fromSid: 's1' }, true, T);
   assert.match(sub, /another agent, not the user/);
+  assert.match(sub, /otherwise carry on and mention it in your report/);
   assert.doesNotMatch(sub, /Message from the user/);
   const user = message({ id: 1, cmd: 'say', text: 'do x', from: 'peer', fromSid: '' }, false, T);
   assert.match(user, /Message from the user: do x/);
