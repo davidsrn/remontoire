@@ -1,6 +1,6 @@
 ---
 name: catchup
-description: Short start-of-session catch-up: what the last session did, where things stand, what is next
+description: Short start-of-session catch-up with what the last session did, where things stand and what is next
 ---
 1. Run `rmt status --catchup` (if `rmt` is not on PATH, run `node "<plugin-root>/bin/rmt" status --catchup` — `../../bin/rmt` relative to this `SKILL.md`; only if that also fails, read `STATUS.md` and run `git status --short` directly and note "`rmt` not on PATH").
 2. Print plain text, no tables, exactly these three labelled lines plus up to two extra Next items:
