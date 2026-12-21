@@ -14,6 +14,9 @@ test('keepalive', async (t) => {
   await t.test('keepalive: stop with no background tasks stays quiet', async () => {
     assert.strictEqual((await ka('Stop', { background_tasks: [] })).code, 0);
   });
+  await t.test('keepalive: does not wait in claude -p', async () => {
+    assert.strictEqual((await ka('Stop', BG, 'pm', { ...env, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' })).code, 0);
+  });
   await t.test('keepalive: finished tasks do not count', async () => {
     assert.strictEqual((await ka('Stop', { background_tasks: [{ id: 'b', status: 'completed' }] })).code, 0);
   });

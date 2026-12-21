@@ -12,6 +12,8 @@ function detectHost() {
 
 const host = detectHost();
 const isAgy = host === 'antigravity';
+// claude -p does not exit while a background Stop hook is still waiting.
+const headless = process.env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli';
 
 function readStdin(cb) {
   let raw = '';
@@ -102,4 +104,4 @@ function allow(ev) {
   return '';
 }
 
-module.exports = { host, isAgy, readStdin, disabled, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject, noop, inject, deny, allow };
+module.exports = { host, isAgy, headless, readStdin, disabled, eventName, sessionId, cwdOf, commandOf, agyNoop, agyInject, noop, inject, deny, allow };
