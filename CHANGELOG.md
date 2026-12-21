@@ -4,6 +4,12 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- Secret scan: the `commit-msg` git hook refuses a commit that adds a key with a known format (AWS, GitHub, Anthropic, OpenAI, private key blocks and others), and `rmt land` refuses a branch with one anywhere in its commits. The key itself is never printed. On by default, also in repos that already have the hook. `guard.secrets: false` turns it off, `guard.secretsAllow` lists globs to skip, and `rmt:allow-secret` on a line allows that line.
+- `rmt land` checks the branch before it pushes or merges: `CONFLICTS:` with the base (git 2.38 or later), `BEHIND BASE:`, `TESTS SKIPPED:` for new skip or only markers and `FEWER TESTS:`. `local --run` stops on a conflict before touching the main checkout. In `pr` and `gitflow` modes it now runs `git fetch origin <base>` first.
+- `rmt land --run` holds a `land` lock while it merges, when the coordination board is in use.
+- `rmt status --catchup` lists task branches that conflict with the base or with each other.
+
 ### Changed
 - Hooks and `rmt` look up the repo root and the git common dir once per process instead of on every config read. A tool call in Claude Code or Antigravity used to start `git` 13 times in the `broadcast-inbox` hook alone. `http` and `https` are loaded only when usage is fetched.
 - The AGENTS.md template says that its orchestration steps are for the main session: Claude Code also loads the file into subagents, which were told they are the orchestrator.
@@ -15,7 +21,7 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `/workflow-init` asks to confirm `stack` and `preTest` with the other discovered values; its flow left them out.
 - The `/catchup` skill's description is valid YAML (it had an unquoted `: `), so strict parsers can load the skill.
 - A working session no longer loses its locks to `rmt coord prune`. `claim`, `wait` and `with` now refresh the session's board entry like `beat` does, and the `broadcast-inbox` hook refreshes it on prompts and tool calls (at most once a minute). Before, a session older than `coord.staleHours` that never ran `beat` was pruned with its locks, even one claimed seconds earlier.
-- `rmt land --run` aborts the merge when it conflicts and names the files, instead of leaving the main checkout mid-merge. A merge that was already in progress is not touched.
+- `rmt land --run` no longer leaves the main checkout mid-merge when the merge fails: a conflict is found before merging, and any other failed merge is aborted. A merge that was already in progress is not touched.
 - `guard-protected-commit` also checks commands inside `sh -c`, `bash -c`, `eval`, `xargs` and `pwsh -Command`, follows `cd`, and counts files that `git add` or `git rm` stages in the same command as the commit.
 - The CLAUDE.md and AGENTS.md templates no longer claim that subagents cannot spawn subagents (Claude Code allows it by default); the rule that they do not stays.
 
