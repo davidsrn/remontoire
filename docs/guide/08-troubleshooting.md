@@ -11,7 +11,7 @@ rmt doctor
 Each line starts with `OK` or `FAIL`. The command exits 1 if any line fails. Some lines are skipped when they do not apply.
 
 ```
-OK   node: 20.11.1
+OK   node: 22.11.0
 OK   git repo: /home/you/acme-api
 OK   config: mode pr
 OK   base branch: main
@@ -27,7 +27,7 @@ OK   multi-repo: off
 
 ### node
 
-`FAIL node: 16.20.0 (need >= 18)`. remontoire needs Node 18 or newer and nothing else from npm. Install a current Node and make sure `node --version` in the shell the host uses prints it.
+`FAIL node: 20.11.1 (need >= 22)`. remontoire needs Node 22 or newer and nothing else from npm. Install a current Node and make sure `node --version` in the shell the host uses prints it.
 
 ### git repo
 
