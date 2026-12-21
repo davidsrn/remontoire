@@ -53,6 +53,12 @@ test('broadcast-inbox', async (t) => {
     assert.strictEqual(r.out, '');
     assert.strictEqual(r.code, 0);
   });
+  await t.test('broadcast: no listener in claude -p, messages still arrive on tool calls', async () => {
+    const P = { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' };
+    assert.strictEqual((await hook('broadcast-inbox', { hook_event_name: 'Stop', session_id: 'b1', cwd: repo }, { ...env, ...P }, 10000)).code, 0);
+    rmt(['say', 'print mode']);
+    assert.match((await inbox('PostToolUse', 'b1', {}, P)).out, /print mode/);
+  });
   await t.test('broadcast: BROADCAST_STATE holds per-session seen state', async () => {
     assert.ok(fs.existsSync(path.join(env.BROADCAST_STATE, 'b1.seen')));
     assert.ok(lastId());

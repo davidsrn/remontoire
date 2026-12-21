@@ -20,7 +20,7 @@ const BLANK = {
 
 function hook(name, input, env = {}, timeoutMs) {
   return new Promise((resolve) => {
-    const p = spawn('node', [path.join(ROOT, 'hooks', name + '.js')], { env: { ...process.env, ...env } });
+    const p = spawn('node', [path.join(ROOT, 'hooks', name + '.js')], { env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: '', ...env } });
     let out = '';
     let timer = null;
     if (timeoutMs) {

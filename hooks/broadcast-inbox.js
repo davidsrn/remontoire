@@ -93,6 +93,7 @@ readStdin((raw) => {
       process.stdout.write(m ? JSON.stringify({ decision: 'continue', reason: m }) : '{"decision":"allow"}');
       return;
     }
+    if (io.headless) return noop();
     const tick = () => {
       try {
         if (rd(seqF) !== seq) { clearInterval(timer); return; }

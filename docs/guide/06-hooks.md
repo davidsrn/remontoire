@@ -75,7 +75,7 @@ Delivers messages sent with `rmt broadcast` or `/broadcast` ([04-coordination.md
 - `SessionStart`: records the newest message as already seen, so a new session is not told to act on an old `byebye`.
 - `UserPromptSubmit` and `PostToolUse`: delivers any unseen message to the main session, as prompt text or tool context.
 - `UserPromptSubmit` and `PostToolUse` also refresh the session's entry on the coordination board, at most once a minute.
-- `Stop`: polls every 5 seconds (`BROADCAST_POLL_SECONDS`) while the session is idle, and wakes it when a message arrives.
+- `Stop`: polls every 5 seconds (`BROADCAST_POLL_SECONDS`) while the session is idle, and wakes it when a message arrives. Not in `claude -p`, which would not exit while the hook waits.
 - Subagents get their own seen-state and receive only `byebye`, `pause` and `say`, told to stop at the next safe point and report.
 
 Messages expire: `byebye` after its minutes plus 30, everything else after 60 minutes.

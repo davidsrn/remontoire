@@ -20,7 +20,7 @@ This runs the zero-warning test runner (`scripts/run-tests.js`). It must pass wi
 claude plugin eval . --scaffold --allow-tools Bash --ablation none --no-publish
 ```
 
-Each case runs 3 times. Add `--case <name>` for one case, `--runs 1` for a quick look and `--max-cost-usd <n>` for a cap. This needs Claude Code 2.1.269 or later, and `guard-deny-obeyed` needs a sandbox for Bash (on Linux: `bubblewrap` and `socat`). `--scaffold` runs the `fixture.sh` files as you. Leave out `--ablation none` to compare with a run without the plugin, at twice the cost. Results go to `evals/results/`, which git ignores. A case whose fixture has a `.remontoire.json` must turn off the `broadcast-inbox` hook in it: that hook keeps `claude -p` from exiting, and the run would time out.
+Each case runs 3 times. Add `--case <name>` for one case, `--runs 1` for a quick look and `--max-cost-usd <n>` for a cap. This needs Claude Code 2.1.269 or later, and `guard-deny-obeyed` needs a sandbox for Bash (on Linux: `bubblewrap` and `socat`). `--scaffold` runs the `fixture.sh` files as you. Leave out `--ablation none` to compare with a run without the plugin, at twice the cost. Results go to `evals/results/`, which git ignores. A case whose fixture has a `.remontoire.json` must turn off the `broadcast-inbox` hook in it: when the evals are started from inside another Claude session, that hook keeps `claude -p` from exiting and the run times out.
 
 ## Branches
 
