@@ -1,5 +1,6 @@
 const MARK = '[autopilot-resume]';
 const MSG = MARK + ' The 5h usage window has reset. Continue the plan unattended: check git status and running workers, re-read STATUS.md and PLAN.md as in AGENTS.md "Every run", then pick up where the handoff left off.\n';
+const NO_PROGRESS = 'Nothing in the repo changed since the last wake. If you are stuck, write what blocks you to QUESTIONS.md and set STATUS.md line 1 to BLOCKED. If nothing changes this time either, autopilot will not wake you again.\n';
 
 let raw = '';
 process.stdout.on('error', () => {});
@@ -43,6 +44,9 @@ process.stdin.on('end', async () => {
     const marker = path.join(ap.DIR, sid + '.usage-paused');
     if (input.hook_event_name === 'UserPromptSubmit' && !/<task-notification>|Subagent hand-back/.test(input.prompt || '') && !String(input.prompt || '').includes(MARK)) {
       try { fs.unlinkSync(marker); } catch (e) {}
+      if (!/\[(cache-keepalive|broadcast [\w-]+ [^\]]+)\]/.test(input.prompt || '')) {
+        try { fs.unlinkSync(path.join(ap.DIR, sid + '.progress')); } catch (e) {}
+      }
     }
     if (input.hook_event_name !== 'Stop' || !ap.isOn(sid)) return;
     const budget = require('../lib/budget');
@@ -50,7 +54,12 @@ process.stdin.on('end', async () => {
     const done = () => !!require('../lib/goal').readGoal(sid)?.doneAt;
     if (done()) return;
     const { usageState } = require('../lib/usage');
+    const events = require('../lib/events');
+    const { fireNotify, pendingTasks } = require('../lib/notify');
+    const busy = pendingTasks(input.background_tasks).length > 0;
     const waitReset = (u) => {
+      const until = new Date(Math.round(new Date(u.five_hour.resets_at).getTime() / 60000) * 60000).toISOString();
+      if (events.last(sid, 'pause')?.until !== until) events.log(cwd, sid, 'pause', { until });
       const ms = ap.msUntilReset(u.five_hour, L.padMs);
       const mine = new Date().toISOString();
       logWake({ scheduledAt: mine, fireAt: new Date(Date.now() + ms).toISOString(), firedAt: undefined, cancelledAt: undefined, reason: undefined });
@@ -70,10 +79,17 @@ process.stdin.on('end', async () => {
           const now = s.data;
           if (ap.pct(now.seven_day) >= L.limit7d || (await spent(now)) || done()) return late('weekly limit, budget spent or goal done');
           if (loadSeq(f) !== seq) return late('superseded by a later hook run');
+          const same = require('../lib/progress').check(cwd, sid, busy);
+          if (same >= 2) {
+            late('no progress after two wakes');
+            events.log(cwd, sid, 'stalled');
+            return await fireNotify(cwd, sid, 'stalled', mine);
+          }
           fs.writeFileSync(f, String(seq + 1));
+          events.log(cwd, sid, 'wake');
           logWake({ firedAt: new Date().toISOString() });
           try { fs.unlinkSync(pauseFile); } catch (e) {}
-          process.stderr.write(MSG);
+          process.stderr.write(same ? MSG + NO_PROGRESS : MSG);
           process.exitCode = 2;
         } catch (e) {}
       }, ms);
@@ -90,6 +106,7 @@ process.stdin.on('end', async () => {
           if (ap.pct(d.five_hour) >= L.limit5h && d.five_hour.resets_at) return waitReset(d);
           if (loadSeq(f) !== seq || !ap.isOn(sid)) return;
           fs.writeFileSync(f, String(seq + 1));
+          events.log(cwd, sid, 'wake');
           process.stderr.write(MARK + ' Usage endpoint answering again. Continue the plan unattended: check git status and running workers, re-read STATUS.md and PLAN.md as in AGENTS.md "Every run", then pick up where the handoff left off.\n');
           process.exitCode = 2;
           return;

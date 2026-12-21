@@ -272,3 +272,22 @@ test('onStop ignores deleted-but-unpruned worktrees and Stop hook timeout covers
   assert.ok(claudeStopNotify && claudeStopNotify.timeout >= 70);
   assert.ok(agyStopNotify && agyStopNotify.timeout >= 70);
 });
+
+test('a turn that ends on an API error runs onNotify once an hour per error, and never onStop', () => {
+  const t = setup();
+  fs.writeFileSync(
+    path.join(t.repo, '.remontoire.local.json'),
+    JSON.stringify({ onNotify: hookCmd('RMT_TEST_NOTIFY_LOG'), onStop: hookCmd('RMT_TEST_STOP_LOG') })
+  );
+  const fail = (x) => runStopHook({ hook_event_name: 'StopFailure', cwd: t.repo, session_id: 's1', error: 'server_error', ...x }, t.env);
+  fail({ agent_id: 'w' });
+  assert.strictEqual(readRecords(t.notifyLog).length, 0);
+  assert.strictEqual(fail({}).code, 0);
+  fail({ error: 'billing_error' });
+  const recs = readRecords(t.notifyLog);
+  assert.deepStrictEqual(recs.map((r) => r.reason), ['error', 'error']);
+  assert.strictEqual(recs[0].sid, 's1');
+  assert.strictEqual(readRecords(t.stopLog).length, 0);
+  const evs = readRecords(path.join(t.apDir, 's1.events.jsonl'));
+  assert.deepStrictEqual(evs.map((e) => e.ev + ':' + e.error), ['error:server_error', 'error:billing_error']);
+});

@@ -6,7 +6,9 @@ readStdin(async (raw) => {
     if (io.host !== 'claude' && !isAgy) return process.stdout.write(io.noop('Stop', raw));
     if (io.disabled(raw)) return;
     const input = JSON.parse(raw);
-    await require('../lib/notify').evaluateStop(input, { isAgy });
+    const notify = require('../lib/notify');
+    if (input.hook_event_name === 'StopFailure') await notify.evaluateFailure(input);
+    else await notify.evaluateStop(input, { isAgy });
   } catch (e) {}
   process.stdout.write(io.noop('Stop', raw));
 });

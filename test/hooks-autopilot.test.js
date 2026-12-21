@@ -46,6 +46,60 @@ test('autopilot-resume', async (t) => {
   });
 });
 
+test('autopilot-resume: stops waking a session that makes no progress', async (t) => {
+  const repo = repoWithConfig();
+  const dir = path.join(tmpRoot(), 'ap');
+  fs.mkdirSync(dir, { recursive: true });
+  const log = path.join(tmpRoot(), 'notify.txt');
+  const env = { ...BLANK, AUTOPILOT_DIR: dir, AUTOPILOT_PAD_SECONDS: '0', AUTOPILOT: '', LOG: log.replace(/\\/g, '/'), RMT_ON_NOTIFY: 'echo "$RMT_STOP_REASON" >> "$LOG"' };
+  const run = (ev, sid, x = {}) => hook('autopilot-resume', { hook_event_name: ev, session_id: sid, cwd: repo, ...x }, { ...env, RMT_USAGE_JSON: use(85, 10, 1) });
+  const evs = (sid) => fs.readFileSync(path.join(dir, sid + '.events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).ev);
+  const WARN = /Nothing in the repo changed since the last wake/;
+  fs.writeFileSync(path.join(dir, 's1'), '');
+  fs.writeFileSync(path.join(dir, 's2'), '');
+
+  await t.test('first wake has no warning', async () => {
+    const r = await run('Stop', 's1');
+    assert.strictEqual(r.code, 2);
+    assert.doesNotMatch(r.out, WARN);
+  });
+  await t.test('second wake without a change warns, a new handoff does not count', async () => {
+    fs.writeFileSync(path.join(repo, 'STATUS.md'), 'IN_PROGRESS\nHANDOFF: still paused\n');
+    const r = await run('Stop', 's1');
+    assert.strictEqual(r.code, 2);
+    assert.match(r.out, WARN);
+  });
+  await t.test('third time it does not wake, logs and notifies', async () => {
+    const r = await run('Stop', 's1');
+    assert.strictEqual(r.code, 0, r.out);
+    assert.strictEqual(evs('s1').pop(), 'stalled');
+    assert.strictEqual(fs.readFileSync(log, 'utf8').trim(), 'stalled');
+    assert.match(JSON.parse(fs.readFileSync(path.join(dir, 's1.wake'), 'utf8')).reason, /no progress/);
+  });
+  await t.test('a prompt from the user starts over', async () => {
+    await run('UserPromptSubmit', 's1', { prompt: 'go on' });
+    const r = await run('Stop', 's1');
+    assert.strictEqual(r.code, 2);
+    assert.doesNotMatch(r.out, WARN);
+  });
+  await t.test('its own wake message and a keepalive do not start over', async () => {
+    await run('UserPromptSubmit', 's1', { prompt: '[autopilot-resume] The 5h usage window has reset.' });
+    await run('UserPromptSubmit', 's1', { prompt: '[cache-keepalive] reply ok' });
+    assert.match((await run('Stop', 's1')).out, WARN);
+  });
+  await t.test('an edited file counts as progress', async () => {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'changed\n');
+    const r = await run('Stop', 's1');
+    assert.strictEqual(r.code, 2);
+    assert.doesNotMatch(r.out, WARN);
+  });
+  await t.test('running background tasks count as progress', async () => {
+    const x = { background_tasks: [{ id: 'a', status: 'running' }] };
+    await run('Stop', 's2', x);
+    assert.doesNotMatch((await run('Stop', 's2', x)).out, WARN);
+  });
+});
+
 test('autopilot-compact', async (t) => {
   const dir = path.join(tmpRoot(), 'ap');
   fs.mkdirSync(dir, { recursive: true });
