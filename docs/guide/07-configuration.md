@@ -60,6 +60,8 @@ rmt config unset usage.sessionUsd
 | Key | Default | What it changes | When to change it |
 |---|---|---|---|
 | `guard.protectConfigs` | `false` | Denies agent edits to an existing lint or format config file (Claude Code only). `true` uses the default globs: `.eslintrc*`, `eslint.config.*`, `.prettierrc*`, `prettier.config.*`, `biome.json`, `biome.jsonc`, `ruff.toml`, `.ruff.toml`, `.flake8`, `.stylelintrc*`, `stylelint.config.*` and `.editorconfig`, at any depth. A list of globs, relative to the repo root, replaces the default list. Creating a new file is allowed. Set a list with JSON: `rmt config set guard.protectConfigs '["tsconfig.json"]'`. | Agents keep loosening lint rules to get a check to pass. |
+| `guard.secrets` | `true` | Stops a commit, and `rmt land`, that adds a key with a known format: AWS, GitHub, GitLab, Anthropic, OpenAI, Google, Slack, Stripe live, npm, SendGrid, or a private key block. The message names the file, line and kind, never the key. Commits are checked by the `commit-msg` git hook. | Another scanner already does this. |
+| `guard.secretsAllow` | `[]` | Globs, relative to the repo root, of files the secret scan skips. For a single line, put `rmt:allow-secret` in a comment on it. | Test fixtures contain fake keys. |
 
 ## hooks
 
