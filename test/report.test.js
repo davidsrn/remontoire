@@ -26,12 +26,11 @@ function setup() {
 
 test('report: events of this repo, commits, plan ticks, open questions and usage', () => {
   const { repo, dir, rmt } = setup();
-  const root = fs.realpathSync(repo);
-  const main = path.dirname(path.resolve(repo, execFileSync('git', ['-C', repo, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim()));
+  const main = fs.realpathSync.native(repo);
   const ev = (o) => JSON.stringify({ at: new Date().toISOString(), sid: 's1', repo: main, ...o }) + '\n';
   fs.writeFileSync(
     path.join(dir, 's1.events.jsonl'),
-    ev({ ev: 'wake' }) + 'broken\n' + ev({ ev: 'error', error: 'server_error' }) + ev({ ev: 'stalled', repo: root + '-other' }) + ev({ ev: 'notify', reason: 'goal', at: new Date(Date.now() - 2 * 86400000).toISOString() })
+    ev({ ev: 'wake' }) + 'broken\n' + ev({ ev: 'error', error: 'server_error' }) + ev({ ev: 'stalled', repo: main + '-other' }) + ev({ ev: 'notify', reason: 'goal', at: new Date(Date.now() - 2 * 86400000).toISOString() })
   );
   const r = rmt([]);
   assert.strictEqual(r.code, 0, r.stderr);
@@ -41,6 +40,14 @@ test('report: events of this repo, commits, plan ticks, open questions and usage
   assert.match(r.stdout, /^plan: 1 ticked, 1 open\n {2}T2 second$/m);
   assert.match(r.stdout, /^questions: 1 open\n {2}- Which region\?$/m);
   assert.match(r.stdout, /^5h: 12%$/m);
+});
+
+test('report: finds events logged through another path to the same repo', () => {
+  const { repo, dir, rmt } = setup();
+  const link = path.join(tmpRoot(), 'link');
+  fs.symlinkSync(repo, link, 'junction');
+  execFileSync('node', ['-e', 'require(process.argv[1]).log(process.argv[2], "s1", "wake")', path.resolve(__dirname, '..', 'lib', 'events.js'), link], { env: { ...process.env, AUTOPILOT_DIR: dir } });
+  assert.match(rmt([]).stdout, /^sessions: 1 event$/m);
 });
 
 test('report: --since widens the period and rejects a bad value', () => {
