@@ -146,7 +146,7 @@ git -C <main checkout> merge --no-ff <branch>
 git -C <main checkout> worktree remove <worktree>
 ```
 
-`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses.
+`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses. If the merge conflicts, it lists the files and aborts the merge, so the main checkout is left as it was: merge the base into the task branch, fix the conflict there and run it again.
 
 ### Cleaning up
 
