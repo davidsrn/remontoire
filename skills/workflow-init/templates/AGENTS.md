@@ -15,7 +15,7 @@ specs, reviews and debugging stuck problems.
 | Specs | `docs/specs/` | Design docs and rubrics (template: `docs/specs/_TEMPLATE.md`) |
 | Plan | `PLAN.md` | Task checklist and effort tags |
 | State | `STATUS.md` (older lines in `{{archive}}`), `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
-| Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema |
+| Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema. Workers may not see this file: project rules they need go there |
 | Config | `.remontoire.json` | Git mode, effort routing, thresholds |
 
 Whoever adds or moves a spec or plan updates this table.
