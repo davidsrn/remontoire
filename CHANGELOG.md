@@ -14,6 +14,9 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt broadcast sync` names the configured base branch (`git.base`) instead of always `main`, and does not tell sessions to pull in `local` mode.
 - `/workflow-init` asks to confirm `stack` and `preTest` with the other discovered values; its flow left them out.
 - The `/catchup` skill's description is valid YAML (it had an unquoted `: `), so strict parsers can load the skill.
+- A working session no longer loses its locks to `rmt coord prune`. `claim`, `wait` and `with` now refresh the session's board entry like `beat` does, and the `broadcast-inbox` hook refreshes it on prompts and tool calls (at most once a minute). Before, a session older than `coord.staleHours` that never ran `beat` was pruned with its locks, even one claimed seconds earlier.
+- `rmt land --run` aborts the merge when it conflicts and names the files, instead of leaving the main checkout mid-merge. A merge that was already in progress is not touched.
+- `guard-protected-commit` also checks commands inside `sh -c`, `bash -c`, `eval`, `xargs` and `pwsh -Command`, follows `cd`, and counts files that `git add` or `git rm` stages in the same command as the commit.
 - The CLAUDE.md and AGENTS.md templates no longer claim that subagents cannot spawn subagents (Claude Code allows it by default); the rule that they do not stays.
 
 ## [1.7.1] - 2026-12-17
