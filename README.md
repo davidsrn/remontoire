@@ -8,7 +8,7 @@ remontoire keeps AI coding agent sessions resumable, reviewable and safe to run 
 
 A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
 
-Requires Node >= 18 (standard library only, no npm install of dependencies) and git. `gh` is needed for the `pr` and `gitflow` modes.
+Requires Node >= 22 (standard library only, no npm install of dependencies) and git. `gh` is needed for the `pr` and `gitflow` modes.
 
 ## How it differs from other tools
 
