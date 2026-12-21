@@ -2,3 +2,4 @@ node_modules/
 worktrees/
 .coord/
 .superpowers/
+evals/results/
