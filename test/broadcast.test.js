@@ -56,6 +56,22 @@ test('byebye in local mode never mentions push', () => {
   assert.match(pr, /branch pushed/);
 });
 
+test('sync names the configured base branch and never pulls in local mode', () => {
+  const { tmpRepo } = require('./helpers');
+  const { message } = require('../lib/broadcast');
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { base: 'develop' } }));
+  const m = message({ id: 5, cmd: 'sync', text: '' }, false, repo);
+  assert.match(m, /develop moved on origin/);
+  assert.match(m, /`git pull --ff-only` on develop, merge develop into/);
+  assert.doesNotMatch(m, /main/);
+  const local = tmpRepo();
+  fs.writeFileSync(path.join(local, '.remontoire.json'), JSON.stringify({ git: { mode: 'local' } }));
+  const l = message({ id: 6, cmd: 'sync', text: '' }, false, local);
+  assert.doesNotMatch(l, /pull|origin/);
+  assert.match(l, /merge main into your task branch/);
+});
+
 test('status shows ack', () => {
   const { rmt, lastId } = setup();
   rmt(['byebye', '10']);
