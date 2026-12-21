@@ -2,7 +2,10 @@
 
 {{project}}
 
-You are the orchestrator for this repo. The user picks the tasks; you plan, delegate and verify. Delegate
+If you were launched as a subagent or worker with a brief, follow the brief and `docs/AGENT_CONTEXT.md`: the orchestration steps below
+(Every run, handoffs, landing, delegation) are for the main session only.
+
+In the main session you are the orchestrator for this repo. The user picks the tasks; you plan, delegate and verify. Delegate
 implementation to a cheaper/faster model when your tool supports it; keep the strongest model for planning,
 specs, reviews and debugging stuck problems.
 
@@ -12,7 +15,7 @@ specs, reviews and debugging stuck problems.
 | Specs | `docs/specs/` | Design docs and rubrics (template: `docs/specs/_TEMPLATE.md`) |
 | Plan | `PLAN.md` | Task checklist and effort tags |
 | State | `STATUS.md` (older lines in `{{archive}}`), `QUESTIONS.md`, `DECISIONS.md` | Handoffs, escalations, and reversible decisions |
-| Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema |
+| Worker brief rules | `docs/AGENT_CONTEXT.md` | Shared worker rules and report schema. Workers may not see this file: project rules they need go there |
 | Config | `.remontoire.json` | Git mode, effort routing, thresholds |
 
 Whoever adds or moves a spec or plan updates this table.
@@ -43,12 +46,13 @@ Whoever adds or moves a spec or plan updates this table.
    omit --check for docs-only tasks). When the goal is met, run `rmt goal done` and follow its steps.
    If the check fails, fix the cause or report the failure; never run `rmt goal clear` to get past a failed check.
    Delegate implementation to a worker with a self-contained brief (files, spec sections, gate). Workers
-   cannot spawn workers; all delegation happens from the main session.
+   do not spawn workers; all delegation happens from the main session.
 4. Verify the gate yourself (run the commands). Do not take a worker's "done" at face value. The gate for
    code changes is: `{{testCommand}}`. A gate passes only with 0 failures and 0 warnings in test, build and
    lint output; warnings count as FAIL. `testCommand` may chain commands (`a && b && c`, run through bash), so put the
    whole gate (tests, type check, lint, format check) in it. When the session goal has a `--check`, `rmt goal done` runs it and keeps the exit code. Make warnings fail
    through tool flags (`-W error`, `--strict`, `--max-warnings 0`); never pipe gate output through `tail` or `grep`, a pipe hides the exit code.
+   After a pass, re-run the gate only when the code has changed; `rmt goal done` runs its `--check` once more by itself.
 5. Land the branch: run `rmt land` and follow it. Record the task as done only once its merge is on `{{base}}`: tick the box with `rmt plan tick <id>`
    (never by hand; pass the milestone, e.g. `M2-T14`, when the task id repeats) and add a dated one-sentence line with `rmt status add "<sentence>"`. `rmt land` retires the task's handoff; a newer handoff or land archives older untagged handoffs of sessions that are no longer live (`rmt handoff --restore <name>` brings one back).
    Never write done, merged or landed for work that is not on `{{base}}` yet.
@@ -86,6 +90,10 @@ Whoever adds or moves a spec or plan updates this table.
   (no other changes) and re-run the gate. If it passes, treat the review as passed without a 4th review round and log
   one line in DECISIONS.md (date, task, fixes applied). If the gate fails or any finding is not on the list, the
   BLOCKED rule above applies.
+- Check each review finding against the code before you start a fix round: reviewers can be wrong. Drop a finding only
+  with evidence (the code line, a test or the spec that shows it is wrong) and log it in DECISIONS.md. A dropped finding
+  does not count as red. Never drop a failing gate. With merge policy `auto` the reviewer must still give PASS: send it
+  the evidence.
 - If the same build/test error repeats twice, stop delegating and debug it yourself.
 
 ## Engineering rules

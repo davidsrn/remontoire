@@ -4,6 +4,36 @@ All notable changes are documented here. The format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- Secret scan: the `commit-msg` git hook refuses a commit that adds a key with a known format (AWS, GitHub, Anthropic, OpenAI, private key blocks and others), and `rmt land` refuses a branch with one anywhere in its commits. The key itself is never printed. On by default, also in repos that already have the hook. `guard.secrets: false` turns it off, `guard.secretsAllow` lists globs to skip, and `rmt:allow-secret` on a line allows that line.
+- `rmt land` checks the branch before it pushes or merges: `CONFLICTS:` with the base (git 2.38 or later), `BEHIND BASE:`, `TESTS SKIPPED:` for new skip or only markers and `FEWER TESTS:`. `local --run` stops on a conflict before touching the main checkout. In `pr` and `gitflow` modes it now runs `git fetch origin <base>` first.
+- `rmt land --run` holds a `land` lock while it merges, when the coordination board is in use.
+- `rmt status --catchup` lists task branches that conflict with the base or with each other.
+- Autopilot stops waking a session that makes no progress: after one wake that changed nothing in the repo the next wake message says so, after two it does not wake it and runs `onNotify` with the reason `stalled`.
+- `onNotify` also runs when a turn ends on an API error (Claude Code's `StopFailure` event), with the reason `error` and the type in `RMT_ERROR`, at most once an hour per type. Existing `onNotify` commands will see both new reasons. `onStop` never runs for them.
+- `rmt report [--since <12h | 2d | date>]` shows session events, commits, PLAN ticks and open questions since a point in time.
+- `rmt usage` and the status line show when the 5-hour window would fill at the pace of the last half hour, if that is before it resets.
+
+### Changed
+- Hooks and `rmt` look up the repo root and the git common dir once per process instead of on every config read. A tool call in Claude Code or Antigravity used to start `git` 13 times in the `broadcast-inbox` hook alone. `http` and `https` are loaded only when usage is fetched.
+- The AGENTS.md template says that its orchestration steps are for the main session: Claude Code also loads the file into subagents, which were told they are the orchestrator.
+- The Claude Code worker agents (`implementer`, `reviewer`, `re-reviewer`) set `omitClaudeMd: true`, so they no longer load `CLAUDE.md` and `AGENTS.md` (Claude Code 2.1.271 or later; older versions still load them). This also leaves out `~/.claude/CLAUDE.md`. If you added project rules to `AGENTS.md` that workers need, copy them to `docs/AGENT_CONTEXT.md`.
+- The reviewer agents have no 15-line reply limit any more: one line per finding, minor ones grouped.
+- Worker rules (`docs/AGENT_CONTEXT.md`): run only the tests for the change while working and the full test command once at the end, and list other work noticed instead of doing it.
+- The AGENTS.md template lets the main session drop a review finding that is wrong, with evidence and a line in DECISIONS.md, and says to re-run a passed gate only when the code has changed.
+- A subagent that gets a message from another session is told to carry on when the request is wrong or does not fit its brief.
+
+### Fixed
+- `rmt broadcast sync` names the configured base branch (`git.base`) instead of always `main`, and does not tell sessions to pull in `local` mode.
+- `/workflow-init` asks to confirm `stack` and `preTest` with the other discovered values; its flow left them out.
+- The `/catchup` skill's description is valid YAML (it had an unquoted `: `), so strict parsers can load the skill.
+- A working session no longer loses its locks to `rmt coord prune`. `claim`, `wait` and `with` now refresh the session's board entry like `beat` does, and the `broadcast-inbox` hook refreshes it on prompts and tool calls (at most once a minute). Before, a session older than `coord.staleHours` that never ran `beat` was pruned with its locks, even one claimed seconds earlier.
+- `rmt land --run` no longer leaves the main checkout mid-merge when the merge fails: a conflict is found before merging, and any other failed merge is aborted. A merge that was already in progress is not touched.
+- `rmt goal done` runs the check in the task's worktree, also when it is called from another checkout. From the main checkout it used to test the base branch, so a goal could be marked done while the task's own code failed the check.
+- `claude -p` exits after its answer in a repo with a `.remontoire.json`. The `broadcast-inbox` hook kept it running for up to 12 hours, and `cache-keepalive` for up to 55 minutes when it was armed. A `claude -p` started from inside another Claude session is not recognised yet: set `RMT_DISABLED_HOOKS=broadcast-inbox,cache-keepalive` for it.
+- `guard-protected-commit` also checks commands inside `sh -c`, `bash -c`, `eval`, `xargs` and `pwsh -Command`, follows `cd`, and counts files that `git add` or `git rm` stages in the same command as the commit.
+- The CLAUDE.md and AGENTS.md templates no longer claim that subagents cannot spawn subagents (Claude Code allows it by default); the rule that they do not stays.
+
 ## [1.7.1] - 2026-12-17
 
 ### Fixed

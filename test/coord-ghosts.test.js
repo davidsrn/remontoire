@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { tmpRoot, tmpRepo, runRmt } = require('./helpers');
+const { tmpRoot, tmpRepo, runHook, runRmt } = require('./helpers');
 
 function setup() {
   const sh = path.join(tmpRoot(), 'shared');
@@ -160,4 +160,41 @@ test('a shared lock keeps the ttl of the repo that claimed it', () => {
   assert.strictEqual(run(a, 'a1', ['claim', 'phone', 'x']).code, 0);
   age(path.join(sh, 'locks', 'phone', 'owner'), 20 * 60);
   assert.strictEqual(run(b, 'b1', ['claim', 'phone', 'y']).code, 1);
+});
+
+test('claim, wait and with refresh the session, so prune keeps its locks', () => {
+  const { mk, run } = setup();
+  for (const args of [['claim', 'task-M1', 'work'], ['wait', 'task-M1', 'work', '1'], ['with', 'phone', '--no-wait', '--', 'true']]) {
+    const a = mk('appa');
+    const f = path.join(a, '.coord', 'sessions', 's1');
+    run(a, 's1', ['hello', 'work']);
+    age(f, 13 * H);
+    assert.strictEqual(run(a, 's1', args).code, 0, args[0]);
+    assert.strictEqual(run(a, 's2', ['prune']).stdout, 'pruned nothing\n', args[0]);
+    assert.ok(fs.existsSync(f), args[0]);
+  }
+});
+
+test('a tool call refreshes the session at most once a minute, and no device lock', () => {
+  const { mk, run } = setup();
+  const a = mk('appa');
+  const sid = 'beat-' + process.pid;
+  const f = path.join(a, '.coord', 'sessions', 's1');
+  const lock = path.join(a, '.coord', 'locks', 'phone', 'owner');
+  const state = tmpRoot();
+  const tool = (extra = {}) => runHook('broadcast-inbox', { hook_event_name: 'PostToolUse', session_id: sid, cwd: a, ...extra }, { BROADCAST_STATE: state, COORD_DIR: '', COORD_WHO: '' });
+  const ageOf = (p) => (Date.now() - fs.statSync(p).mtimeMs) / 1000;
+  run(a, 's1', ['hello', 'work'], { RMT_SESSION_ID: sid });
+  run(a, 's1', ['claim', 'phone', 'x'], { RMT_SESSION_ID: sid });
+  age(lock, 600);
+  age(f, 30);
+  tool();
+  assert.ok(ageOf(f) > 25);
+  age(f, 13 * H);
+  tool();
+  assert.ok(ageOf(f) < 25);
+  assert.ok(ageOf(lock) > 500);
+  age(f, 13 * H);
+  tool({ agent_id: 'w1' });
+  assert.ok(ageOf(f) < 25);
 });

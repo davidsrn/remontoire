@@ -59,6 +59,8 @@ The "one process fetches at a time" part is a `<cache>.lock` file. A lock older 
 
 Each successful reading is also appended to `rmt-usage-history.jsonl` next to the cache. When it passes 1 MB, the older half is dropped. It is a plain log you can read to see how fast your windows fill.
 
+`rmt usage` and the status line also use it for a forecast: `full about 14:20 at this pace` (`5h full ~14:20` in the status line). It compares the current reading with the oldest one of the last 30 minutes in the same window, and is shown only when those are at least 10 minutes apart and the window would fill before it resets. It is information only: no hook pauses or denies anything because of it.
+
 ## Rate-limit lockouts and the slow-down ladder
 
 The usage endpoint rate-limits bursts. In a test on 2026-11-26, four quick calls worked and every call after that returned `429` with `Retry-After: 300`, while one call per minute never failed. remontoire handles this in two layers.
@@ -176,6 +178,25 @@ The pause is also stored per session. While autopilot is on, every prompt you ty
 
 The Stop hook has a 5.5 hour timeout, which covers the longest possible wait for a 5-hour window.
 
+### When a run makes no progress
+
+A stuck session would otherwise be woken every 5 hours and spend usage on nothing. At each wake after a reset, remontoire compares the repo with how it was at the previous wake:
+
+1. Nothing changed once: the session is still woken, and the wake message tells it to write down what blocks it.
+2. Nothing changed twice in a row: it is not woken. `onNotify` runs with the reason `stalled`, and [`rmt report`](09-reference.md#rmt-report) shows it. Autopilot stays on; your next prompt starts the count again.
+
+A change is any committed, uncommitted or untracked file in any worktree, or `PLAN.md`. `STATUS.md` and its archive do not count, because every pause writes a handoff there. Background tasks still running when the turn ended count as progress. Work that leaves no trace in the repo, such as two whole windows of only reading, is seen as no progress. Another session changing the same repo counts as progress for both.
+
+### Claude Code's own limit wait
+
+Since version 2.1.234, Claude Code itself waits when a usage limit stops it mid-task and continues after the reset ([Claude Code docs](https://code.claude.com/docs/en/interactive-mode.md)). It is on by default in interactive sessions with a claude.ai subscription (`autoContinueAtUsageLimit`), stops after three continuations in a row, and does not start by itself in Remote Control and agent team teammate sessions, or when the reset is more than 24 hours away.
+
+It acts once the limit is hit. Autopilot acts before that: it pauses at `autopilot.pause5h` with a handoff written and work committed, and also stops for the weekly limit, the session budget and a finished goal. You can leave both on: when autopilot pauses in time, the limit is never reached and the built-in wait does not start. The one overlap is work that runs past the pause threshold up to the limit itself.
+
+### Turns that end on an API error
+
+When an API error ends a turn, Claude Code runs the `StopFailure` hooks instead of `Stop`, so autopilot schedules no wake and the session stays idle. remontoire records the error for `rmt report` and runs `onNotify` with the reason `error`, so you find out. It cannot restart the session: Claude Code ignores what this hook returns.
+
 ### Weekly stop
 
 At 7-day usage at or above `autopilot.stop7d`, nothing resumes. The session is told to let workers finish, commit, write the handoff, run `rmt autopilot off`, notify you that autopilot stopped at the weekly limit, and end. `gate` prints `stop`. After the weekly window resets, start a session and turn autopilot on again.
@@ -273,6 +294,7 @@ Unlike usage limits and autopilot, `onNotify` and `onStop` run on both **Claude 
    - `<main checkout>/.remontoire.local.json` is ignored unless it is both untracked and git-ignored (`.gitignore` or `.git/info/exclude`), preventing cloned repos from running hooks; `rmt doctor` checks this under `local hooks`.
 2. **Triggers (`RMT_STOP_REASON`) and independent deduplication:**
    - Session-scoped (`goal`, `budget`, `weekly`, with `budget` and `weekly` on Claude Code only): deduplicated per session under `$AUTOPILOT_DIR/<sid>.onnotify` and `.onstop`.
+   - Also session-scoped, `onNotify` only, Claude Code only: `error` (a turn ended on an API error; `RMT_ERROR` holds the type, for example `server_error`; at most once an hour per type) and `stalled` (autopilot stopped waking the session, see [When a run makes no progress](#when-a-run-makes-no-progress)). They never run `onStop`.
    - Repo-scoped (`blocked`, `all_done`, `byebye`): deduplicated per repo under `.coord/onnotify.json` and `.coord/onstop.json` by reason and content/broadcast token. Because `onNotify` and `onStop` keep separate state files, an `onNotify` alert firing while unpushed or while another session is active never suppresses `onStop` later once everything is clean, pushed, and idle.
 3. **`onNotify` (ungated notification hook):** fires once per trigger token in the main session (never in subagents) with no worker, session-count, or clean-tree gates. It passes `RMT_STOP_REASON`, `RMT_REPO`, `RMT_SESSION_ID`, `RMT_DIRTY` (`1` or `0`), and `RMT_OTHER_SESSIONS`.
 4. **`onStop` (strictly gated action hook):** intended for heavy actions such as machine suspend/shutdown after an unattended run. Every command passes `RMT_STOP_REASON`, `RMT_REPO`, and `RMT_SESSION_ID`, and all 4 safety gates are unconditional regardless of whether the command came from env or config:

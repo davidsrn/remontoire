@@ -327,3 +327,32 @@ test('recordReading: empty or malformed input leaves the cache untouched', () =>
     process.env = saved;
   }
 });
+
+test('forecast: when the 5h window fills at the recent pace', () => {
+  const saved = { ...process.env };
+  try {
+    const { root, cache, hist } = setup();
+    setEnv(root, 'http://127.0.0.1:1/', cache);
+    const u = fresh();
+    const now = Date.now();
+    const reset = new Date(now + 3 * 3600000).toISOString();
+    const row = (min, pct, r = reset) => JSON.stringify({ at: new Date(now - min * 60000).toISOString(), five_hour: { utilization: pct, resets_at: r } });
+    const w = (pct) => ({ utilization: pct, resets_at: reset });
+    const write = (...rows) => fs.writeFileSync(hist, rows.join('\n') + '\n');
+    assert.strictEqual(u.forecast(w(50), now), null);
+    write(row(120, 0), row(20, 40), 'not json', row(5, 45));
+    assert.strictEqual(u.forecast(w(50), now), now + 100 * 60000);
+    assert.match(u.fiveHourLine({ five_hour: w(50) }), /^5h: 50% \(resets .*\), full about \d\d:\d\d at this pace$/);
+    assert.strictEqual(u.forecast(w(41), now), null, 'resets first');
+    assert.strictEqual(u.forecast(w(40), now), null, 'not moving');
+    write(row(5, 10));
+    assert.strictEqual(u.forecast(w(50), now), null, 'too short');
+    write(row(20, 10, new Date(now - 60000).toISOString()));
+    assert.strictEqual(u.forecast(w(50), now), null, 'another window');
+    write(row(20, 40, new Date(Date.parse(reset) + 900).toISOString()));
+    assert.ok(u.forecast(w(50), now), 'reset time may differ by less than a minute');
+    assert.strictEqual(u.forecast(undefined, now), null);
+  } finally {
+    process.env = saved;
+  }
+});

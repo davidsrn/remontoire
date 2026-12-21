@@ -184,7 +184,7 @@ Both `guard-protected-commit` (agent tool calls) and the git `commit-msg` hook (
 
 ## Stale sessions and locks
 
-`rmt coord status` lists sessions and locks. A session with no `hello` or `beat` for `coord.staleHours` (12 by default) shows `[STALE <N>h]`; a lock without heartbeat past its expiry shows `[STALE]`; a lock whose owner's session is stale, or whose owner has no session and no `claim` or `beat` for `coord.staleHours`, shows `[STALE <N>h]`. Typical causes: a session that crashed, was closed on a host without the `session-end` hook, claimed without `rmt coord hello`, or said `bye` under a different name than it claimed with.
+`rmt coord status` lists sessions and locks. A session with no activity for `coord.staleHours` (12 by default) shows `[STALE <N>h]`; a lock without heartbeat past its expiry shows `[STALE]`; a lock whose owner's session is stale, or whose owner has no session and no `claim` or `beat` for `coord.staleHours`, shows `[STALE <N>h]`. Typical causes: a session that crashed, was closed on a host without the `session-end` hook, claimed without `rmt coord hello`, or said `bye` under a different name than it claimed with.
 
 ```
 rmt coord status
