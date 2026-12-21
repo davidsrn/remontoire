@@ -9,6 +9,10 @@ All notable changes are documented here. The format follows Keep a Changelog.
 - `rmt land` checks the branch before it pushes or merges: `CONFLICTS:` with the base (git 2.38 or later), `BEHIND BASE:`, `TESTS SKIPPED:` for new skip or only markers and `FEWER TESTS:`. `local --run` stops on a conflict before touching the main checkout. In `pr` and `gitflow` modes it now runs `git fetch origin <base>` first.
 - `rmt land --run` holds a `land` lock while it merges, when the coordination board is in use.
 - `rmt status --catchup` lists task branches that conflict with the base or with each other.
+- Autopilot stops waking a session that makes no progress: after one wake that changed nothing in the repo the next wake message says so, after two it does not wake it and runs `onNotify` with the reason `stalled`.
+- `onNotify` also runs when a turn ends on an API error (Claude Code's `StopFailure` event), with the reason `error` and the type in `RMT_ERROR`, at most once an hour per type. Existing `onNotify` commands will see both new reasons. `onStop` never runs for them.
+- `rmt report [--since <12h | 2d | date>]` shows session events, commits, PLAN ticks and open questions since a point in time.
+- `rmt usage` and the status line show when the 5-hour window would fill at the pace of the last half hour, if that is before it resets.
 
 ### Changed
 - Hooks and `rmt` look up the repo root and the git common dir once per process instead of on every config read. A tool call in Claude Code or Antigravity used to start `git` 13 times in the `broadcast-inbox` hook alone. `http` and `https` are loaded only when usage is fetched.

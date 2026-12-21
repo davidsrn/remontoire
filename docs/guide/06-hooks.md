@@ -24,6 +24,7 @@ Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
 | `PreToolUse` | `Agent`, `SendMessage` | `usage-context` |
 | `UserPromptSubmit` | | `usage-context`, `cache-keepalive`, `autopilot-resume`, `broadcast-inbox`, `session-goal` |
 | `Stop` | | `cache-keepalive`, `autopilot-resume`, `broadcast-inbox` (background, can wake the session), `stop-notify` (synchronous) |
+| `StopFailure` | | `stop-notify` |
 | `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal`, `autopilot-compact` |
 | `SessionEnd` | | `session-end` |
 | `PreCompact` | | `autopilot-compact` |
@@ -98,6 +99,8 @@ Only for the main session with autopilot on. On `PreCompact`, prints instruction
 ### stop-notify
 
 Synchronous `Stop` hook for the main session (subagents are ignored). When local `onNotify` or `onStop` commands are configured (env, `.remontoire.local.json`, or `~/.remontoire/config.json`) and a stop reason (`goal`, `budget`, `weekly`, `blocked`, or `all_done`; `byebye` fires from `rmt broadcast status --wait` instead) matches, runs `onNotify` once per token and runs `onStop` once per token only when all 4 safety gates hold (no subagents, no pending background tasks/crons, last live session, and every worktree clean and pushed). See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notifications-and-stop-hooks-onnotify--onstop).
+
+On `StopFailure` (a turn that ended on an API error, Claude Code only) it records the error for `rmt report` and runs `onNotify` with the reason `error`. It never runs `onStop` there.
 
 ## Antigravity
 

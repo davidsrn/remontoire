@@ -90,7 +90,7 @@ Merged branches come from one `gh pr list --state merged` call, so only the 200 
 
 ### rmt usage
 
-Prints `5h: ...` and `7d: ...` session usage. `--json` prints the raw JSON. Exits 1 with a message on failure. During a lockout with no reading under 15 min old it prints `HTTP 429: rate-limited until HH:MM` (or the other error) and `last reading N min old: ...`, and exits 1.
+Prints `5h: ...` and `7d: ...` session usage, with `full about HH:MM at this pace` when the 5-hour window would fill before it resets. `--json` prints the raw JSON. Exits 1 with a message on failure. During a lockout with no reading under 15 min old it prints `HTTP 429: rate-limited until HH:MM` (or the other error) and `last reading N min old: ...`, and exits 1.
 
 ### rmt coord
 
@@ -190,6 +190,16 @@ The file is rewritten with 2-space indentation. Bad usage or an invalid value ex
 - `pct` mode applies otherwise: the share of the 5h window used since the session started (the baseline is recorded by `session-brief` at session start, Claude Code only, when `usage.sessionPct` > 0), limited by `usage.sessionPct` (default 0 = no budget). The percentage is account-wide, so other sessions count too.
 
 Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agent` launches at the limit with a wrap-up instruction; autopilot does not resume a session that has spent its budget. `rmt doctor` has a `budget` line.
+
+### rmt report
+
+`rmt report [--since <12h | 2d | date>]` shows what happened in this repo while you were away, 24 hours by default (`m`, `h` and `d` work, or a date such as `2026-12-20`). It only reads:
+
+- STATUS line 1.
+- Session events: autopilot pauses and wakes, `STALLED`, turns that ended on an API error, and the reasons `onNotify` ran for. They are stored per session in `<session>.events.jsonl` in the autopilot directory (OS temp dir), so clearing that directory loses them. Recorded on Claude Code; Antigravity records only the `onNotify` ones.
+- Commits on all local and already fetched remote branches, without merges, newest 20.
+- PLAN entries ticked since then, open entries, and open questions. With `state.private` the plan has no history, so only the open count is shown.
+- 5-hour usage, when it can be read.
 
 ### rmt doctor
 

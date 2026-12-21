@@ -119,3 +119,15 @@ test('a null used_percentage writes no context file', () => {
   const r = run({ ...J, context_window: { used_percentage: null } });
   assert.ok(!fs.existsSync(path.join(r.ap, 's1.context')));
 });
+
+test('shows when the 5h window fills at the current pace', () => {
+  const root = tmpRoot();
+  const reset = Math.floor(Date.now() / 1000) + 3 * 3600;
+  const row = { at: new Date(Date.now() - 20 * 60000).toISOString(), five_hour: { utilization: 40, resets_at: new Date(reset * 1000).toISOString() } };
+  fs.writeFileSync(path.join(root, 'rmt-usage-history.jsonl'), JSON.stringify(row) + '\n');
+  const env = { RMT_USAGE_CACHE: path.join(root, 'cache.json') };
+  const r = run({ ...J, rate_limits: { five_hour: { used_percentage: 60, resets_at: reset } } }, [], { env });
+  assert.match(r.stdout, / \| 5h full ~\d\d:\d\d\n$/);
+  const slow = run({ ...J, rate_limits: { five_hour: { used_percentage: 40, resets_at: reset } } }, [], { env });
+  assert.doesNotMatch(slow.stdout, /5h full/);
+});
