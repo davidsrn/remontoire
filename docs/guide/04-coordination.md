@@ -129,7 +129,7 @@ rmt broadcast say "use the new retry helper from now on"
 | `pause` | Launch nothing new, let workers finish, commit work in progress, turn autopilot off, acknowledge, and wait. |
 | `resume` | Carry on with what you paused. |
 | `report` | Acknowledge with `<task> \| <branch> \| <state> \| <blockers>`, then carry on. |
-| `sync` | `main` moved on origin: `git pull --ff-only` on it, merge it into your task branch, rerun the gate if the merge touched your files. |
+| `sync` | The base branch (`git.base`) moved on origin: `git pull --ff-only` on it (left out in `local` mode), merge it into your task branch, rerun the gate if the merge touched your files. |
 | `say [--to <session>] <text>` | A free-form message. With `--to <session>` (the name on the coord board) only that session gets it; a name not on the board prints a warning and is still sent. |
 
 Delivery is by hook. A running session sees the message at its next tool call or prompt; an idle one is woken by the Stop hook. A session that starts after a broadcast does not receive it, but its session brief notes that a recent one exists. Broadcasts expire after 60 minutes, and a byebye after its minutes plus 30. Running workers (subagents) get a shorter version: stop at the next safe point, commit what you have, end with a report listing what is unfinished.
