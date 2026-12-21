@@ -7,6 +7,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ### Changed
 - Hooks and `rmt` look up the repo root and the git common dir once per process instead of on every config read. A tool call in Claude Code or Antigravity used to start `git` 13 times in the `broadcast-inbox` hook alone. `http` and `https` are loaded only when usage is fetched.
 - The AGENTS.md template says that its orchestration steps are for the main session: Claude Code also loads the file into subagents, which were told they are the orchestrator.
+- The Claude Code worker agents (`implementer`, `reviewer`, `re-reviewer`) set `omitClaudeMd: true`, so they no longer load `CLAUDE.md` and `AGENTS.md` (Claude Code 2.1.271 or later; older versions still load them). This also leaves out `~/.claude/CLAUDE.md`. If you added project rules to `AGENTS.md` that workers need, copy them to `docs/AGENT_CONTEXT.md`.
+- The reviewer agents have no 15-line reply limit any more: one line per finding, minor ones grouped.
 
 ### Fixed
 - `rmt broadcast sync` names the configured base branch (`git.base`) instead of always `main`, and does not tell sessions to pull in `local` mode.
