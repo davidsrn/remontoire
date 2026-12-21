@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Node >=18 and git. There are no dependencies, so no `npm install` is needed.
+Node >=22 and git. There are no dependencies, so no `npm install` is needed.
 
 ## Tests
 

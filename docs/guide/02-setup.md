@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Node 18 or newer. remontoire uses only the Node standard library, so there is no `npm install` step.
+- Node 22 or newer. remontoire uses only the Node standard library, so there is no `npm install` step.
 - git.
 - The GitHub CLI (`gh`), authenticated, if you use the `pr` or `gitflow` git modes. `rmt land` uses it to open pull requests.
 - One or more of Claude Code, Antigravity, Codex, Cursor and Copilot CLI.
