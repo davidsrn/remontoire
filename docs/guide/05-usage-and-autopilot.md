@@ -176,6 +176,12 @@ The pause is also stored per session. While autopilot is on, every prompt you ty
 
 The Stop hook has a 5.5 hour timeout, which covers the longest possible wait for a 5-hour window.
 
+### Claude Code's own limit wait
+
+Since version 2.1.234, Claude Code itself waits when a usage limit stops it mid-task and continues after the reset ([Claude Code docs](https://code.claude.com/docs/en/interactive-mode.md)). It is on by default in interactive sessions with a claude.ai subscription (`autoContinueAtUsageLimit`), stops after three continuations in a row, and does not start by itself in Remote Control and agent team teammate sessions, or when the reset is more than 24 hours away.
+
+It acts once the limit is hit. Autopilot acts before that: it pauses at `autopilot.pause5h` with a handoff written and work committed, and also stops for the weekly limit, the session budget and a finished goal. You can leave both on: when autopilot pauses in time, the limit is never reached and the built-in wait does not start. The one overlap is work that runs past the pause threshold up to the limit itself.
+
 ### Weekly stop
 
 At 7-day usage at or above `autopilot.stop7d`, nothing resumes. The session is told to let workers finish, commit, write the handoff, run `rmt autopilot off`, notify you that autopilot stopped at the weekly limit, and end. `gate` prints `stop`. After the weekly window resets, start a session and turn autopilot on again.
