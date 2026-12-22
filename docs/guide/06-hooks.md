@@ -24,6 +24,7 @@ Registered in `hooks/hooks.json` of the plugin. Hook commands run with `node`.
 | `PreToolUse` | `Agent`, `SendMessage` | `usage-context` |
 | `UserPromptSubmit` | | `usage-context`, `cache-keepalive`, `autopilot-resume`, `broadcast-inbox`, `session-goal` |
 | `Stop` | | `cache-keepalive`, `autopilot-resume`, `broadcast-inbox` (background, can wake the session), `stop-notify` (synchronous) |
+| `StopFailure` | | `stop-notify` |
 | `SessionStart` | | `broadcast-inbox`, `session-brief`, `session-goal`, `autopilot-compact` |
 | `SessionEnd` | | `session-end` |
 | `PreCompact` | | `autopilot-compact` |
@@ -73,7 +74,8 @@ Delivers messages sent with `rmt broadcast` or `/broadcast` ([04-coordination.md
 
 - `SessionStart`: records the newest message as already seen, so a new session is not told to act on an old `byebye`.
 - `UserPromptSubmit` and `PostToolUse`: delivers any unseen message to the main session, as prompt text or tool context.
-- `Stop`: polls every 5 seconds (`BROADCAST_POLL_SECONDS`) while the session is idle, and wakes it when a message arrives.
+- `UserPromptSubmit` and `PostToolUse` also refresh the session's entry on the coordination board, at most once a minute.
+- `Stop`: polls every 5 seconds (`BROADCAST_POLL_SECONDS`) while the session is idle, and wakes it when a message arrives. Not in `claude -p`, which would not exit while the hook waits.
 - Subagents get their own seen-state and receive only `byebye`, `pause` and `say`, told to stop at the next safe point and report.
 
 Messages expire: `byebye` after its minutes plus 30, everything else after 60 minutes.
@@ -97,6 +99,8 @@ Only for the main session with autopilot on. On `PreCompact`, prints instruction
 ### stop-notify
 
 Synchronous `Stop` hook for the main session (subagents are ignored). When local `onNotify` or `onStop` commands are configured (env, `.remontoire.local.json`, or `~/.remontoire/config.json`) and a stop reason (`goal`, `budget`, `weekly`, `blocked`, or `all_done`; `byebye` fires from `rmt broadcast status --wait` instead) matches, runs `onNotify` once per token and runs `onStop` once per token only when all 4 safety gates hold (no subagents, no pending background tasks/crons, last live session, and every worktree clean and pushed). See [05-usage-and-autopilot.md](05-usage-and-autopilot.md#unattended-notifications-and-stop-hooks-onnotify--onstop).
+
+On `StopFailure` (a turn that ended on an API error, Claude Code only) it records the error for `rmt report` and runs `onNotify` with the reason `error`. It never runs `onStop` there.
 
 ## Antigravity
 
@@ -134,6 +138,7 @@ Each adapter in `hooks/_io.js` reads that harness's input and writes its output 
 
 The agent-side guard only sees commands the agent runs, and only on harnesses with a hook for it. The git `commit-msg` hook covers every harness, and commits you type yourself. `rmt init --apply` installs it (in the repo's hooks directory, honoring `core.hooksPath` and worktrees); it runs `rmt guard-commit --msg-file "$1"`, with the same rule as `guard-protected-commit`: allowed while a merge is in progress, otherwise every staged path must match `git.allowOnProtected` (or `git.releaseFiles` when the message contains `chore(release)`). There is no environment variable to bypass it. It is a `commit-msg` hook, not `pre-commit`, because only `commit-msg` sees the message.
 
+- On every branch, it also refuses a commit that adds a key with a known format (`guard.secrets`, on by default; see [07-configuration.md](07-configuration.md#guard)). A merge in progress is not scanned; `rmt land` scans the whole branch.
 - It never overwrites a hook that is already there. `rmt init` prints the line to add to your own hook: `rmt guard-commit --msg-file "$1"; [ $? -ne 2 ] || exit 1`.
 - It fails open: the installed script exits 0 when `rmt` is not on the PATH, and `rmt guard-commit` exits 0 on any error.
 - `rmt doctor` has a `git hook` check ([08-troubleshooting.md](08-troubleshooting.md#git-hook)).

@@ -6,6 +6,9 @@ const { execFileSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
 const { isLocallyMerged } = require('../lib/land');
 
+// Assembled here so that secret scanners do not flag this file.
+const FAKE_KEY = 'ghp' + '_' + 'aB3dE5gH7jK9mN1pQ2sT4vW6yZ8bC0dF2hJ4';
+
 function g(dir, ...args) {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
@@ -97,8 +100,97 @@ test('rmt land', async (t) => {
     g(s.repo, 'commit', '-m', 'conflicting');
     const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
     assert.strictEqual(r.code, 1);
-    assert.match(r.stderr, /rmt land: failed: git merge/);
+    assert.match(r.stderr, /nothing was merged, feat conflicts with main in: f\.txt/);
+    assert.strictEqual(g(s.repo, 'status', '--porcelain', '--untracked-files=no'), '');
+    assert.ok(!fs.existsSync(path.join(s.repo, '.git', 'MERGE_HEAD')));
     assert.ok(fs.existsSync(s.wt));
+  });
+
+  await t.test('local --run aborts a merge that a hook refuses', () => {
+    const s = setup({ git: { mode: 'local' } });
+    fs.writeFileSync(path.join(s.repo, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stderr, /rmt land: failed: git merge/);
+    assert.match(r.stderr, /The merge was aborted/);
+    assert.ok(!fs.existsSync(path.join(s.repo, '.git', 'MERGE_HEAD')));
+    assert.ok(!fs.existsSync(path.join(s.repo, 'f.txt')));
+  });
+
+  await t.test('a secret anywhere in the branch history stops the landing', () => {
+    for (const mode of ['local', 'pr']) {
+      const s = setup({ git: { mode } });
+      fs.writeFileSync(path.join(s.wt, 'k.js'), 'const k = "' + FAKE_KEY + '";\n');
+      g(s.wt, 'add', '-A');
+      g(s.wt, 'commit', '-m', 'key');
+      const sha = g(s.wt, 'rev-parse', '--short', 'HEAD');
+      g(s.wt, 'rm', 'k.js');
+      g(s.wt, 'commit', '-m', 'remove key');
+      const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+      assert.strictEqual(r.code, 1, mode);
+      assert.ok(r.stderr.includes('k.js:1 GitHub token (commit ' + sha + ')'), r.stderr);
+      assert.ok(!(r.stdout + r.stderr).includes(FAKE_KEY));
+      assert.ok(!g(s.repo, 'log', 'main', '--format=%s').includes('key'));
+      assert.strictEqual(g(s.repo, 'ls-remote', 'origin'), '');
+      assert.deepStrictEqual(s.calls().filter((c) => c.startsWith('pr')), []);
+    }
+  });
+
+  await t.test('pr mode reports conflicts, a stale base and test changes, and still pushes', () => {
+    const s = setup();
+    fs.mkdirSync(path.join(s.repo, 'test'));
+    fs.writeFileSync(path.join(s.repo, 'test', 'a.test.js'), "test('one', f);\ntest('two', f);\n");
+    g(s.repo, 'add', '-A');
+    g(s.repo, 'commit', '-m', 'tests');
+    g(s.wt, 'merge', 'main');
+    fs.writeFileSync(path.join(s.wt, 'test', 'a.test.js'), "test.skip('one', f);\n");
+    g(s.wt, 'commit', '-am', 'fewer tests');
+    fs.writeFileSync(path.join(s.repo, 'f.txt'), 'other\n');
+    g(s.repo, 'add', '-A');
+    g(s.repo, 'commit', '-m', 'conflicting');
+    g(s.repo, 'push', 'origin', 'main');
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.match(r.stdout, /CONFLICTS: feat conflicts with origin\/main in: f\.txt/);
+    assert.match(r.stdout, /BEHIND BASE: origin\/main has 1 commit that feat does not/);
+    assert.match(r.stdout, /TESTS SKIPPED: feat adds skip or only markers at test\/a\.test\.js:1/);
+    assert.match(r.stdout, /FEWER TESTS: feat removes 1 more test than it adds/);
+    assert.match(r.stdout, /pushed feat/);
+  });
+
+  await t.test('a clean branch prints no warnings', () => {
+    const s = setup();
+    g(s.repo, 'push', 'origin', 'main');
+    const r = runRmt(['land'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.doesNotMatch(r.stdout + r.stderr, /CONFLICTS|BEHIND|TESTS|skipped|did not run/);
+  });
+
+  await t.test('local --run waits for the land lock and releases its own', () => {
+    const s = setup({ git: { mode: 'local' } });
+    const env = { ...s.env, COORD_DIR: '', COORD_POLL: '1', RMT_LAND_WAIT: '1', RMT_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: '' };
+    runRmt(['coord', 'claim', 'land', 'x'], { cwd: s.repo, env: { ...env, COORD_WHO: 'other' } });
+    const busy = runRmt(['land', '--run'], { cwd: s.wt, env });
+    assert.strictEqual(busy.code, 1);
+    assert.match(busy.stderr, /timed out waiting for the land lock/);
+    runRmt(['coord', 'release', 'land'], { cwd: s.repo, env: { ...env, COORD_WHO: 'other' } });
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env });
+    assert.strictEqual(r.code, 0, r.stderr);
+    assert.ok(!fs.existsSync(path.join(s.repo, '.coord', 'locks', 'land')));
+  });
+
+  await t.test('local --run leaves a merge someone else started alone', () => {
+    const s = setup({ git: { mode: 'local' } });
+    g(s.repo, 'checkout', '-b', 'other');
+    fs.writeFileSync(path.join(s.repo, 'o.txt'), 'o\n');
+    g(s.repo, 'add', '-A');
+    g(s.repo, 'commit', '-m', 'other');
+    g(s.repo, 'checkout', 'main');
+    g(s.repo, 'merge', '--no-ff', '--no-commit', 'other');
+    const r = runRmt(['land', '--run'], { cwd: s.wt, env: s.env });
+    assert.strictEqual(r.code, 1);
+    assert.ok(fs.existsSync(path.join(s.repo, '.git', 'MERGE_HEAD')));
+    assert.ok(fs.existsSync(path.join(s.repo, 'o.txt')));
   });
 
   await t.test('local --run never pushes to origin', () => {

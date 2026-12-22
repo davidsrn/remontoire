@@ -102,7 +102,7 @@ Locks do not cover changes that affect everyone, so AGENTS.md asks a session to 
 
 On Claude Code, the `session-end` hook runs `bye` when a session that pinned its name with `hello` exits, so a normal exit leaves nothing behind. It skips `/clear` and `/resume`, where you keep working in the same terminal.
 
-A session that crashed, was closed on a host without that hook, or never said `hello` stays on the board. After `coord.staleHours` (default 12; `0` turns this off) with no `hello` or `beat`, its line gets a `[STALE <N>h]` suffix, `rmt broadcast status` lists it as `stale` instead of pending, and broadcasts stop waiting for it. A long-running session should `beat` any lock now and then: `beat` also refreshes the session's own entry, so a live session never looks stale.
+A session that crashed, was closed on a host without that hook, or never said `hello` stays on the board. After `coord.staleHours` (default 12; `0` turns this off) with no activity, its line gets a `[STALE <N>h]` suffix, `rmt broadcast status` lists it as `stale` instead of pending, and broadcasts stop waiting for it. Activity is `hello`, `claim`, `wait`, `with` or `beat`. On Claude Code and Antigravity the `broadcast-inbox` hook also refreshes the entry on every prompt and tool call (at most once a minute, subagents included), so a session that said `hello` and is working never looks stale. The hook does not refresh device locks: those still need `beat` or `with`.
 
 Locks follow their owner. A LOCK line gets `[STALE <N>h]` when its owner's session is stale, or when the owner has no session at all (it claimed without `hello`, or said `bye` under another name) and the lock had no `claim` or `beat` for `coord.staleHours`. A lock without a session that is younger than that is left alone, since `claim` does not require `hello`.
 
@@ -129,7 +129,7 @@ rmt broadcast say "use the new retry helper from now on"
 | `pause` | Launch nothing new, let workers finish, commit work in progress, turn autopilot off, acknowledge, and wait. |
 | `resume` | Carry on with what you paused. |
 | `report` | Acknowledge with `<task> \| <branch> \| <state> \| <blockers>`, then carry on. |
-| `sync` | `main` moved on origin: `git pull --ff-only` on it, merge it into your task branch, rerun the gate if the merge touched your files. |
+| `sync` | The base branch (`git.base`) moved on origin: `git pull --ff-only` on it (left out in `local` mode), merge it into your task branch, rerun the gate if the merge touched your files. |
 | `say [--to <session>] <text>` | A free-form message. With `--to <session>` (the name on the coord board) only that session gets it; a name not on the board prints a warning and is still sent. |
 
 Delivery is by hook. A running session sees the message at its next tool call or prompt; an idle one is woken by the Stop hook. A session that starts after a broadcast does not receive it, but its session brief notes that a recent one exists. Broadcasts expire after 60 minutes, and a byebye after its minutes plus 30. Running workers (subagents) get a shorter version: stop at the next safe point, commit what you have, end with a report listing what is unfinished.

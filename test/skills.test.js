@@ -23,6 +23,7 @@ for (const d of fs.readdirSync(dir).filter((n) => n !== 'workflow-init' && fs.st
     assert.ok(fm, 'frontmatter');
     assert.ok(new RegExp('^name:\\s*' + d + '\\s*$', 'm').test(fm[1]), 'name equals dir');
     assert.ok(/^description:\s*\S/m.test(fm[1]), 'description');
+    assert.ok(!/^description:\s*[^"'\s].*(: | #)/m.test(fm[1]), 'an unquoted description with ": " or " #" is not valid YAML');
     for (const m of text.matchAll(/\brmt ([a-z]+)/g)) assert.ok(known.has(m[1]), 'unknown rmt subcommand: ' + m[1]);
     if (text.includes('$ARGUMENTS')) assert.ok(text.includes(NO_ARGS), 'ARGUMENTS needs the no-arguments sentence');
     assert.ok(!/AskUserQuestion|Agent tool/.test(text), 'no Claude tool names');

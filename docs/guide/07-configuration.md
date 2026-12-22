@@ -60,6 +60,8 @@ rmt config unset usage.sessionUsd
 | Key | Default | What it changes | When to change it |
 |---|---|---|---|
 | `guard.protectConfigs` | `false` | Denies agent edits to an existing lint or format config file (Claude Code only). `true` uses the default globs: `.eslintrc*`, `eslint.config.*`, `.prettierrc*`, `prettier.config.*`, `biome.json`, `biome.jsonc`, `ruff.toml`, `.ruff.toml`, `.flake8`, `.stylelintrc*`, `stylelint.config.*` and `.editorconfig`, at any depth. A list of globs, relative to the repo root, replaces the default list. Creating a new file is allowed. Set a list with JSON: `rmt config set guard.protectConfigs '["tsconfig.json"]'`. | Agents keep loosening lint rules to get a check to pass. |
+| `guard.secrets` | `true` | Stops a commit, and `rmt land`, that adds a key with a known format: AWS, GitHub, GitLab, Anthropic, OpenAI, Google, Slack, Stripe live, npm, SendGrid, or a private key block. The message names the file, line and kind, never the key. Commits are checked by the `commit-msg` git hook. | Another scanner already does this. |
+| `guard.secretsAllow` | `[]` | Globs, relative to the repo root, of files the secret scan skips. For a single line, put `rmt:allow-secret` in a comment on it. | Test fixtures contain fake keys. |
 
 ## hooks
 
@@ -107,7 +109,7 @@ For several sessions in one repo, or several repos sharing devices. See [04-coor
 |---|---|---|
 | `coord.enabled` | `false` | When `true`, `rmt start` always registers the session and claims `task-<id>` even when no other session is currently on the board. |
 | `coord.multiRepo` | `false` | Lets repos on this machine share device locks and receive `--all` broadcasts. Switch with `rmt coord multirepo on\|off`. |
-| `coord.staleHours` | `12` | Age after which a session with no `hello` or `beat` is marked `[STALE]`, ignored by `rmt broadcast status`, and removed by `rmt coord prune` (also run by `session-brief` at session start). Locks of a stale session are marked too, and so is a lock whose owner has no session once it had no `claim` or `beat` for this long; `prune` removes it. `0` means never. |
+| `coord.staleHours` | `12` | Age after which a session with no activity (`hello`, `claim`, `wait`, `with`, `beat`, or a tool call on Claude Code and Antigravity) is marked `[STALE]`, ignored by `rmt broadcast status`, and removed by `rmt coord prune` (also run by `session-brief` at session start). Locks of a stale session are marked too, and so is a lock whose owner has no session once it had no `claim` or `beat` for this long; `prune` removes it. `0` means never. |
 | `coord.locks.shared` | `["phone", "watch", "emu-*"]` | Glob names of locks shared across repos in multi-repo mode. |
 | `coord.locks.local` | `[]` | Lock names that stay per repo. Listed in the session brief so agents use the same names. |
 | `coord.locks.ttl` | `{}` | Map of lock-name glob to expiry in seconds (`0` = never). First match in key order wins. Decided when the lock is claimed and stored in the lock. Without a match, `task-*` never expires and other locks use `COORD_TTL` or 900 seconds. |

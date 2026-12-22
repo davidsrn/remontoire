@@ -75,6 +75,9 @@ readStdin((raw) => {
     };
     if (ev === 'PostToolUse' || ev === 'UserPromptSubmit' || (isAgy && ev === 'PreInvocation')) {
       if (!sub) require('../lib/notify').recordSessionState(cwd, sid, 'busy');
+      try {
+        require('../lib/coord').heartbeat(cwd, sid);
+      } catch (e) {}
       const m = unseen();
       if (!m) return noop();
       if (isAgy) process.stdout.write(io.inject(m, ev));
@@ -89,6 +92,7 @@ readStdin((raw) => {
       process.stdout.write(m ? JSON.stringify({ decision: 'continue', reason: m }) : '{"decision":"allow"}');
       return;
     }
+    if (io.headless) return noop();
     const tick = () => {
       try {
         if (rd(seqF) !== seq) { clearInterval(timer); return; }

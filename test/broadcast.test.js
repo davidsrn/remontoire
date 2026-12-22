@@ -56,6 +56,22 @@ test('byebye in local mode never mentions push', () => {
   assert.match(pr, /branch pushed/);
 });
 
+test('sync names the configured base branch and never pulls in local mode', () => {
+  const { tmpRepo } = require('./helpers');
+  const { message } = require('../lib/broadcast');
+  const repo = tmpRepo();
+  fs.writeFileSync(path.join(repo, '.remontoire.json'), JSON.stringify({ git: { base: 'develop' } }));
+  const m = message({ id: 5, cmd: 'sync', text: '' }, false, repo);
+  assert.match(m, /develop moved on origin/);
+  assert.match(m, /`git pull --ff-only` on develop, merge develop into/);
+  assert.doesNotMatch(m, /main/);
+  const local = tmpRepo();
+  fs.writeFileSync(path.join(local, '.remontoire.json'), JSON.stringify({ git: { mode: 'local' } }));
+  const l = message({ id: 6, cmd: 'sync', text: '' }, false, local);
+  assert.doesNotMatch(l, /pull|origin/);
+  assert.match(l, /merge main into your task branch/);
+});
+
 test('status shows ack', () => {
   const { rmt, lastId } = setup();
   rmt(['byebye', '10']);
@@ -203,6 +219,7 @@ test('say wording: agent-sent is attributed, terminal-sent is the user', () => {
   assert.doesNotMatch(agent, /Message from the user/);
   const sub = message({ id: 1, cmd: 'say', text: 'do x', from: 'peer', fromSid: 's1' }, true, T);
   assert.match(sub, /another agent, not the user/);
+  assert.match(sub, /otherwise carry on and mention it in your report/);
   assert.doesNotMatch(sub, /Message from the user/);
   const user = message({ id: 1, cmd: 'say', text: 'do x', from: 'peer', fromSid: '' }, false, T);
   assert.match(user, /Message from the user: do x/);

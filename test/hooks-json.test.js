@@ -47,6 +47,12 @@ test('session-goal is registered on UserPromptSubmit and SessionStart with timeo
   }
 });
 
+test('stop-notify is registered on StopFailure, and is the only hook there', () => {
+  const e = entries.filter((x) => x.ev === 'StopFailure');
+  assert.strictEqual(e.length, 1);
+  assert.match(e[0].command, /hooks\/stop-notify\.js"$/);
+});
+
 test('session-end is registered on SessionEnd with timeout 10', () => {
   const e = entries.find((x) => x.ev === 'SessionEnd' && /hooks\/session-end\.js"$/.test(x.command));
   assert.ok(e);
