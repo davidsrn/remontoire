@@ -33,7 +33,7 @@ The Claude Code hooks live in `hooks/hooks.json`; each script is named in `hooks
 
 ## rmt commands
 
-`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `config`, `guard-commit`, `start`, `status`, `handoff`, `help`.
+`rmt <command> [args]`; commands: `usage`, `coord`, `autopilot`, `broadcast`, `land`, `init`, `doctor`, `statusline`, `budget`, `goal`, `config`, `guard-commit`, `start`, `status`, `handoff`, `plan`, `upgrade`, `report`, `agy`, `help`.
 
 `rmt --version` (or `-v`) prints the installed version. The `commit-msg` hook probes it and skips the guard with one stderr line when `rmt` is on PATH but does not run. `rmt init` and `rmt upgrade --apply` rewrite an outdated hook of ours.
 
@@ -191,6 +191,10 @@ The file is rewritten with 2-space indentation. Bad usage or an invalid value ex
 
 Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agent` launches at the limit with a wrap-up instruction; autopilot does not resume a session that has spent its budget. `rmt doctor` has a `budget` line.
 
+### rmt agy
+
+`rmt agy install`: copies the plugin's runtime files (`plugin.json`, `hooks.json`, `package.json`, `hooks/`, `lib/`, `bin/`, `skills/`, `assets/`) from the running `rmt` package root into `~/.gemini/config/plugins/rmt` as a real folder (staged and renamed atomically), replacing any existing symlink or directory junction without touching its target, and prints the installed version. Re-running refreshes the copy. Exit codes: `0` success, `1` install error, `2` usage.
+
 ### rmt report
 
 `rmt report [--since <12h | 2d | date>]` shows what happened in this repo while you were away, 24 hours by default (`m`, `h` and `d` work, or a date such as `2026-12-20`). It only reads:
@@ -203,4 +207,4 @@ Hooks warn at `usage.budgetWarnAt` (default 0.8) of the limit and deny new `Agen
 
 ### rmt doctor
 
-Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `claude` is not in the hosts), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped when `claude` is not in the hosts), `status file` (`FAIL` with the findings when `STATUS.md` is over the caps or off its canonical shape; run `rmt status tidy`), `AGENTS.md handoff text` (`FAIL` when AGENTS.md still has the old hand-edit STATUS rules; `rmt doctor --agents-text` prints the replacement, or run `/rmt:upgrade`), `templates` (the template version recorded by `rmt init`: `current`, a hint to run `/rmt:upgrade`, or a hint to update the plugin when the repo is newer; never fails), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped when `claude` is not in the hosts), git hook (`FAIL` when the `commit-msg` hook is missing, or is another hook that does not call `rmt guard-commit`; also when our hook is outdated, or `rmt` is on PATH but `rmt --version` does not run, for example a dangling shim; run `rmt init` or reinstall), and `onNotify` / `onStop` (appended only when configured, showing the source). Exits 1 if any check fails.
+Prints `OK` or `FAIL` lines for: node version, git repo, config, base branch exists locally or on `origin`, usage readability (skipped when `claude` is not in the hosts), `gh` auth (`pr` and `gitflow` modes), coord dir writability, multi-repo mode (off, or on with the shared dir), `budget` (spend against the session limit; `FAIL` when a limit is set but the spend is unmeasured, for example no status line under API billing; skipped when `claude` is not in the hosts), `status file` (`FAIL` with the findings when `STATUS.md` is over the caps or off its canonical shape; run `rmt status tidy`), `AGENTS.md handoff text` (`FAIL` when AGENTS.md still has the old hand-edit STATUS rules; `rmt doctor --agents-text` prints the replacement, or run `/rmt:upgrade`), `templates` (the template version recorded by `rmt init`: `current`, a hint to run `/rmt:upgrade`, or a hint to update the plugin when the repo is newer; never fails), plugin version, plugin id (`FAIL` when Claude Code settings or `installed_plugins.json` still name the old `remontoire@` id or `remontoire:` commands; skipped when `claude` is not in the hosts), antigravity plugin (`FAIL` when `~/.gemini/config/plugins/rmt` is a symlink/junction or its version differs from `rmt`'s own; skipped when `antigravity` is not in `hosts` or the folder is absent), git hook (`FAIL` when the `commit-msg` hook is missing, or is another hook that does not call `rmt guard-commit`; also when our hook is outdated, or `rmt` is on PATH but `rmt --version` does not run, for example a dangling shim; run `rmt init` or reinstall), and `onNotify` / `onStop` (appended only when configured, showing the source). Exits 1 if any check fails.
