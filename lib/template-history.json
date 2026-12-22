@@ -95,6 +95,11 @@
       "commit": "268c1088c863be9a65145df1f7929525bb787297",
       "date": "2026-11-24",
       "content": "---\ntrigger: always_on\n---\n# Antigravity notes\n\n- AGENTS.md at the repository root is the shared rulebook and applies every turn.\n- Keep main session context lean: use targeted searches instead of reading whole large files, redirect long command output to scratch files, and inspect only tails or errors.\n- Delegate focused implementation and read-only reviews through `invoke_subagent` (or `/swarm` when explicit worker model pinning or shared boards are needed).\n- Never take a subagent's report at face value: verify the gate (`{{testCommand}}`) yourself before ticking `PLAN.md` or landing.\n- Follow `.remontoire.json` for git mode, protected branches, and effort routing (`models.antigravity` maps `low`/`medium`/`high` tiers; `models.forceEffort` is enforced via `effort-override` on `invoke_subagent`).\n"
+    },
+    {
+      "commit": "worktree",
+      "date": "2026-12-17",
+      "content": "---\ntrigger: always_on\n---\n# Antigravity notes\n\n- AGENTS.md at the repository root is the shared rulebook and applies every turn.\n- Keep main session context lean: use targeted searches instead of reading whole large files, redirect long command output to scratch files, and inspect only tails or errors.\n- Delegate focused implementation and read-only reviews through `invoke_subagent` (or `/swarm` when explicit worker model pinning or shared boards are needed).\n- Never take a subagent's report at face value: verify the gate (`{{testCommand}}`) yourself before ticking `PLAN.md` or landing.\n- Follow `.remontoire.json` for git mode, protected branches, and effort routing (`models.antigravity` maps `low`/`medium`/`high` tiers; `models.forceEffort` is enforced via `effort-override` on `invoke_subagent`).\n- Broadcasts: hooks normally deliver `rmt broadcast` messages, but check yourself too: run `rmt broadcast status` at the start of each turn, at every task boundary and while waiting on subagents. Follow any live message addressed to your coord name or to everyone, ack it with `rmt broadcast ack <id> \"<note>\"`, and answer a sender with `rmt broadcast say --to <sender> \"<text>\"`.\n"
     }
   ],
   ".claude/agents/implementer.md": [

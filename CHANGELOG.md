@@ -5,6 +5,8 @@ All notable changes are documented here. The format follows Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- The Antigravity rules template (`.agents/rules/antigravity.md`) has a broadcast bullet: the agent runs `rmt broadcast status` at the start of each turn, at task boundaries and while waiting on subagents, and follows, acks and answers messages itself, so broadcasts still arrive when the host does not run the plugin hooks.
+- `rmt doctor` prints a `WARN session hooks: <session>: no remontoire hook has run in this session ...` line (exit code unchanged) for each session on the coord board whose pins under `<coord dir>/sids/` all lack a `.seen`, `.base` or `.seq` file in the broadcast state dir, meaning its harness is not loading the plugin hooks (no brief, broadcasts or commit guard). When every board session has run a hook, one `OK   session hooks` line says so.
 - Secret scan: the `commit-msg` git hook refuses a commit that adds a key with a known format (AWS, GitHub, Anthropic, OpenAI, private key blocks and others), and `rmt land` refuses a branch with one anywhere in its commits. The key itself is never printed. On by default, also in repos that already have the hook. `guard.secrets: false` turns it off, `guard.secretsAllow` lists globs to skip, and `rmt:allow-secret` on a line allows that line.
 - `rmt land` checks the branch before it pushes or merges: `CONFLICTS:` with the base (git 2.38 or later), `BEHIND BASE:`, `TESTS SKIPPED:` for new skip or only markers and `FEWER TESTS:`. `local --run` stops on a conflict before touching the main checkout. In `pr` and `gitflow` modes it now runs `git fetch origin <base>` first.
 - `rmt land --run` holds a `land` lock while it merges, when the coordination board is in use.
