@@ -67,7 +67,7 @@ The `--check` command is the gate; leave it out for docs-only tasks. `/rmt:goal`
 rmt goal done
 ```
 
-With a check, it runs the command from the repo root, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, a reminder naming the goal's own PLAN line when `--task` matches an unticked `- [ ]` entry (including nested subtasks such as `M21.62-T1` and `Task 3`), and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. Step 4 tells the session to start a new session for the next task and give you a self-contained continuation prompt. Local `rmt land --run` and `rmt land --cleanup` (when it removes a merged worktree) print a one-line reminder to write the STATUS handoff and suggest a new session. On failure it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [command reference](09-reference.md#rmt-goal).
+With a check, it runs the command in the task's worktree, also when called from the main checkout, killed after `goal.checkTimeoutSeconds` (600 by default). If the check passes, it marks the goal done and prints the wrap-up steps: commit, a dated STATUS line, the handoff, a reminder naming the goal's own PLAN line when `--task` matches an unticked `- [ ]` entry (including nested subtasks such as `M21.62-T1` and `Task 3`), and a ready-to-paste `rmt goal set ...` line for the next unchecked PLAN task. Step 4 tells the session to start a new session for the next task and give you a self-contained continuation prompt. Local `rmt land --run` and `rmt land --cleanup` (when it removes a merged worktree) print a one-line reminder to write the STATUS handoff and suggest a new session. On failure it prints `goal check failed (exit N): <check>` and the last lines of its output, and exits 1. The check runs in bash (Git Bash on Windows), so `scripts/test.sh` or `./gradlew test` work as written. A request outside the goal gets a suggestion to start a new session, never a refusal. See the [command reference](09-reference.md#rmt-goal).
 
 ## 4. Specs and design review
 
@@ -91,6 +91,8 @@ A tag in PLAN.md wins; otherwise the main session classifies without spawning a 
 
 A good brief is self-contained. It starts with "Read docs/AGENT_CONTEXT.md first", names the exact files and spec sections, gives the gate command, and asks for a report in the schema in AGENT_CONTEXT.md. The worker's report has a fixed shape: Status (`DONE`, `DONE_WITH_CONCERNS`, `BLOCKED` or `NEEDS_CONTEXT`), commits, the gate command and its one-line result, and concerns.
 
+Workers run only the tests for what they changed while they work, and the full test command once at the end. They list other work they notice under concerns instead of doing it.
+
 Do not take `DONE` at face value. The main session runs the gate itself. A gate passes only with 0 failures and 0 warnings in test, build and lint output; a warning counts as a failure. Then the `reviewer` reviews the diff in code-review mode and answers `PASS` or `FAIL` with findings, most serious first.
 
 If you enabled the optional `re-reviewer`, a small fix round (a diff under about 100 lines with no new files) goes to it instead. It marks each open finding `ADDRESSED` or `NOT ADDRESSED`. Larger or riskier fixes go back to the `reviewer`.
@@ -99,6 +101,7 @@ Limits that keep this from looping:
 
 - At most 3 fix rounds per gate. If the gate or review is still red after 3 rounds in a row, the session stops instead of trying another round or a new approach. It writes a blocking entry in QUESTIONS.md with the gate, the last findings, what each round tried and the approach it would try next, sets STATUS.md to `BLOCKED`, and ends the run.
 - Exception: a reviewer may end a FAIL report with `READY_AFTER_FIXES: <list>`, but only when every blocking finding is mechanical and its exact fix is fully specified. If round 3 is red with that line, the session applies exactly the listed fixes, re-runs the gate and, if it passes, treats the review as passed without a 4th review round, logging one line in DECISIONS.md. If the gate fails or any finding is not on the list, the rule above applies.
+- A review finding that is wrong can be dropped, but only with evidence and a line in DECISIONS.md; it then does not count as red. A failing gate can never be dropped, and with merge policy `auto` the reviewer must still give `PASS`.
 - If the same build or test error repeats twice, stop delegating and debug it in the main session.
 
 To save context, workers send build and test output to a file and bring back only the tail or the error lines.
@@ -127,6 +130,15 @@ Those docs commits follow a fixed order so the base branch never claims more tha
 
 Run `rmt land` (or `/rmt:land`) from the task branch worktree and follow what it prints. It behaves by `git.mode`. The [command reference](09-reference.md#rmt-land) has the details.
 
+Before it pushes or merges anything, it checks the branch:
+
+- **Secrets.** If any commit on the branch adds something that looks like a key, landing stops, even if a later commit removes it: the old commit would still be pushed or merged. See `guard.secrets` in [Configuration](07-configuration.md#guard).
+- **Conflicts.** It asks git which files would conflict with the base, without touching a checkout (git 2.38 or later). In `local` mode it stops; in `pr` and `gitflow` modes it prints `CONFLICTS: ...` and still pushes.
+- **A base that moved on.** `BEHIND BASE: ...` means two green branches could still break each other: merge the base in and run the checks again.
+- **Tests that went away.** `TESTS SKIPPED: ...` and `FEWER TESTS: ...` point at new skip or only markers and at branches that remove more tests than they add. They are heuristics and never stop a landing.
+
+`rmt status --catchup` lists task branches that conflict with the base or with each other (`conflicts:`), so you can see it before landing.
+
 ### pr
 
 `rmt land` pushes the branch and runs `gh pr create --base <base> --fill`, or reports the existing PR. It needs an `origin` remote and an authenticated `gh`; without them it prints the manual commands.
@@ -146,7 +158,7 @@ git -C <main checkout> merge --no-ff <branch>
 git -C <main checkout> worktree remove <worktree>
 ```
 
-`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses.
+`local` mode never pushes. Run `rmt land --run` to execute them (and print `PLAN TICK MISSING: ...` if the merged task's line in `state.plan` on `git.base` is still `- [ ]`; `PLAN OPEN: ...` when the parent still has open subtasks, `PLAN LINE MISSING: ...` when a named subtask has no line). The main checkout must be on the base branch first, or it refuses. If the branch conflicts, it lists the files and merges nothing: merge the base into the task branch, fix the conflict there and run it again. A merge that fails for another reason (a hook, for example) is aborted, so the main checkout is left as it was. When the coordination board is in use, `--run` holds the `land` lock, so two sessions never merge at the same time.
 
 ### Cleaning up
 

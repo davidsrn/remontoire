@@ -79,6 +79,22 @@ test('rmt status --catchup outputs handoffs, dirty state, and commits since hand
   assert.ok(pj.commitsSince.length >= 1);
 });
 
+test('rmt status --catchup lists task branches that conflict', () => {
+  const t = setup({ git: { mode: 'local', worktreeDir: 'worktrees' } }, 'IN_PROGRESS\n');
+  const g = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { stdio: 'ignore' });
+  for (const [name, file] of [['a', 'f.txt'], ['b', 'f.txt'], ['c', 'other.txt']]) {
+    const wt = path.join(t.repo, 'worktrees', name);
+    g(t.repo, 'worktree', 'add', '-b', name, wt);
+    fs.writeFileSync(path.join(wt, file), name + '\n');
+    g(wt, 'add', '-A');
+    g(wt, 'commit', '-m', name);
+  }
+  const env = baseEnv(t.dir, t.coordDir);
+  assert.match(runRmt(['status', '--catchup'], { cwd: t.repo, env }).stdout, /conflicts:\n {2}a and b: f\.txt\ngoal:/);
+  const j = JSON.parse(runRmt(['status', '--catchup', '--json'], { cwd: t.repo, env }).stdout);
+  assert.deepStrictEqual(j.conflicts, [{ a: 'a', b: 'b', files: ['f.txt'] }]);
+});
+
 test('rmt handoff validates arguments and replaces same-who handoffs into archive', () => {
   const t = setup({ git: { mode: 'pr', base: 'main', protected: ['main'], allowOnProtected: ['STATUS.md', 'docs/STATUS_ARCHIVE.md'] } }, 'IN_PROGRESS\n');
   const env = baseEnv(t.dir, t.coordDir);

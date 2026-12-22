@@ -8,7 +8,7 @@ remontoire keeps AI coding agent sessions resumable, reviewable and safe to run 
 
 A remontoire is the watch mechanism that rewinds the drive in small measured bursts; autopilot does the same around usage limits.
 
-Requires Node >= 18 (standard library only, no npm install of dependencies) and git. `gh` is needed for the `pr` and `gitflow` modes.
+Requires Node >= 22 (standard library only, no npm install of dependencies) and git. `gh` is needed for the `pr` and `gitflow` modes.
 
 ## How it differs from other tools
 
@@ -100,6 +100,7 @@ Run `rmt help` for the list. Details, flags and exit codes are in the [command r
 | [`rmt usage`](docs/guide/09-reference.md#rmt-usage) | Print the 5h and 7d usage |
 | [`rmt budget`](docs/guide/09-reference.md#rmt-budget) | Show the per-session budget |
 | [`rmt autopilot`](docs/guide/09-reference.md#rmt-autopilot) | Pause around the 5h limit and resume after the reset |
+| [`rmt report`](docs/guide/09-reference.md#rmt-report) | What happened while you were away: session events, commits, plan ticks and open questions |
 | [`rmt statusline`](docs/guide/09-reference.md#rmt-statusline) | Record session spend from the Claude Code status line |
 | [`rmt init`](docs/guide/09-reference.md#rmt-init) | Scaffold the workflow from an answers file (used by `/workflow-init`) |
 | [`rmt config`](docs/guide/09-reference.md#rmt-config) | Show and edit `.remontoire.json` |

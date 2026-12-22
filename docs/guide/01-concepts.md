@@ -45,7 +45,7 @@ The main session is the orchestrator. It plans, writes specs, verifies and debug
 - `reviewer`: read-only. In design-check mode it answers `READY` or `NOT READY` for a spec. In code-review mode it answers `PASS` or `FAIL` for a diff.
 - `re-reviewer` (optional): a cheaper reviewer for small fix rounds.
 
-Workers cannot spawn workers. All delegation happens from the main session. Each worker reads `docs/AGENT_CONTEXT.md` first and replies in a fixed short report format.
+Workers do not spawn workers. All delegation happens from the main session. On Claude Code the scaffolded workers do not load `CLAUDE.md` or `AGENTS.md` (`omitClaudeMd`), so project rules they need belong in `docs/AGENT_CONTEXT.md`. Each worker reads that file first and replies in a fixed short report format.
 
 ### Effort tiers
 

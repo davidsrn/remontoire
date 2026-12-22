@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const { tmpRepo, runRmt } = require('./helpers');
 
 const BLANK = {
@@ -142,6 +142,31 @@ test('check runs in topLevel', () => {
   t.goal(['set', 'x', '--check', `node -e "require('fs').writeFileSync('ran','')"`], { cwd: sub });
   assert.strictEqual(t.goal(['done'], { cwd: sub }).code, 0);
   assert.ok(fs.existsSync(path.join(t.repo, 'ran')));
+});
+
+test('done from the main checkout runs the check in the worktree of the task', () => {
+  const t = setup();
+  const git = (...a) => execFileSync('git', ['-C', t.repo, ...a], { stdio: 'ignore' });
+  const wt = path.join(t.repo, 'worktrees', 'task-3-login');
+  git('worktree', 'add', wt, '-b', 'feat/task-3-login');
+  fs.writeFileSync(path.join(wt, 'only-here.txt'), 'x');
+  const check = ['--check', 'test -f only-here.txt'];
+
+  t.goal(['set', 'login', '--task', 'Task 3', ...check]);
+  let r = t.goal(['done']);
+  assert.strictEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /^running the check in .*task-3-login$/m);
+
+  t.goal(['set', 'login', ...check], { cwd: wt });
+  assert.strictEqual(t.goal(['done']).code, 0, 'set in the worktree, no task');
+  assert.doesNotMatch(t.goal(['done'], { cwd: wt }).stdout, /running the check/);
+
+  t.goal(['set', 'logout', '--task', 'Task 4', ...check]);
+  assert.strictEqual(t.goal(['done']).code, 1, 'no worktree for this task');
+
+  t.goal(['set', 'login', '--check', 'test -f README.md'], { cwd: wt });
+  git('worktree', 'remove', '--force', wt);
+  assert.strictEqual(t.goal(['done']).code, 0, 'worktree removed after landing');
 });
 
 test('check runs in cwd outside a git repo', () => {

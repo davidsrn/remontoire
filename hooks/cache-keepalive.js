@@ -55,7 +55,7 @@ process.stdin.on('end', () => {
     if (ev === 'UserPromptSubmit' && !String(input.prompt || '').includes(MARK)) s.wakes = s.idle = 0;
     if (ev === 'Stop') s.last = { at: new Date().toISOString(), background_tasks: input.background_tasks, session_crons: input.session_crons };
     save(f, s);
-    if (ev !== 'Stop') return;
+    if (ev !== 'Stop' || require('./_io').headless) return;
     const pending = taskCount(input.background_tasks) + cronCount(input.session_crons) > 0;
     const capped = (x) => pending ? x.wakes >= maxWakes : !((x.idle || 0) < idleWakes);
     if (capped(s)) return;

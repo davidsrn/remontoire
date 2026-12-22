@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const { winPath } = require('../lib/git');
 const { checkCommit } = require('../lib/guard-commit');
@@ -86,6 +87,7 @@ const WRAPPERS = new Map([
   ['exec', ['-a']],
   ['nice', ['-n', '--adjustment']],
   ['nohup', []],
+  ['xargs', ['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--max-lines', '--max-chars', '--delimiter', '--arg-file']],
   ['sudo', ['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U', '-T', '--user', '--group', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user', '--command-timeout', '--close-from']],
 ]);
 const NO_VERIFY = /^--no-veri(?:fy?)?$/;
@@ -268,8 +270,67 @@ function pythonStdin(statements, ps, loose) {
   });
 }
 
-function bypassed(statements, cwd) {
+const POSIX_SHELL = /^(?:.*[\\/])?(?:ba|z|da|k)?sh(?:\.exe)?$/i;
+const PWSH = /^(?:.*[\\/])?(?:pwsh|powershell)(?:\.exe)?$/i;
+const SHELL_VALUE = ['-o', '+o', '-O', '+O', '--rcfile', '--init-file'];
+const MAX_NESTING = 4;
+
+function innerCommand(stmt, ps) {
+  const texts = stmt.map((x) => x.t);
+  const i = commandIndex(texts);
+  if (texts[i] === undefined) return null;
+  if (texts[i] === 'eval') return { cmd: texts.slice(i + 1).join(' '), ps, sameShell: true };
+  if (PWSH.test(texts[i])) {
+    const k = texts.findIndex((t, n) => n > i && /^-c(?:o(?:m(?:m(?:a(?:nd?)?)?)?)?)?$/i.test(t));
+    return k < 0 ? null : { cmd: texts.slice(k + 1).join(' '), ps: true };
+  }
+  if (!POSIX_SHELL.test(texts[i])) return null;
+  let run = false;
+  let k = i + 1;
+  for (; k < texts.length && /^[-+]./.test(texts[k]); k++) {
+    if (texts[k] === '--') {
+      k++;
+      break;
+    }
+    if (/^-[a-z]*c[a-z]*$/.test(texts[k])) run = true;
+    if (SHELL_VALUE.includes(texts[k]) || /^-[a-z]+o$/.test(texts[k])) k++;
+  }
+  return run && k < texts.length ? { cmd: texts[k], ps: false } : null;
+}
+
+function cdTarget(stmt, dir) {
+  const texts = stmt.map((x) => x.t);
+  const i = commandIndex(texts);
+  if (!/^(?:cd|pushd|chdir|set-location|sl)$/i.test(texts[i] || '')) return null;
+  const to = texts.slice(i + 1).filter((t) => !/^-(?:-|[LP]|path|literalpath)$/i.test(t))[0];
+  if (!to || /^[-~]|[$`*?]/.test(to)) return null;
+  const abs = path.resolve(dir, winPath(to));
+  return fs.existsSync(abs) ? abs : null;
+}
+
+// Every statement with the directory it runs in, including those inside bash -c, eval and pwsh -Command.
+function flatten(statements, cwd, ps, depth = 0) {
+  const out = [];
+  const outer = [];
+  let dir = cwd;
   for (const stmt of statements) {
+    out.push({ stmt, dir });
+    const inner = depth < MAX_NESTING ? innerCommand(stmt, ps) : null;
+    if (inner) {
+      const sub = flatten(tokenize(inner.cmd, inner.ps), dir, inner.ps, depth + 1);
+      out.push(...sub);
+      if (inner.sameShell && sub.length) dir = sub.end;
+    }
+    dir = cdTarget(stmt, dir) || dir;
+    for (let n = 0; n < stmt.opens; n++) outer.push(dir);
+    for (let n = 0; n < stmt.closes; n++) dir = outer.length ? outer.pop() : cwd;
+  }
+  out.end = dir;
+  return out;
+}
+
+function bypassed(flat) {
+  for (const { stmt, dir: cwd } of flat) {
     let dir = cwd;
     let hit = envOverride(stmt);
     const g = gitOf(stmt, cwd);
@@ -293,12 +354,15 @@ readStdin((raw) => {
     const cwd = winPath(cwdOf(input));
     const ps = input.tool_name === 'PowerShell' || (io.isAgy && process.platform === 'win32');
     const statements = tokenize(cmd, ps);
-    if (bypassed(statements, cwd)) return deny(BYPASS);
+    const flat = flatten(statements, cwd, ps);
+    if (bypassed(flat)) return deny(BYPASS);
     if (pythonStdin(statements, ps, false) || pythonStdin(tokenize(heredocFree(cmd, ps), ps), ps, true)) return deny(PYTHON_STDIN);
-    for (const stmt of statements) {
-      const g = gitOf(stmt, cwd);
+    const adds = [];
+    for (const { stmt, dir } of flat) {
+      const g = gitOf(stmt, dir);
+      if (g && (g.sub === 'add' || g.sub === 'stage' || g.sub === 'rm')) adds.push({ dir: g.dir, sub: g.sub === 'rm' ? 'rm' : 'add', args: g.args });
       if (!g || g.sub !== 'commit') continue;
-      const r = checkCommit(g.dir, { all: commitFlags(g.args).all, release: cmd.includes('chore(release)') });
+      const r = checkCommit(g.dir, { all: commitFlags(g.args).all, release: cmd.includes('chore(release)'), adds });
       if (!r.ok) return deny(r.reason);
     }
     allow();

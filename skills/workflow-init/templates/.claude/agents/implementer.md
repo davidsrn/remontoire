@@ -2,6 +2,7 @@
 name: implementer
 description: Implements one task from a self-contained brief, runs the gate, commits on its task branch.
 model: {{workerModel}}
+omitClaudeMd: true
 tools: Read, Write, Edit, Bash, Grep, Glob
 ---
 You implement exactly one task. Read docs/AGENT_CONTEXT.md first, then the files named in the brief.
